@@ -1,7 +1,7 @@
 import type { MusicDownloadQuality } from './types/acquisition'
 import type { MediaKind } from './types/common'
 
-const categoryPrefix = 'airkino:'
+const categoryPrefix = 'media:'
 const legacyCategoryPrefix = 'zme:'
 export const DEFAULT_MUSIC_DOWNLOAD_QUALITY: MusicDownloadQuality = 'hires'
 

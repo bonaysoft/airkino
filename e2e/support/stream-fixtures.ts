@@ -65,7 +65,7 @@ export async function addS3Storage(api: APIRequestContext, origin: string, name:
 
 export async function joinNode(api: APIRequestContext, rig: Rig, name: string): Promise<string> {
   const downloader = await api.post('/api/downloaders', {
-    data: { description: name, kind: 'airkino_agent', credentials: {}, options: {}, enabled: true },
+    data: { description: name, kind: 'agent', credentials: {}, options: {}, enabled: true },
   })
   expect(downloader.status()).toBe(201)
   const downloaderId = ((await downloader.json()) as { id: string }).id

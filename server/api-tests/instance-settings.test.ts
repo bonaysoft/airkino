@@ -137,7 +137,7 @@ describe('Admin › Instance', () => {
       const response = await api('/api/downloaders', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ description, kind: 'airkino_agent', credentials: {}, options: {}, enabled: true }),
+        body: JSON.stringify({ description, kind: 'agent', credentials: {}, options: {}, enabled: true }),
       })
       expect(response.status).toBe(201)
       return ((await response.json()) as { id: string }).id

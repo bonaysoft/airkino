@@ -4,7 +4,7 @@ import type { MusicCollectionSummary, MusicFavoriteTrackInput, MusicLibraryTrack
 import type { ListEntry, SongList } from '../ports'
 import type { ShelfDeps } from './deps'
 
-export const LIKED_SONGS = { provider: 'airkino', externalId: 'favorite-songs', title: 'Favorite Songs' } as const
+export const LIKED_SONGS = { provider: 'library', externalId: 'favorite-songs', title: 'Favorite Songs' } as const
 
 const iso = (at: number | null) => (at === null ? null : new Date(at).toISOString())
 

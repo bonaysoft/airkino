@@ -332,4 +332,4 @@ export function fetchedSubtitleLabel(language: SubtitleLanguage, bilingual: bool
   return machine ? `${label}（机翻）` : label
 }
 
-export const FETCHED_SUBTITLE_STORAGE_ID = 'airkino-subtitles'
+export const FETCHED_SUBTITLE_STORAGE_ID = 'fetched-subtitles'

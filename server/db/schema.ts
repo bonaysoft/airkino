@@ -354,7 +354,7 @@ export const downloaders = sqliteTable(
     ),
     uniqueIndex('downloaders_hosted_kind_live_idx')
       .on(table.kind)
-      .where(sql`${table.kind} = 'airkino_cloud' AND ${table.deletedAt} IS NULL`),
+      .where(sql`${table.kind} = 'hosted' AND ${table.deletedAt} IS NULL`),
   ],
 )
 

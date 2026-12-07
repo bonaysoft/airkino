@@ -18,7 +18,7 @@ const env = {
   settings: { downloaderOrder: [] },
 } as unknown as Env
 
-function downloader(id: string, kind: DownloaderRecord['kind'] = 'airkino_agent'): DownloaderRecord {
+function downloader(id: string, kind: DownloaderRecord['kind'] = 'agent'): DownloaderRecord {
   return { id, kind, enabled: true, nodes: [], attachment: null } as unknown as DownloaderRecord
 }
 
@@ -70,7 +70,7 @@ function fixture(input: { downloaders: DownloaderRecord[]; online: string[]; dow
 
 describe('routing automatic downloads (ADR 0014 decision 2)', () => {
   it("orders the downloaders by the administrator's order, the hosted one first until one is saved", async () => {
-    const downloaders = [downloader('own-1'), downloader('hosted', 'airkino_cloud'), downloader('own-2')]
+    const downloaders = [downloader('own-1'), downloader('hosted', 'hosted'), downloader('own-2')]
     const { deps } = fixture({ downloaders, online: [] })
     expect((await orderedDownloaders(deps, [])).map((item) => item.id)).toEqual(['hosted', 'own-1', 'own-2'])
     expect((await orderedDownloaders(deps, ['own-2', 'hosted'])).map((item) => item.id)).toEqual([
@@ -81,7 +81,7 @@ describe('routing automatic downloads (ADR 0014 decision 2)', () => {
   })
 
   it('picks the first online downloader in the order, and says when none is online', async () => {
-    const downloaders = [downloader('hosted', 'airkino_cloud'), downloader('own-1')]
+    const downloaders = [downloader('hosted', 'hosted'), downloader('own-1')]
     expect((await pickAutomaticDownloader(fixture({ downloaders, online: ['own-1'] }).deps, [])).id).toBe('own-1')
     await expect(pickAutomaticDownloader(fixture({ downloaders, online: [] }).deps, [])).rejects.toBeInstanceOf(
       NoDownloaderOnlineError,
@@ -92,7 +92,7 @@ describe('routing automatic downloads (ADR 0014 decision 2)', () => {
   })
 
   it("moves the downloads waiting in the cloud's queue to the first other online downloader, with their stream", async () => {
-    const downloaders = [downloader('hosted', 'airkino_cloud'), downloader('own-1'), downloader('own-2')]
+    const downloaders = [downloader('hosted', 'hosted'), downloader('own-1'), downloader('own-2')]
     const t = fixture({
       downloaders,
       online: ['hosted', 'own-2'],
@@ -115,7 +115,7 @@ describe('routing automatic downloads (ADR 0014 decision 2)', () => {
   })
 
   it('leaves them waiting while no other downloader is online, and moves only the one asked for', async () => {
-    const downloaders = [downloader('hosted', 'airkino_cloud'), downloader('own-1')]
+    const downloaders = [downloader('hosted', 'hosted'), downloader('own-1')]
     const offline = fixture({ downloaders, online: ['hosted'], downloads: [waiting('d1')] })
     expect(await rerouteQueuedDownloads(offline.deps, env)).toEqual([])
     expect(offline.rows.get('d1')).toMatchObject({ downloaderId: 'hosted', status: 'queued' })
@@ -126,7 +126,7 @@ describe('routing automatic downloads (ADR 0014 decision 2)', () => {
   })
 
   it('keeps a moved download for the reconciliation when its new downloader does not take it', async () => {
-    const downloaders = [downloader('hosted', 'airkino_cloud'), downloader('own-1')]
+    const downloaders = [downloader('hosted', 'hosted'), downloader('own-1')]
     const t = fixture({
       downloaders,
       online: ['own-1'],

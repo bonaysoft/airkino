@@ -36,7 +36,7 @@ import {
 const downloader: DownloaderRecord = {
   id: 'dl-1',
   description: 'Agent',
-  kind: 'airkino_agent',
+  kind: 'agent',
   config: { endpoint: '', credentials: {}, options: {} },
   enabled: true,
   healthStatus: 'online',
@@ -99,7 +99,7 @@ it('keeps saved credentials private and applies nested Merge Patch without dropp
         return current
       },
     },
-    downloaderGateways: { airkino_agent: { supportedSourceTypes: ['http'] } },
+    downloaderGateways: { agent: { supportedSourceTypes: ['http'] } },
   } as unknown as Deps
   const detail = await getDownloader(deps, current.id)
   expect(detail).not.toHaveProperty('credentials')
@@ -117,9 +117,9 @@ it('applies downloader mutations against the latest record', async () => {
   const remove = vi.fn(async () => true)
   const deps = {
     downloadersRepo: { get: async () => downloader, update, delete: remove },
-    downloaderGateways: { airkino_agent: { supportedSourceTypes: ['magnet'] } },
+    downloaderGateways: { agent: { supportedSourceTypes: ['magnet'] } },
   } as never as Deps
-  const input = { kind: 'airkino_agent' as const, endpoint: '', credentials: {}, options: {}, enabled: true }
+  const input = { kind: 'agent' as const, endpoint: '', credentials: {}, options: {}, enabled: true }
 
   await expect(updateDownloader(deps, 'dl-1', input)).resolves.toMatchObject({ id: 'dl-1' })
   await expect(deleteDownloader(deps, 'dl-1')).resolves.toBe(true)
@@ -136,12 +136,12 @@ it('shows administrators every downloader and other users only enabled choices w
       getEnabled: async (id: string) => (id === downloader.id ? downloader : null),
     },
     downloadsRepo: { activityByDownloader: async () => [] },
-    downloaderGateways: { airkino_agent: { supportedSourceTypes: ['magnet', 'http'] } },
+    downloaderGateways: { agent: { supportedSourceTypes: ['magnet', 'http'] } },
   } as never as Deps
   const choice = {
     id: 'dl-1',
     description: 'Agent',
-    kind: 'airkino_agent',
+    kind: 'agent',
     supportedSourceTypes: ['magnet', 'http'],
     enabled: true,
     healthStatus: 'online',
@@ -171,7 +171,7 @@ function createSubmitDeps(options: {
       listEnabled: async () => options.indexers ?? [indexer],
     },
     downloaderGateways: {
-      airkino_agent: { supportedSourceTypes: ['magnet', 'torrent_url', 'http'], submit },
+      agent: { supportedSourceTypes: ['magnet', 'torrent_url', 'http'], submit },
     },
     indexerGateways: {
       prowlarr: {
@@ -215,10 +215,10 @@ describe('submitDownload', () => {
   it('rejects sources the downloader does not support', async () => {
     const deps = {
       downloadersRepo: { getEnabled: async () => downloader },
-      downloaderGateways: { airkino_agent: { supportedSourceTypes: ['magnet', 'torrent_url'], submit: vi.fn() } },
+      downloaderGateways: { agent: { supportedSourceTypes: ['magnet', 'torrent_url'], submit: vi.fn() } },
     } as never as Deps
 
-    await expect(submitDownload(deps, httpInput)).rejects.toThrow('airkino_agent does not support HTTP file downloads.')
+    await expect(submitDownload(deps, httpInput)).rejects.toThrow('agent does not support HTTP file downloads.')
   })
 
   it('submits the original torrent url when no indexer serves it', async () => {
@@ -404,7 +404,7 @@ describe('download node joins', () => {
   })
 
   it('joins another node to the hosted downloader beside the ones it has [spec: downloads/hosted/stays-on-its-node]', async () => {
-    const fake = fakeDeps({ kind: 'airkino_cloud' })
+    const fake = fakeDeps({ kind: 'hosted' })
     const first = await issueJoinCode(fake.deps, 'dl-1', 'https://app.test', 3_600_000, NOW)
     await joinDownloader(fake.deps, input(first.joinCode), request, NOW)
     const second = await issueJoinCode(fake.deps, 'dl-1', 'https://app.test', 3_600_000, NOW)
@@ -546,7 +546,7 @@ describe('download node joins', () => {
         list: async () => [disabled, downloader],
       },
       downloadsRepo: { activityByDownloader: async () => [] },
-      downloaderGateways: { airkino_agent: { supportedSourceTypes: ['magnet'] } },
+      downloaderGateways: { agent: { supportedSourceTypes: ['magnet'] } },
       downloaderHub: { closeSessions },
     } as never as Deps
 
@@ -571,7 +571,7 @@ describe('download node joins', () => {
 })
 
 it('refuses to change, delete or issue join codes for the hosted downloader', async () => {
-  const hosted: DownloaderRecord = { ...downloader, id: 'hosted-1', kind: 'airkino_cloud' }
+  const hosted: DownloaderRecord = { ...downloader, id: 'hosted-1', kind: 'hosted' }
   const update = vi.fn()
   const remove = vi.fn()
   const issueJoinCode = vi.fn()

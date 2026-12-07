@@ -102,7 +102,7 @@ function fixture(
   })
   const assignTask = vi.fn(async () => ({ delivered: true, queued: false }))
   const pauseTask = vi.fn(async () => ({ delivered: true }))
-  const selfHosted = { id: 'downloader-1', kind: 'airkino_agent', enabled: true, nodes: [] }
+  const selfHosted = { id: 'downloader-1', kind: 'agent', enabled: true, nodes: [] }
   const deps = {
     appPasswordsRepo: tokensRepo(),
     siteSettings: createMemorySiteSettings(
@@ -587,7 +587,7 @@ describe('streaming while downloading', () => {
     const f = fixture({ downloads: [running], layout: null })
     const hosted = {
       id: 'hosted-1',
-      kind: 'airkino_cloud',
+      kind: 'hosted',
       enabled: true,
       nodes: [],
       attachment: { attachmentId: 'att_1', status: 'joined' },
@@ -778,7 +778,7 @@ describe('streaming while downloading', () => {
   })
 
   it('tells the player to retry while no node has taken the download, and the retry reuses it [spec: stremio/queued-stream]', async () => {
-    const hosted = { id: 'hosted-1', kind: 'airkino_cloud', enabled: true, nodes: [] }
+    const hosted = { id: 'hosted-1', kind: 'hosted', enabled: true, nodes: [] }
     for (const waiting of [
       download({ id: 'd1', idempotencyKey: `stremio:${HASH_A}:1`, status: 'queued', downloaderId: 'hosted-1' }),
       download({ id: 'd1', idempotencyKey: `stremio:${HASH_A}:1`, status: 'submitted', downloaderId: 'hosted-1' }),

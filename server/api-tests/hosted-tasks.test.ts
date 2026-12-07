@@ -83,7 +83,7 @@ async function hostedInstance() {
   const listed = (await (await apiFetch('/api/downloaders', { cookie: admin.cookie })).json()) as {
     items: Array<{ id: string; kind: string; attachment?: { attachmentId: string } }>
   }
-  const hosted = listed.items.find((item) => item.kind === 'airkino_cloud')
+  const hosted = listed.items.find((item) => item.kind === 'hosted')
   expect(hosted?.attachment?.attachmentId).toBeTruthy()
   const storage = await apiFetch('/api/storages', {
     method: 'POST',
@@ -248,7 +248,7 @@ describe('hosted tasks in the cloud queue', () => {
       cookie: instance.admin.cookie,
       body: JSON.stringify({
         description: 'Own node',
-        kind: 'airkino_agent',
+        kind: 'agent',
         credentials: {},
         options: {},
         enabled: true,
@@ -454,7 +454,7 @@ async function ownNode(instance: Instance, description = `Own node ${crypto.rand
   const created = await apiFetch('/api/downloaders', {
     method: 'POST',
     cookie: instance.admin.cookie,
-    body: JSON.stringify({ description, kind: 'airkino_agent', credentials: {}, options: {}, enabled: true }),
+    body: JSON.stringify({ description, kind: 'agent', credentials: {}, options: {}, enabled: true }),
   })
   expect(created.status).toBe(201)
   const id = ((await created.json()) as { id: string }).id

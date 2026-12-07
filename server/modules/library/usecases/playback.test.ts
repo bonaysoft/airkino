@@ -68,7 +68,7 @@ describe('stored subtitles', () => {
       origin: 'machine' as const,
       format: 'srt' as const,
     }
-    const linked = { ...subtitle, id: 'fetched-1', storageId: 'airkino-subtitles', remoteId: 'fetched-1', codec: 'ass' }
+    const linked = { ...subtitle, id: 'fetched-1', storageId: 'fetched-subtitles', remoteId: 'fetched-1', codec: 'ass' }
     const deps = (catalogued: SubtitleRecord[]) =>
       ({
         mediaFilesRepo: { get: async () => ({ id: 'file-1', storageId: 'storage-1', objectKey: 'library/Dune.mkv' }) },
@@ -92,7 +92,7 @@ describe('stored subtitles', () => {
         subtitlesRepo: { get: async () => catalogued },
         fetchedSubtitlesRepo: { get: async (id: string) => (id === 'fetched-1' ? record : null) },
       }) as never as Deps
-    const linked = { ...subtitle, id: 'fetched-1', storageId: 'airkino-subtitles', remoteId: 'fetched-1' }
+    const linked = { ...subtitle, id: 'fetched-1', storageId: 'fetched-subtitles', remoteId: 'fetched-1' }
     await expect(readSubtitleAsWebVtt(deps(linked), 'secret', 'fetched-1')).resolves.toBe(
       'WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000\n你好\n',
     )

@@ -255,7 +255,7 @@ describe('the Stremio addon', () => {
       cookie: admin.cookie,
       body: JSON.stringify({
         description: 'Agent',
-        kind: 'airkino_agent',
+        kind: 'agent',
         credentials: {},
         options: {},
         enabled: true,

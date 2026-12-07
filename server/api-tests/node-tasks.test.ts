@@ -40,7 +40,7 @@ async function signIn(name: string, role: 'user' | 'admin'): Promise<Session> {
 async function createDownloader(admin: Session, description: string): Promise<string> {
   const response = await api('/api/downloaders', admin, {
     method: 'POST',
-    body: JSON.stringify({ description, kind: 'airkino_agent', credentials: {}, options: {}, enabled: true }),
+    body: JSON.stringify({ description, kind: 'agent', credentials: {}, options: {}, enabled: true }),
   })
   expect(response.status).toBe(201)
   return ((await response.json()) as { id: string }).id

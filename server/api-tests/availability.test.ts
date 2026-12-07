@@ -125,7 +125,7 @@ async function configureInstance() {
   const downloaderRes = await apiFetch('/api/downloaders', {
     method: 'POST',
     cookie: admin.cookie,
-    body: JSON.stringify({ description: 'Agent', kind: 'airkino_agent', credentials: {}, options: {}, enabled: true }),
+    body: JSON.stringify({ description: 'Agent', kind: 'agent', credentials: {}, options: {}, enabled: true }),
   })
   const downloader = (await downloaderRes.json()) as { id: string }
   const wsRes = await connectNode(apiFetch, admin.cookie, downloader.id)

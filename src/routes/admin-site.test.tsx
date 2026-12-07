@@ -92,8 +92,8 @@ describe('Admin › Site', () => {
   it('orders the downloaders for automatic downloads and sets the pause limit', async () => {
     serveEdition(editionSummary())
     const patches = serveSettings(defaults)
-    const hosted = { id: 'hosted-1', kind: 'airkino_cloud', description: null, enabled: true }
-    const own = { id: 'own-1', kind: 'airkino_agent', description: 'Home NAS', enabled: true }
+    const hosted = { id: 'hosted-1', kind: 'hosted', description: null, enabled: true }
+    const own = { id: 'own-1', kind: 'agent', description: 'Home NAS', enabled: true }
     const orders: unknown[] = []
     server.use(
       http.get('/api/downloader-order', () => HttpResponse.json({ items: [hosted, own] })),

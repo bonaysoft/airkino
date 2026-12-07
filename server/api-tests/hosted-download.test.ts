@@ -89,7 +89,7 @@ async function listDownloaders(testEnv: Cloudflare.Env, cookie: string) {
 }
 
 async function hostedDownloader(testEnv: Cloudflare.Env, cookie: string) {
-  return (await listDownloaders(testEnv, cookie)).find((item) => item.kind === 'airkino_cloud') ?? null
+  return (await listDownloaders(testEnv, cookie)).find((item) => item.kind === 'hosted') ?? null
 }
 
 async function nodeKey() {
@@ -198,7 +198,7 @@ describe('hosted download', () => {
     const create = await apiFetch(h.env, '/api/downloaders', {
       method: 'POST',
       cookie,
-      body: JSON.stringify({ kind: 'airkino_cloud', credentials: {}, options: {}, enabled: true }),
+      body: JSON.stringify({ kind: 'hosted', credentials: {}, options: {}, enabled: true }),
     })
     expect(create.status).toBe(422)
     expect(await hostedDownloader(h.env, cookie)).toMatchObject({ id, enabled: true })
@@ -237,7 +237,7 @@ describe('hosted download', () => {
         expect.objectContaining({ id, node: expect.objectContaining({ keyThumbprint: node.thumbprint }) }),
       ]),
     )
-    expect((await listDownloaders(h.env, cookie)).filter((item) => item.kind === 'airkino_cloud')).toHaveLength(1)
+    expect((await listDownloaders(h.env, cookie)).filter((item) => item.kind === 'hosted')).toHaveLength(1)
   })
 
   it('disables the hosted downloader, refuses its node and fails its downloads when the instance leaves its account [spec: downloads/hosted/service-removed]', async () => {
@@ -308,7 +308,7 @@ describe('hosted download', () => {
       cookie,
       body: JSON.stringify({
         description: 'Own node',
-        kind: 'airkino_agent',
+        kind: 'agent',
         credentials: {},
         options: {},
         enabled: true,

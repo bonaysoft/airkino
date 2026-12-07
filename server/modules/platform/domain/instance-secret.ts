@@ -21,7 +21,7 @@ export async function deriveSecret(instanceSecret: string, purpose: DerivedSecre
     false,
     ['sign'],
   )
-  const signature = await crypto.subtle.sign('HMAC', key, encoder.encode(`airkino:${purpose}`))
+  const signature = await crypto.subtle.sign('HMAC', key, encoder.encode(`instance:${purpose}`))
   return toHex(new Uint8Array(signature))
 }
 

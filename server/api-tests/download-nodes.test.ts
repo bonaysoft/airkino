@@ -35,7 +35,7 @@ async function createDownloader(cookie: string): Promise<string> {
   const created = await apiFetch('/api/downloaders', {
     method: 'POST',
     cookie,
-    body: JSON.stringify({ description: 'Node', kind: 'airkino_agent', credentials: {}, options: {}, enabled: true }),
+    body: JSON.stringify({ description: 'Node', kind: 'agent', credentials: {}, options: {}, enabled: true }),
   })
   expect(created.status).toBe(201)
   const { id } = (await created.json()) as { id: string }

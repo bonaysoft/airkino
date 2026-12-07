@@ -40,7 +40,7 @@ export interface DownloadReconciliationMessage {
   traceparent?: string
 }
 
-const AGENT_STORAGE_REQUIRED = 'An enabled storage is required for airkino_agent downloads.'
+const AGENT_STORAGE_REQUIRED = 'An enabled storage is required for agent downloads.'
 
 export async function createDownload(
   deps: Deps,

@@ -41,7 +41,7 @@ function downloader(patch: Partial<DownloaderRecord> = {}): DownloaderRecord {
   return {
     id: 'hosted-1',
     description: 'Hosted download',
-    kind: 'airkino_cloud',
+    kind: 'hosted',
     config: { endpoint: '', credentials: {}, options: {} },
     enabled: true,
     healthStatus: 'online',
@@ -226,7 +226,7 @@ describe('hosted downloads go through the cloud queue (ADR 0014)', () => {
   })
 
   it('assigns a node downloader’s task through its hub at once', async () => {
-    const t = await setup({ downloader: downloader({ id: 'own-1', kind: 'airkino_agent', attachment: null }) })
+    const t = await setup({ downloader: downloader({ id: 'own-1', kind: 'agent', attachment: null }) })
     const record = download({ downloaderId: 'own-1' })
     t.rows.set('d1', record)
     expect(await startDownloadTask(t.deps, env, record)).toMatchObject({ status: 'submitted', stage: 'downloading' })
@@ -332,7 +332,7 @@ describe('claims of hosted tasks', () => {
     expect(await claimHostedTask(t.deps, env, claim('missing'))).toEqual(refused('missing', 'not-waiting'))
     expect(await claimHostedTask(t.deps, env, claim('d1', 'node-a'))).toEqual(refused('d1', 'not-waiting'))
 
-    const self = await setup({ downloader: downloader({ kind: 'airkino_agent' }) })
+    const self = await setup({ downloader: downloader({ kind: 'agent' }) })
     expect(await claimHostedTask(self.deps, env, claim())).toEqual(refused('d1', 'not-hosted-node'))
   })
 })
@@ -368,7 +368,7 @@ describe('a lost hosted node', () => {
 
   it('does nothing for a node downloader or a disabled hosted one', async () => {
     const own = await setup({
-      downloader: downloader({ kind: 'airkino_agent' }),
+      downloader: downloader({ kind: 'agent' }),
       downloads: [download({ status: 'running', downloaderNodeId: 'node-a' })],
     })
     await requeueNodeDownloads(own.deps, env, { downloaderId: 'hosted-1', nodeId: 'node-a' })

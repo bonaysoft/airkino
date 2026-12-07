@@ -31,7 +31,7 @@ function serveOverview({ configured = true, active = false } = {}) {
         {
           id: 'node',
           enabled: true,
-          kind: 'airkino_agent',
+          kind: 'agent',
           node: { nodeName: 'Home NAS' },
           healthStatus: 'online',
           activity: { downloadBps: 18_400_000 },

@@ -569,7 +569,7 @@ function JoinPanel({
         const created =
           target === '1' && !pending
             ? await createDownloader({
-                kind: 'airkino_agent',
+                kind: 'agent',
                 endpoint: '',
                 credentials: {},
                 options: {},

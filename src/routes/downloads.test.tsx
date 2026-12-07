@@ -12,7 +12,7 @@ function download(id: string, patch: Record<string, unknown>) {
     resourceKey: 'btih:sintel',
     downloaderId: 'downloader-1',
     downloaderName: 'Agent',
-    downloaderKind: 'airkino_agent',
+    downloaderKind: 'agent',
     storageId: 'storage-1',
     infoHash: null,
     managementSupported: false,
@@ -140,7 +140,7 @@ describe('a hosted download waiting in the cloud queue', () => {
         HttpResponse.json({
           items: [
             download('Waiting', {
-              downloaderKind: 'airkino_cloud',
+              downloaderKind: 'hosted',
               downloaderName: 'Hosted download',
               status: 'queued',
               queueReason: 'account-limit',

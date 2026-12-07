@@ -432,12 +432,12 @@ describe('download upload usecases', () => {
 
   it.each([
     [
-      { category: 'airkino:music', targetSubdirectory: 'Artist/Album' },
+      { category: 'media:music', targetSubdirectory: 'Artist/Album' },
       'track.flac',
       'media/Music/Artist/Album/track.flac',
     ],
-    [{ category: 'airkino:ebook' }, 'book.epub', 'media/Ebooks/Release/book.epub'],
-    [{ category: 'airkino:audiobook' }, 'chapter.m4b', 'media/Audiobooks/Release/chapter.m4b'],
+    [{ category: 'media:ebook' }, 'book.epub', 'media/Ebooks/Release/book.epub'],
+    [{ category: 'media:audiobook' }, 'chapter.m4b', 'media/Audiobooks/Release/chapter.m4b'],
     [{}, 'clip.mp4', 'media/Downloads/Release/clip.mp4'],
   ])('lays out a %o download under its category folder', async (spec, path, objectKey) => {
     const { deps, setDownload, getDownload } = await createUploadDeps()
@@ -541,7 +541,7 @@ describe('download upload usecases', () => {
         spec: {
           ...getDownload().spec,
           title: '02 Paranoid Android.flac',
-          category: 'airkino:music',
+          category: 'media:music',
           targetSubdirectory: 'Radiohead/OK Computer',
         },
       })
@@ -558,13 +558,13 @@ describe('download upload usecases', () => {
     const book = { degraded: false, title: 'The Three-Body Problem', authors: ['Liu Cixin'], firstPublishYear: 2008 }
     for (const [category, findBook, objectKeys] of [
       [
-        'airkino:audiobook',
+        'media:audiobook',
         async () => book,
         ['media/Audiobooks/Liu Cixin/The Three-Body Problem (2008)/01 Chapter One.mp3'],
       ],
-      ['airkino:ebook', async () => book, ['media/Ebooks/Liu Cixin/The Three-Body Problem (2008)/book.epub']],
+      ['media:ebook', async () => book, ['media/Ebooks/Liu Cixin/The Three-Body Problem (2008)/book.epub']],
       [
-        'airkino:ebook',
+        'media:ebook',
         async () => {
           throw new Error('D1 is down')
         },

@@ -39592,10 +39592,10 @@
           "kind": {
             "type": "string",
             "enum": [
-              "airkino_agent",
-              "airkino_cloud"
+              "agent",
+              "hosted"
             ],
-            "description": "`airkino_cloud` is the hosted downloader, which only the license sync creates and removes."
+            "description": "`hosted` is the hosted downloader, which only the license sync creates and removes."
           },
           "supportedSourceTypes": {
             "type": "array",
@@ -40474,7 +40474,7 @@
           "kind": {
             "type": "string",
             "enum": [
-              "airkino_agent"
+              "agent"
             ]
           },
           "endpoint": {
@@ -40511,7 +40511,7 @@
           "kind": {
             "type": "string",
             "enum": [
-              "airkino_agent"
+              "agent"
             ]
           },
           "endpoint": {
@@ -40566,7 +40566,7 @@
           "storageId": {
             "type": "string",
             "format": "uuid",
-            "description": "Optional target storage ID. Required or resolved from default storage for airkino_agent downloaders."
+            "description": "Optional target storage ID. Required or resolved from default storage for agent downloaders."
           },
           "requestId": {
             "type": "string",
@@ -40752,8 +40752,8 @@
               "null"
             ],
             "enum": [
-              "airkino_agent",
-              "airkino_cloud",
+              "agent",
+              "hosted",
               null
             ]
           },

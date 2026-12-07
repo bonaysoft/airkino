@@ -20,11 +20,11 @@ async function seedUnsealedRows() {
     ).bind(now, now),
     env.DB.prepare(
       `INSERT INTO downloaders (id, kind, endpoint, credentials_encrypted, created_at, updated_at)
-       VALUES ('downloader-plain', 'airkino_agent', 'https://agent.test', '{"token":"agent-token"}', ?, ?)`,
+       VALUES ('downloader-plain', 'agent', 'https://agent.test', '{"token":"agent-token"}', ?, ?)`,
     ).bind(now, now),
     env.DB.prepare(
       `INSERT INTO downloaders (id, kind, endpoint, credentials_encrypted, created_at, updated_at, deleted_at)
-       VALUES ('downloader-removed', 'airkino_agent', 'https://old.test', '{"token":"old-token"}', ?, ?, ?)`,
+       VALUES ('downloader-removed', 'agent', 'https://old.test', '{"token":"old-token"}', ?, ?, ?)`,
     ).bind(now, now, now),
   ])
   return sessionCookie(token)

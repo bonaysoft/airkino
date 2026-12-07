@@ -4400,8 +4400,8 @@ function schemas() {
         description: nullableString,
         kind: {
           type: 'string',
-          enum: ['airkino_agent', 'airkino_cloud'],
-          description: '`airkino_cloud` is the hosted downloader, which only the license sync creates and removes.',
+          enum: ['agent', 'hosted'],
+          description: '`hosted` is the hosted downloader, which only the license sync creates and removes.',
         },
         supportedSourceTypes: { type: 'array', items: { type: 'string', enum: ['http', 'magnet', 'torrent_url'] } },
         endpoint: { type: 'string' },
@@ -4746,7 +4746,7 @@ function schemas() {
         description: { type: 'string' },
         kind: {
           type: 'string',
-          enum: ['airkino_agent'],
+          enum: ['agent'],
         },
         endpoint: { type: 'string' },
         credentials: stringMap,
@@ -4762,7 +4762,7 @@ function schemas() {
         description: { type: ['string', 'null'] },
         kind: {
           type: 'string',
-          enum: ['airkino_agent'],
+          enum: ['agent'],
         },
         endpoint: { type: 'string' },
         credentials: stringMapPatch,
@@ -4784,8 +4784,7 @@ function schemas() {
         storageId: {
           type: 'string',
           format: 'uuid',
-          description:
-            'Optional target storage ID. Required or resolved from default storage for airkino_agent downloaders.',
+          description: 'Optional target storage ID. Required or resolved from default storage for agent downloaders.',
         },
         requestId: {
           type: 'string',
@@ -4877,7 +4876,7 @@ function schemas() {
         downloaderName: { type: 'string' },
         downloaderKind: {
           type: ['string', 'null'],
-          enum: ['airkino_agent', 'airkino_cloud', null],
+          enum: ['agent', 'hosted', null],
         },
         storageId: { type: ['string', 'null'], format: 'uuid' },
         infoHash: nullableString,

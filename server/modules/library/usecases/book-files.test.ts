@@ -135,15 +135,15 @@ describe('book index', () => {
     expect(book.library.owns({ mediaKey: BOOK_KEY })).toBe(true)
     expect(book.library.owns({ mediaKey: 'openlibrary:edition:OL1M' })).toBe(false)
     expect(book.library.owns({ mediaKey: 'tmdb:movie:1' })).toBe(false)
-    expect(downloadBookFormat('airkino:audiobook')).toBe('audiobook')
-    expect(downloadBookFormat('airkino:ebook')).toBe('ebook')
+    expect(downloadBookFormat('media:audiobook')).toBe('audiobook')
+    expect(downloadBookFormat('media:ebook')).toBe('ebook')
     expect(downloadBookFormat(null)).toBe('ebook')
     expect(await book.acquisition.archiveSubject(deps, download(null))).toEqual({
       kind: 'files',
       folder: 'Ebooks/Liu Cixin/The Three-Body Problem (2008)',
       accept: ['book'],
     })
-    expect(await book.acquisition.archiveSubject(deps, download('airkino:audiobook'))).toEqual({
+    expect(await book.acquisition.archiveSubject(deps, download('media:audiobook'))).toEqual({
       kind: 'files',
       folder: 'Audiobooks/Liu Cixin/The Three-Body Problem (2008)',
       accept: ['audio'],
@@ -211,7 +211,7 @@ describe('book index', () => {
     expect(await file(archived({ objectKey: 'Ebooks/x/book.pdf', fileName: 'book.pdf', contentType: null }))).toBe(true)
     for (const name of ['02 - Three Body.mp3', '01 - The Madness Years.mp3']) {
       expect(
-        await file(archived({ category: 'airkino:audiobook', objectKey: `Audiobooks/x/${name}`, fileName: name })),
+        await file(archived({ category: 'media:audiobook', objectKey: `Audiobooks/x/${name}`, fileName: name })),
       ).toBe(true)
     }
     await file(archived())
@@ -316,7 +316,7 @@ describe('book index', () => {
     expect(download.stream).toEqual({ kind: 'redirect', location: 'https://s3/file' })
 
     await file(
-      archived({ category: 'airkino:audiobook', objectKey: 'Audiobooks/x/01.mp3', fileName: '01.mp3' }),
+      archived({ category: 'media:audiobook', objectKey: 'Audiobooks/x/01.mp3', fileName: '01.mp3' }),
       withProxy,
     )
     const audio = (await getLibraryBook(withProxy, 'reader', BOOK_KEY, links))?.files.find(

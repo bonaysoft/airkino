@@ -22,7 +22,7 @@ function downloader(overrides: Partial<DownloaderSummary>): DownloaderSummary {
   return {
     id: '11111111-1111-7111-8111-111111111111',
     description: null,
-    kind: 'airkino_agent',
+    kind: 'agent',
     supportedSourceTypes: ['magnet', 'torrent_url', 'http'],
     endpoint: '',
     enabled: true,
@@ -69,7 +69,7 @@ const office = downloader({
 const hosted = downloader({
   id: '22222222-2222-7222-8222-222222222222',
   description: 'Hosted download',
-  kind: 'airkino_cloud',
+  kind: 'hosted',
   attachment: { attachmentId: 'att_1', status: 'joined' },
   activity: { activeCount: 0, unfinishedCount: 0, downloadBps: 0, weekBytes: 0 },
 })
@@ -378,7 +378,7 @@ describe('Admin › Downloads › Nodes', () => {
     expect(
       await within(panel).findByText(/JOIN_TOKENS='https:\/\/airtrove\.example\.com#akj_new_join_code_value'/),
     ).toBeInTheDocument()
-    expect(body).toMatchObject({ kind: 'airkino_agent', enabled: true })
+    expect(body).toMatchObject({ kind: 'agent', enabled: true })
     expect(router.state.location.search).toBe('?join=1')
 
     fireEvent.click(within(panel).getByRole('button', { name: 'Copy' }))

@@ -244,7 +244,7 @@ describe('members API', () => {
       ).bind(memberId, now, now),
       env.DB.prepare(
         `INSERT INTO downloaders (id, kind, endpoint, credentials_encrypted, created_at, updated_at)
-         VALUES ('downloader-1', 'airkino_agent', 'agent://one', ?, ?, ?)`,
+         VALUES ('downloader-1', 'agent', 'agent://one', ?, ?, ?)`,
       ).bind(await encryptConnectorPayload(env.connectorCredentialsSecret, {}), now, now),
       env.DB.prepare(
         `INSERT INTO downloads (id, user_id, idempotency_key, request_hash, resource_ref, resource_kind, resource_key,

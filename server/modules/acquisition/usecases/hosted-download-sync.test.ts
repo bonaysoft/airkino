@@ -58,7 +58,7 @@ function hostedDownloader(patch: Partial<DownloaderRecord> = {}): DownloaderReco
   return {
     id: 'hosted-1',
     description: 'Hosted download',
-    kind: 'airkino_cloud',
+    kind: 'hosted',
     config: { endpoint: '', credentials: {}, options: {} },
     enabled: true,
     healthStatus: 'unknown',

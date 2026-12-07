@@ -94,10 +94,7 @@ async function sign(secret: string, payload: string): Promise<string> {
   if (!secret || secret.length < 16) {
     throw new Error('Upload token signing secret is not configured.')
   }
-  const keyBytes = await crypto.subtle.digest(
-    'SHA-256',
-    new TextEncoder().encode(`airkino:download-upload-token:v1:${secret}`),
-  )
+  const keyBytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`download-upload-token:v1:${secret}`))
   const key = await crypto.subtle.importKey('raw', keyBytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
   const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload))
   return toBase64Url(new Uint8Array(sig))

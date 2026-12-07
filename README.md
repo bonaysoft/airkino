@@ -125,7 +125,7 @@ Account settings, password-reset mail, and upgrading an instance from external O
 | Identity | Own accounts on Better Auth (email and password, passkeys) |
 | Data | Cloudflare D1 (SQLite) via Drizzle ORM |
 | Discovery & Search | TMDB (`managed` / `custom`), Open Library, ListenBrainz · Douban and Netease Cloud Music connectors · Knaben, YTS, TorrentsCSV, SubsPlease, Prowlarr, and Torznab indexers |
-| Download & Storage | Pure-outbound `downloader/` (`airkino_agent`, Go, built-in BitTorrent + HTTP engines) · S3 / ZPan / Google Drive / OneDrive direct uploads |
+| Download & Storage | Pure-outbound `downloader/` (`agent`, Go, built-in BitTorrent + HTTP engines) · S3 / ZPan / Google Drive / OneDrive direct uploads |
 | Tooling | TypeScript, Biome, Vitest, Playwright, Go, Docker, Wrangler, pnpm |
 
 Architecture decisions live in [`docs/adr/`](docs/adr/), each enforced by a rule in [`spec/rules/`](spec/rules/).

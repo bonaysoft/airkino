@@ -204,7 +204,7 @@ async function configureSharedAgent() {
     cookie: admin.cookie,
     body: JSON.stringify({
       description: 'Shared Agent',
-      kind: 'airkino_agent',
+      kind: 'agent',
       credentials: {},
       options: {},
       enabled: true,
@@ -222,7 +222,7 @@ async function configureSharedAgent() {
   return { admin, storage, downloader, ws }
 }
 
-describe('storages and airkino_agent upload end-to-end slice', () => {
+describe('storages and agent upload end-to-end slice', () => {
   it('creates, reads, merge-patches with If-Match, probes health, and soft-deletes S3 storages [spec: storages/credentials-never-shown, storages/health-probed]', async () => {
     const { cookie } = await createAuthedUser('storage-owner', 'admin')
     const mockS3 = installMockS3()
@@ -345,7 +345,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
       cookie,
       body: JSON.stringify({
         description: 'Home Agent',
-        kind: 'airkino_agent',
+        kind: 'agent',
         credentials: {},
         options: {},
         enabled: true,
@@ -423,7 +423,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
       cookie,
       body: JSON.stringify({
         description: 'Edge Agent',
-        kind: 'airkino_agent',
+        kind: 'agent',
         credentials: {},
         options: {},
         enabled: true,
@@ -681,7 +681,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
         cookie,
         body: JSON.stringify({
           description: 'Pack Agent',
-          kind: 'airkino_agent',
+          kind: 'agent',
           credentials: {},
           options: {},
           enabled: true,
@@ -968,7 +968,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
       cookie,
       body: JSON.stringify({
         description: 'ZPan Agent',
-        kind: 'airkino_agent',
+        kind: 'agent',
         credentials: {},
         options: {},
         enabled: true,
@@ -1190,7 +1190,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
       cookie,
       body: JSON.stringify({
         description: 'GD Agent',
-        kind: 'airkino_agent',
+        kind: 'agent',
         credentials: {},
         options: {},
         enabled: true,
@@ -1387,7 +1387,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
       cookie,
       body: JSON.stringify({
         description: 'OD Agent',
-        kind: 'airkino_agent',
+        kind: 'agent',
         credentials: {},
         options: {},
         enabled: true,
@@ -1518,7 +1518,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
       {
         id: downloader.id,
         description: 'Shared Agent',
-        kind: 'airkino_agent',
+        kind: 'agent',
         supportedSourceTypes: expect.any(Array),
         enabled: true,
         healthStatus: 'online',
@@ -1724,7 +1724,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
       [
         'POST',
         '/api/downloaders',
-        { body: JSON.stringify({ kind: 'airkino_agent', credentials: {}, options: {}, enabled: true }) },
+        { body: JSON.stringify({ kind: 'agent', credentials: {}, options: {}, enabled: true }) },
       ],
       ['PATCH', `/api/downloaders/${downloader.id}`, { headers: mergePatch, body: JSON.stringify({ enabled: false }) }],
       ['DELETE', `/api/downloaders/${downloader.id}`],

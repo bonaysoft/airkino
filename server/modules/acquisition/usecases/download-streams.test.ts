@@ -60,7 +60,7 @@ function fixture(
         downloaderId === download.downloaderId && id === download.id ? download : null,
     },
     downloadUploadsRepo: { listByDownload: async () => uploads },
-    downloadersRepo: { listEnabled: async () => [{ id: 'downloader-1', kind: 'airkino_agent' }] },
+    downloadersRepo: { listEnabled: async () => [{ id: 'downloader-1', kind: 'agent' }] },
     storagesRepo: { getDefault: async () => ({ id: 'storage-1' }) },
     downloaderHub: hub,
     streamBuffer,
@@ -573,8 +573,8 @@ describe('starting a stream on a connected downloader', () => {
       ...f.deps,
       downloadersRepo: {
         listEnabled: async () => [
-          { id: 'offline-1', kind: 'airkino_agent' },
-          { id: 'online-1', kind: 'airkino_agent' },
+          { id: 'offline-1', kind: 'agent' },
+          { id: 'online-1', kind: 'agent' },
         ],
       },
       downloaderHub: {

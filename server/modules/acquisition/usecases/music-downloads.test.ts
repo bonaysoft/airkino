@@ -17,7 +17,7 @@ import {
 
 vi.mock('./agent-dispatch', () => ({ startDownloadTask: vi.fn(async (_deps, _env, record) => record) }))
 vi.mock('./download-routing', () => ({
-  pickAutomaticDownloader: vi.fn(async () => ({ id: 'downloader-1', kind: 'airkino_agent' })),
+  pickAutomaticDownloader: vi.fn(async () => ({ id: 'downloader-1', kind: 'agent' })),
   rerouteQueuedDownloads: vi.fn(async () => []),
 }))
 
@@ -155,7 +155,7 @@ describe('music downloads', () => {
       resourceKey: track.mediaKey,
       downloaderId: 'downloader-1',
       storageId: 'storage-1',
-      spec: { sourceType: 'http', category: 'airkino:music', title: '01-03 Track Name.mp3' },
+      spec: { sourceType: 'http', category: 'media:music', title: '01-03 Track Name.mp3' },
     })
     const url = new URL(download.spec.uri)
     expect(url.pathname).toBe('/api/music/tracks/track-1/content')

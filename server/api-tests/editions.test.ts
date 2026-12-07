@@ -64,7 +64,7 @@ function addNode(testEnv: Cloudflare.Env, cookie: string) {
   return apiFetch(testEnv, '/api/downloaders', {
     method: 'POST',
     cookie,
-    body: JSON.stringify({ kind: 'airkino_agent', description: 'NAS', enabled: true }),
+    body: JSON.stringify({ kind: 'agent', description: 'NAS', enabled: true }),
   })
 }
 
@@ -168,7 +168,7 @@ describe('editions (ADR 0011)', () => {
     const listed = (await (await apiFetch(h.env, '/api/downloaders', { cookie })).json()) as {
       items: Array<{ id: string; kind: string }>
     }
-    const hosted = listed.items.find((item) => item.kind === 'airkino_cloud') as { id: string }
+    const hosted = listed.items.find((item) => item.kind === 'hosted') as { id: string }
 
     const node = await nodeKey()
     const joined = await apiFetch(h.env, '/api/downloaders/joins', {

@@ -131,7 +131,7 @@ test('the join command an administrator copies joins a node, which shows online 
       kind: string
       node: { nodeName: string | null } | null
     }>
-  ).find((item) => item.kind === 'airkino_agent' && item.node)
+  ).find((item) => item.kind === 'agent' && item.node)
   rig.defer(() => page.request.delete(`/api/downloaders/${joined?.id}`))
   await page.getByRole('button', { name: `Edit “${joined?.node?.nodeName ?? 'Unnamed node'}”` }).click()
   const dialog = page.getByRole('dialog', { name: 'Edit downloader' })

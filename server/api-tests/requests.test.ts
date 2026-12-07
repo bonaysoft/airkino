@@ -76,7 +76,7 @@ async function configureDownloads(admin: Session) {
   expect(storage.status).toBe(201)
   const downloader = await api('/api/downloaders', admin, {
     method: 'POST',
-    body: JSON.stringify({ description: 'Agent', kind: 'airkino_agent', credentials: {}, options: {}, enabled: true }),
+    body: JSON.stringify({ description: 'Agent', kind: 'agent', credentials: {}, options: {}, enabled: true }),
   })
   expect(downloader.status).toBe(201)
   return { downloaderId: ((await downloader.json()) as { id: string }).id }
@@ -329,7 +329,7 @@ describe('requests API', () => {
          VALUES (?, ?, 'artist', ?, 'request', 'new', 'Radiohead', ?, ?)`,
       ).bind(subscriptionId, alice.userId, artist, now, now),
       env.DB.prepare(
-        `INSERT INTO downloaders (id, kind, endpoint, credentials_encrypted, created_at, updated_at) VALUES ('unfollow-node', 'airkino_agent', 'https://node.test', ?, ?, ?)`,
+        `INSERT INTO downloaders (id, kind, endpoint, credentials_encrypted, created_at, updated_at) VALUES ('unfollow-node', 'agent', 'https://node.test', ?, ?, ?)`,
       ).bind(await encryptConnectorPayload(env.connectorCredentialsSecret, {}), now, now),
       insert('pending', 1, 'pending'),
       insert('searching', 2, 'approved'),

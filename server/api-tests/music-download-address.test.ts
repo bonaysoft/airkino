@@ -28,7 +28,7 @@ it('serves a song’s signed address while its download runs, and refuses it onc
       "INSERT INTO users (id, name, email, role, created_at, updated_at) VALUES ('member', 'Member', 'member@app.test', 'user', ?, ?)",
     ).bind(now, now),
     env.DB.prepare(
-      "INSERT INTO downloaders (id, kind, endpoint, credentials_encrypted, created_at, updated_at) VALUES ('node', 'airkino_agent', '', ?, ?, ?)",
+      "INSERT INTO downloaders (id, kind, endpoint, credentials_encrypted, created_at, updated_at) VALUES ('node', 'agent', '', ?, ?, ?)",
     ).bind(await encryptConnectorPayload(CREDENTIALS_SECRET, {}), now, now),
     env.DB.prepare(
       "INSERT INTO music_sources (id, platform, external_account_id, credentials_encrypted, created_at, updated_at) VALUES ('source-1', 'netease', '42', ?, ?, ?)",

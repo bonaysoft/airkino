@@ -78,7 +78,7 @@ export function deriveStremioToken(secret: string, tokenId: string): Promise<str
 
 async function hmac(secret: string, message: string): Promise<string> {
   if (!secret || secret.length < 16) throw new Error('Stremio signing secret is not configured.')
-  const keyBytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`airkino:stremio:v1:${secret}`))
+  const keyBytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`stremio:v1:${secret}`))
   const key = await crypto.subtle.importKey('raw', keyBytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
   const signature = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(message))
   return toBase64Url(new Uint8Array(signature))

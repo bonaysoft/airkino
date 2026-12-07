@@ -81,7 +81,7 @@ it('keeps health snapshots monotonic when older probes finish last', async () =>
   await insertUser(userId)
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO downloaders (id, description, kind, endpoint, credentials_encrypted, options_json, is_enabled, health_status, created_at, updated_at) VALUES (?, 'Downloader', 'airkino_agent', 'https://agent.test', 'sealed:{}', '{}', 1, 'unknown', ?, ?)`,
+      `INSERT INTO downloaders (id, description, kind, endpoint, credentials_encrypted, options_json, is_enabled, health_status, created_at, updated_at) VALUES (?, 'Downloader', 'agent', 'https://agent.test', 'sealed:{}', '{}', 1, 'unknown', ?, ?)`,
     ).bind(downloaderId, Date.parse(createdAt), Date.parse(createdAt)),
     env.DB.prepare(
       `INSERT INTO indexers (id, description, kind, endpoint, credentials_encrypted, options_json, is_enabled, health_status, created_at, updated_at) VALUES (?, 'Indexer', 'prowlarr', 'https://prowlarr.test', 'sealed:{}', '{}', 1, 'unknown', ?, ?)`,

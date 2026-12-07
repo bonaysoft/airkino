@@ -223,7 +223,7 @@ async function main() {
 
   const createDownloaderRes = await apiJson(appOrigin, cookieHeader, 'POST', '/api/downloaders', {
     description: 'Docker E2E Airtrove Agent',
-    kind: 'airkino_agent',
+    kind: 'agent',
     credentials: {},
     options: {},
     enabled: true,
@@ -235,7 +235,7 @@ async function main() {
   assert(joinCodeRes.status === 201, `POST /api/downloaders/${downloaderId}/join-codes failed: ${joinCodeRes.status}`)
   const { joinCode, instanceUrl } = joinCodeRes.body
   assert(joinCode && instanceUrl, `Expected joinCode and instanceUrl, got ${JSON.stringify(joinCodeRes.body)}`)
-  log(`Created airkino_agent downloader (${downloaderId}) and issued a join code.`)
+  log(`Created agent downloader (${downloaderId}) and issued a join code.`)
 
   log(`Starting real downloader/ container (${downloaderContainer})...`)
   runSync('docker', [
@@ -263,7 +263,7 @@ async function main() {
     },
     30_000,
     500,
-    'airkino_agent WebSocket session to report online',
+    'agent WebSocket session to report online',
   )
   log('Real downloader/ container connected over WS and DownloaderHub reports online.')
 

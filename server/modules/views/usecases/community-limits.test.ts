@@ -50,7 +50,7 @@ function setup(
 ) {
   const usage = new Map<string, HostedUsageRecord>()
   const downloaders = [
-    { id: 'node-1', kind: 'airkino_agent', description: 'NAS', node: { nodeName: 'nas' } },
+    { id: 'node-1', kind: 'agent', description: 'NAS', node: { nodeName: 'nas' } },
     { id: 'hosted', kind: HOSTED_DOWNLOADER_KIND, description: 'Hosted download', node: null },
   ]
   const indexers = [
@@ -135,7 +135,7 @@ describe('Community limits [spec: editions/community-limit]', () => {
     await expect(createStorage(deps, SECRET, { name: 'B', kind: 'zpan' } as never)).rejects.toEqual(
       proRequired({ limit: 'storages' }),
     )
-    await expect(createDownloader(deps, { kind: 'airkino_agent' } as never)).rejects.toEqual(
+    await expect(createDownloader(deps, { kind: 'agent' } as never)).rejects.toEqual(
       proRequired({ limit: 'downloadNodes' }),
     )
     await expect(createIndexer(deps, { kind: 'torznab' } as never)).rejects.toEqual(proRequired({ limit: 'indexers' }))
@@ -195,7 +195,7 @@ describe('Community limits [spec: editions/community-limit]', () => {
     for (const limit of ['storages', 'downloadNodes', 'members', 'indexers', 'notificationChannels'] as const) {
       await expect(assertWithinLimit(deps, limit, countOf(deps, limit))).resolves.toBeUndefined()
     }
-    await createDownloader(deps, { kind: 'airkino_agent' } as never).catch(() => undefined)
+    await createDownloader(deps, { kind: 'agent' } as never).catch(() => undefined)
     expect(fakes.downloadersRepo.create).toHaveBeenCalled()
   })
 

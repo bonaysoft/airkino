@@ -235,7 +235,7 @@ async function configureInstance() {
   const downloaderRes = await apiFetch('/api/downloaders', {
     method: 'POST',
     cookie: admin.cookie,
-    body: JSON.stringify({ description: 'Agent', kind: 'airkino_agent', credentials: {}, options: {}, enabled: true }),
+    body: JSON.stringify({ description: 'Agent', kind: 'agent', credentials: {}, options: {}, enabled: true }),
   })
   expect(downloaderRes.status).toBe(201)
   const downloader = (await downloaderRes.json()) as { id: string }
@@ -458,7 +458,7 @@ describe('music library', { timeout: 30_000 }, () => {
     const archived = await archiveAlbum(instance, ['Radiohead/OK Computer (1997)/07 偏执狂安卓.flac'])
     const songKey = `netease:track:${crypto.randomUUID()}`
     await env.DB.prepare(
-      `UPDATE downloads SET resource_kind = 'music_track', resource_key = ?, spec_json = json_set(spec_json, '$.category', 'airkino:music') WHERE id = ?`,
+      `UPDATE downloads SET resource_kind = 'music_track', resource_key = ?, spec_json = json_set(spec_json, '$.category', 'media:music') WHERE id = ?`,
     )
       .bind(songKey, archived.downloadId)
       .run()

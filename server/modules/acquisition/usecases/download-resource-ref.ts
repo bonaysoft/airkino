@@ -127,10 +127,10 @@ function torrentSource(item: IndexerSearchItem) {
 }
 
 function releaseCategory(mediaKey: string, item: IndexerSearchItem): string {
-  if (item.downloadTarget) return `airkino:${item.downloadTarget}`
-  if (mediaKey.startsWith('tmdb:tv:')) return 'airkino:series'
-  if (mediaKey.startsWith('tmdb:movie:')) return 'airkino:movie'
-  if (!mediaKey) return 'airkino:other'
+  if (item.downloadTarget) return `media:${item.downloadTarget}`
+  if (mediaKey.startsWith('tmdb:tv:')) return 'media:series'
+  if (mediaKey.startsWith('tmdb:movie:')) return 'media:movie'
+  if (!mediaKey) return 'media:other'
   throw new InvalidDownloadResourceRefError('The torrent media type is unsupported.')
 }
 

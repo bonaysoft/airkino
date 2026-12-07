@@ -11,15 +11,15 @@ import {
 } from './download-metadata'
 
 describe('download metadata', () => {
-  it('reads categories written under the former zme: prefix as the current airkino: ones', () => {
-    expect(normalizeDownloadCategory('zme:movie')).toBe('airkino:movie')
-    expect(normalizeDownloadCategory('airkino:music')).toBe('airkino:music')
+  it('reads categories written under the former zme: prefix as the current media: ones', () => {
+    expect(normalizeDownloadCategory('zme:movie')).toBe('media:movie')
+    expect(normalizeDownloadCategory('media:music')).toBe('media:music')
     expect(parseDownloadCategory('zme:series')).toBe('tv')
-    expect(parseDownloadCategory('airkino:series')).toBe('tv')
+    expect(parseDownloadCategory('media:series')).toBe('tv')
     expect(parseDownloadCategory('movie')).toBeNull()
     expect(parseDownloadResourceType('zme:book:ebook')).toBe('ebook')
     expect(getDownloadResourceDirectory('zme:music')).toBe('Music')
-    expect(getDownloadResourceDirectory('airkino:music')).toBe('Music')
+    expect(getDownloadResourceDirectory('media:music')).toBe('Music')
   })
 
   it('builds an artist and album hierarchy for music downloads', () => {

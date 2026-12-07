@@ -215,7 +215,7 @@ function download(id: string, status: 'running' | 'completed' | 'failed', downlo
     resourceKey: `release:${id}`,
     downloaderId: 'zpan-1',
     downloaderName: 'ZPan',
-    downloaderKind: 'airkino_agent',
+    downloaderKind: 'agent',
     managementSupported: true,
     monitoringSupported: true,
     submissionRecoverySupported: true,

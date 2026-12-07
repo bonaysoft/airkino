@@ -118,7 +118,7 @@ function favorites(tracks: MusicCollectionDetails['tracks']): MusicCollectionDet
   return {
     id: 'fav',
     kind: 'favorites',
-    provider: 'airkino',
+    provider: 'library',
     externalId: 'favorite-songs',
     title: 'Favorite Songs',
     description: null,

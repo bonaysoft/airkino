@@ -275,7 +275,7 @@ describe('admin-managed connectors', () => {
 
   it('lets an administrator add only the Airtrove downloader and issues it a join code', async () => {
     const cookie = await setupAdmin()
-    for (const kind of ['qbittorrent', 'transmission', 'aria2', 'zpan', 'airkino_cloud']) {
+    for (const kind of ['qbittorrent', 'transmission', 'aria2', 'zpan', 'hosted']) {
       const refused = await request('/api/downloaders', {
         method: 'POST',
         cookie,
@@ -289,7 +289,7 @@ describe('admin-managed connectors', () => {
       cookie,
       body: JSON.stringify({
         description: 'Home agent',
-        kind: 'airkino_agent',
+        kind: 'agent',
         credentials: {},
         options: {},
         enabled: true,
@@ -297,7 +297,7 @@ describe('admin-managed connectors', () => {
     })
     expect(created.status).toBe(201)
     const downloader = (await created.json()) as { id: string; kind: string }
-    expect(downloader.kind).toBe('airkino_agent')
+    expect(downloader.kind).toBe('agent')
 
     const issued = await request(`/api/downloaders/${downloader.id}/join-codes`, { method: 'POST', cookie })
     expect(issued.status).toBe(201)
@@ -307,14 +307,14 @@ describe('admin-managed connectors', () => {
     })
 
     const list = (await (await request('/api/downloaders', { cookie })).json()) as { items: Array<{ kind: string }> }
-    expect(list.items.map((item) => item.kind)).toEqual(['airkino_agent'])
+    expect(list.items.map((item) => item.kind)).toEqual(['agent'])
   })
 
   it('runs the downloader crud lifecycle as an administrator', async () => {
     const cookie = await setupAdmin()
     const input = {
       description: 'My agent',
-      kind: 'airkino_agent',
+      kind: 'agent',
       credentials: {},
       options: { targetFolder: '/media' },
       enabled: true,
