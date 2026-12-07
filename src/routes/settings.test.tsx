@@ -455,6 +455,74 @@ describe('Settings › Imports', () => {
     )
   })
 
+  function serveImportSettings() {
+    serveAccount()
+    server.use(
+      http.get('/api/app-passwords', () => HttpResponse.json(pageOf([]))),
+      http.get('/api/stremio-addon', () => HttpResponse.json(stremioLink('first'))),
+      http.get('/api/connectors', () => HttpResponse.json({ items: [] })),
+      http.get('/api/connectors/providers', () => HttpResponse.json({ items: [] })),
+    )
+  }
+
+  it('updates a new list when the first sync finishes [spec: imports/list-first-result]', async () => {
+    serveImportSettings()
+    const pending = { ...list, title: 'Best', lastSyncedAt: null }
+    let lists: Array<typeof list | typeof pending> = []
+    server.use(
+      http.get('/api/import-lists', () => HttpResponse.json(pageOf(lists))),
+      http.post('/api/import-lists', () => {
+        lists = [pending]
+        return HttpResponse.json(pending, { status: 201 })
+      }),
+    )
+    renderApp('/settings#imports', { role: 'user' })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add list' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Add a list' })
+    fireEvent.change(within(dialog).getByLabelText('List link'), { target: { value: list.url } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add list' }))
+    expect(await screen.findByText(/Reading the list…/)).toBeInTheDocument()
+    lists = [list]
+    expect(await screen.findByText('Letterboxd · Best of the 2020s', {}, { timeout: 1600 })).toBeInTheDocument()
+  })
+
+  it('shows a manual sync failure over the previous result [spec: imports/list-manual-result]', async () => {
+    serveImportSettings()
+    const error = 'The source could not be read.'
+    let listError: string | null = null
+    let syncRead = false
+    const job = {
+      id: 'sync-1',
+      importListId: list.id,
+      status: 'queued',
+      error: null,
+      createdAt: now,
+      startedAt: null,
+      completedAt: null,
+    }
+    server.use(
+      http.get('/api/import-lists', () => HttpResponse.json(pageOf([{ ...list, lastError: listError }]))),
+      http.post('/api/import-lists/list-1/syncs', () => HttpResponse.json(job, { status: 201 })),
+      http.get('/api/import-lists/list-1/syncs/sync-1', () => {
+        syncRead = true
+        return HttpResponse.json(
+          listError ? { ...job, status: 'failed', error: listError, startedAt: now, completedAt: now } : job,
+        )
+      }),
+    )
+    renderApp('/settings#imports', { role: 'user' })
+
+    const title = await screen.findByText('Letterboxd · Best of the 2020s')
+    const row = title.parentElement?.parentElement as HTMLElement
+    fireEvent.click(within(row).getByRole('button', { name: 'Settings' }))
+    const dialog = await screen.findByRole('dialog', { name: list.title })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Sync now' }))
+    await waitFor(() => expect(syncRead).toBe(true))
+    listError = error
+    expect(await within(row).findByText(error, {}, { timeout: 1600 })).toBeInTheDocument()
+  })
+
   it('links a NetEase Cloud Music profile by link, id or nickname with no sign-in, and chooses its playlists [spec: imports/music-profile-link]', async () => {
     const me = {
       platform: 'netease',

@@ -1,13 +1,14 @@
 import type { ProRequirement } from '@shared/editions'
 import type {
   ConnectorSummary,
+  ConnectorSyncJobStatus,
   ImportListFrequency,
   ImportListProvider,
   ImportListSummary,
   ImportPolicy,
   TraktDeviceLogin,
 } from '@shared/types/subscriptions'
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ExternalLink, Link2, LoaderCircle, Plus, RefreshCw } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -32,6 +33,7 @@ import {
   addImportList,
   deleteConnector,
   deleteImportList,
+  getImportListSync,
   getTraktLogin,
   listConnectorProviders,
   listConnectors,
@@ -49,6 +51,7 @@ import { useSession } from '@/lib/identity'
 import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
 
+const LIST_SYNC_POLL_MS = 1000
 const POLICIES: ImportPolicy[] = ['save', 'request']
 const FREQUENCIES: ImportListFrequency[] = ['daily', 'weekly']
 const PROVIDER_NAMES: Record<ImportListProvider, string> = {
@@ -80,6 +83,11 @@ export function ImportSettings() {
     initialPageParam: 1,
     getNextPageParam: nextPage,
     select: pagedItems,
+    staleTime: 0,
+    refetchInterval: (query) =>
+      query.state.data?.pages.some((page) => page.items.some((list) => !list.lastSyncedAt && !list.lastError))
+        ? LIST_SYNC_POLL_MS
+        : false,
   })
   const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.connectors.root })
   const find = (kind: string) => connectors.data?.find((item) => item.kind === kind) ?? null
@@ -694,6 +702,10 @@ function ImportListRow({ list }: { list: ImportListSummary }) {
   )
 }
 
+function syncFinished(status: ConnectorSyncJobStatus | undefined) {
+  return status === 'completed' || status === 'failed'
+}
+
 function ListSettingsDialog({ list }: { list: ImportListSummary }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
@@ -706,7 +718,7 @@ function ListSettingsDialog({ list }: { list: ImportListSummary }) {
     if (!open) return
     setFrequency(list.frequency)
     setPolicy(list.policy)
-  }, [list, open])
+  }, [list.frequency, list.policy, open])
 
   const save = useMutation({
     mutationFn: () => updateImportList(list.id, { frequency, policy }),
@@ -721,6 +733,17 @@ function ListSettingsDialog({ list }: { list: ImportListSummary }) {
     onSuccess: () => toast.success(t('connectorSyncQueued')),
     onError: (error) => toast.error(error instanceof Error ? error.message : t('listUpdateFailed')),
   })
+  const syncId = sync.data?.id
+  const syncStatus = useQuery({
+    queryKey: queryKeys.importListSync(list.id, syncId),
+    queryFn: syncId ? () => getImportListSync(list.id, syncId) : skipToken,
+    refetchInterval: (query) => (syncId && !syncFinished(query.state.data?.status) ? LIST_SYNC_POLL_MS : false),
+  })
+  const finished = syncFinished(syncStatus.data?.status)
+  const syncing = sync.isPending || Boolean(syncId && !finished)
+  useEffect(() => {
+    if (finished) void queryClient.invalidateQueries({ queryKey: queryKeys.importLists })
+  }, [finished, queryClient])
   const remove = useMutation({
     mutationFn: () => deleteImportList(list.id),
     onSuccess: async () => {
@@ -761,8 +784,8 @@ function ListSettingsDialog({ list }: { list: ImportListSummary }) {
                 {remove.isPending ? <LoaderCircle className="animate-spin" /> : null}
                 {t('listRemove')}
               </Button>
-              <Button type="button" variant="secondary" onClick={() => sync.mutate()} disabled={busy || sync.isPending}>
-                {sync.isPending ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}
+              <Button type="button" variant="secondary" onClick={() => sync.mutate()} disabled={busy || syncing}>
+                {syncing ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}
                 {t('importSyncNow')}
               </Button>
             </div>

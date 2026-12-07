@@ -32,6 +32,7 @@ export const queryKeys = {
     playlists: (id: string) => ['connectors', id, 'playlists'] as const,
   },
   importLists: ['import-lists'] as const,
+  importListSync: (listId: string, syncId: string | undefined) => ['import-list-sync', listId, syncId] as const,
   downloaders: ['downloaders'] as const,
   downloaderChoices: ['downloaders', 'choices'] as const,
   downloaderOrder: ['downloaders', 'order'] as const,

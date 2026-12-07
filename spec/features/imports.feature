@@ -80,3 +80,21 @@ Feature: Imports
     When they paste their NetEase profile link or user id, or search their nickname and pick themselves
     Then NetEase is connected with their name and picture, with no sign-in
     And their public playlists are listed to choose which to sync, with a hint that a private playlist must be made public to sync
+
+  @imports/list-first-result @web
+  Scenario: A newly added list shows the result of its first sync
+    Given a member adds a list in Settings
+    When its background sync finishes
+    Then the list row shows the result automatically
+
+  @imports/list-manual-result @web
+  Scenario: A list shows the latest result after Sync now
+    Given a list with an earlier sync result in Settings
+    When a member chooses Sync now and the sync finishes
+    Then the row shows the latest result automatically
+
+  @imports/list-sync-refresh @e2e
+  Scenario: A member sees both sync results without reloading Settings
+    Given a member who adds an outside list in Settings
+    When the first sync finishes and they run Sync now to read the updated list
+    Then they see the original list name followed by its new name on the same page
