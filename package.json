@@ -17,7 +17,6 @@
     "db:check": "drizzle-kit check",
     "accounts:issue-passwords": "tsx scripts/issue-initial-passwords.ts",
     "secrets:rekey": "tsx scripts/rekey-instance-secret.ts",
-    "secrets:seal-acquisition": "tsx scripts/seal-acquisition-credentials.ts",
     "typecheck": "node node_modules/typescript-native/bin/tsc --noEmit -p server/tsconfig.json && node node_modules/typescript-native/bin/tsc --noEmit -p src/tsconfig.json && node node_modules/typescript-native/bin/tsc --noEmit -p e2e/tsconfig.json",
     "test": "vitest run",
     "music-tags:verify": "node scripts/verify-music-tags.mjs",

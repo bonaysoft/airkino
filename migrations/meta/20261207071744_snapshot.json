@@ -1263,8 +1263,7 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false,
-          "default": "'{}'"
+          "autoincrement": false
         },
         "options_json": {
           "name": "options_json",
@@ -1672,6 +1671,14 @@
           "isUnique": false,
           "where": "\"downloads\".\"downloader_node_id\" IS NOT NULL"
         },
+        "downloads_for_user_idx": {
+          "name": "downloads_for_user_idx",
+          "columns": [
+            "for_user_id"
+          ],
+          "isUnique": false,
+          "where": "\"downloads\".\"for_user_id\" IS NOT NULL"
+        },
         "downloads_request_created_idx": {
           "name": "downloads_request_created_idx",
           "columns": [
@@ -1741,6 +1748,19 @@
           "tableTo": "requests",
           "columnsFrom": [
             "request_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "downloads_for_user_id_users_id_fk": {
+          "name": "downloads_for_user_id_users_id_fk",
+          "tableFrom": "downloads",
+          "tableTo": "users",
+          "columnsFrom": [
+            "for_user_id"
           ],
           "columnsTo": [
             "id"
@@ -2271,8 +2291,7 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false,
-          "default": "'{}'"
+          "autoincrement": false
         },
         "options_json": {
           "name": "options_json",
@@ -6569,16 +6588,8 @@
   "enums": {},
   "_meta": {
     "schemas": {},
-    "tables": {
-      "\"hosted_download_usage\"": "\"hosted_download_usages\"",
-      "\"music_source_availability\"": "\"music_source_availabilities\"",
-      "\"notification_deliveries\"": "\"notification_channel_deliveries\"",
-      "\"unidentified_files\"": "\"storage_unidentified_files\""
-    },
-    "columns": {
-      "\"downloaders\".\"credentials_json\"": "\"downloaders\".\"credentials_encrypted\"",
-      "\"indexers\".\"credentials_json\"": "\"indexers\".\"credentials_encrypted\""
-    }
+    "tables": {},
+    "columns": {}
   },
   "internal": {
     "indexes": {}

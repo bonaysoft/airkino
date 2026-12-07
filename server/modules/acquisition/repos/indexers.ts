@@ -6,10 +6,13 @@ import type { SecretSealer } from '@server/modules/platform'
 import { INDEXER_MEDIA_KINDS, type IndexerInput, type IndexerMediaKind } from '@shared/types/acquisition'
 import { and, asc, eq, isNull, lt, or } from 'drizzle-orm'
 import type { ConnectorHealthPatch, IndexerRecord, IndexersRepo } from '../ports'
+import { createCredentialSealing } from './credential-sealing'
 
 type Db = ReturnType<typeof createDb>
 
 export function createIndexersRepo(db: Db, sealer: SecretSealer): IndexersRepo {
+  const sealing = createCredentialSealing(db, sealer, indexers)
+
   async function toRecord(row: Indexer): Promise<IndexerRecord> {
     return {
       id: row.id,
@@ -17,7 +20,7 @@ export function createIndexersRepo(db: Db, sealer: SecretSealer): IndexersRepo {
       kind: row.kind,
       config: {
         endpoint: row.endpoint,
-        credentials: (await sealer.open(row.credentialsEncrypted)) as Record<string, string>,
+        credentials: await sealing.open(row.id, row.credentialsEncrypted),
         options: JSON.parse(row.optionsJson) as Record<string, string>,
       },
       enabled: row.isEnabled,
@@ -45,6 +48,7 @@ export function createIndexersRepo(db: Db, sealer: SecretSealer): IndexersRepo {
 
   return {
     ...createFailureStreaks(db, indexers),
+    sealUnsealedCredentials: sealing.sealUnsealed,
     async list() {
       return Promise.all((await selectLive().where(live())).map(toRecord))
     },

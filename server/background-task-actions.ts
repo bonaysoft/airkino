@@ -4,6 +4,7 @@ import {
   recoverDownloadReconciliations,
   refileUnfiledUploads,
   rerouteQueuedDownloads,
+  sealStoredCredentials,
 } from '@server/modules/acquisition'
 import { refreshLibraryMetadata } from '@server/modules/library'
 import { deliverDueNotifications, purgeInbox } from '@server/modules/notifications'
@@ -51,6 +52,7 @@ const actions: Record<BackgroundTaskStep, (context: ActionContext) => Promise<un
   'recover-subscription-checks': ({ deps }) => recoverJobs(deps, 'subscription_check'),
   'sync-connectors': ({ deps, env }) => syncEnabledConnectors(deps, env),
   'recover-download-reconciliations': ({ deps }) => recoverDownloadReconciliations(deps),
+  'seal-acquisition-credentials': ({ deps }) => sealStoredCredentials(deps),
   'purge-expired-release-searches': ({ deps }) => deps.releaseSearchesRepo.purgeExpired(Date.now(), 1_000),
   'purge-finished-jobs': ({ deps }) =>
     deps.jobsRepo.purgeFinished(

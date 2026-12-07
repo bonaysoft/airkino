@@ -115,12 +115,6 @@ OLD_CONNECTOR_CREDENTIALS_SECRET=... pnpm secrets:rekey --remote --stored-secret
 OLD_CONNECTOR_CREDENTIALS_SECRET=... AIRKINO_SECRET=... pnpm secrets:rekey --remote
 ```
 
-Downloader and indexer credentials were stored unsealed until the migration that renames their column to `credentials_encrypted`. Right after `pnpm db:migrate:remote` applies it, seal them, once; until then those downloaders and indexers cannot be read:
-
-```bash
-pnpm secrets:seal-acquisition --remote --stored-secret   # or AIRKINO_SECRET=... pnpm secrets:seal-acquisition --remote
-```
-
 Account settings, password-reset mail, and upgrading an instance from external OIDC are documented in [Accounts](docs/accounts.md).
 
 ## Tech overview

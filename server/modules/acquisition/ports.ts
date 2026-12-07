@@ -207,6 +207,7 @@ export interface DownloaderNodePresence {
 }
 
 export interface DownloadersRepo extends FailureStreaks {
+  sealUnsealedCredentials(): Promise<number>
   list(): Promise<DownloaderRecord[]>
   get(id: string): Promise<DownloaderRecord | null>
   getEnabled(id: string): Promise<DownloaderRecord | null>
@@ -298,6 +299,7 @@ export interface IndexerChecksRepo {
 }
 
 export interface IndexersRepo extends FailureStreaks {
+  sealUnsealedCredentials(): Promise<number>
   list(): Promise<IndexerRecord[]>
   get(id: string): Promise<IndexerRecord | null>
   listEnabled(): Promise<IndexerRecord[]>

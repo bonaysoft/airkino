@@ -42,6 +42,7 @@ export function createMemorySiteSettingsRepo(): SiteSettingsRepo & { rows: Map<S
 export const plainSealer: SecretSealer = {
   seal: async (value) => `sealed:${JSON.stringify(value)}`,
   open: async (envelope) => JSON.parse(envelope.replace(/^sealed:/u, '')),
+  isSealed: (value) => value.startsWith('sealed:'),
 }
 
 export function createMemorySiteSettings(initial: Partial<SiteSettingValues> = {}): SiteSettings {

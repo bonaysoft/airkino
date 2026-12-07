@@ -12,11 +12,13 @@ import type { SecretSealer } from '@server/modules/platform'
 import { type DownloaderInput, HOSTED_DOWNLOADER_KIND, type NodePublicKey } from '@shared/types/acquisition'
 import { and, asc, eq, exists, gt, inArray, isNull, lt, notExists, or } from 'drizzle-orm'
 import type { ConnectorHealthPatch, DownloaderNodeRecord, DownloaderRecord, DownloadersRepo } from '../ports'
+import { createCredentialSealing } from './credential-sealing'
 
 type Db = ReturnType<typeof createDb>
 
 export function createDownloadersRepo(db: Db, sealer: SecretSealer): DownloadersRepo {
   const sealCredentials = (credentials: Record<string, string>) => sealer.seal(credentials)
+  const sealing = createCredentialSealing(db, sealer, downloaders)
 
   async function toRecord(row: Downloader, nodes: DownloaderNodeRecord[]): Promise<DownloaderRecord> {
     return {
@@ -25,7 +27,7 @@ export function createDownloadersRepo(db: Db, sealer: SecretSealer): Downloaders
       kind: row.kind,
       config: {
         endpoint: row.endpoint,
-        credentials: (await sealer.open(row.credentialsEncrypted)) as Record<string, string>,
+        credentials: await sealing.open(row.id, row.credentialsEncrypted),
         options: JSON.parse(row.optionsJson) as Record<string, string>,
       },
       enabled: row.isEnabled,
@@ -84,6 +86,7 @@ export function createDownloadersRepo(db: Db, sealer: SecretSealer): Downloaders
 
   return {
     ...createFailureStreaks(db, downloaders),
+    sealUnsealedCredentials: sealing.sealUnsealed,
     async list() {
       return withNodes(await db.select().from(downloaders).where(live()).orderBy(downloaders.createdAt, downloaders.id))
     },
