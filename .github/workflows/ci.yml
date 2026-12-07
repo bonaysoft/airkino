@@ -523,7 +523,7 @@ jobs:
       - name: CI finished within its time budget
         run: |
           jobs=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs" --paginate \
-            --jq '[.jobs[] | select(.name != "budget" and .run_attempt == ${{ github.run_attempt }} and .started_at != null and .completed_at != null)]')
+            --jq '[.jobs[] | select(.name != "budget" and .conclusion != "skipped" and .run_attempt == ${{ github.run_attempt }} and .started_at != null and .completed_at != null)]')
           span=$(jq -s 'add | if length == 0 then 0 else (map(.completed_at | fromdate) | max) - (map(.started_at | fromdate) | min) end' <<< "$jobs")
           jq -rs 'add | .[] | "\(.name): \((.completed_at | fromdate) - (.started_at | fromdate))s"' <<< "$jobs"
           echo "CI took ${span}s (budget ${BUDGET_SECONDS}s)"
