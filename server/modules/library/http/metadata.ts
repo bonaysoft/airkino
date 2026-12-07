@@ -26,11 +26,11 @@ const preferencesPatch = z
 const memberPreferences = z.object({ language: z.enum(METADATA_LANGUAGES).nullable() }).strict()
 
 export function registerMemberMetadataRoutes(routes: Hono<LibraryEnv>) {
-  routes.get('/me/metadata-preferences', async (c) => {
+  routes.get('/account/metadata-preferences', async (c) => {
     c.header('Cache-Control', 'private, no-store')
     return c.json(await getMemberMetadataPreferences(c.get('deps'), c.get('principal').userId))
   })
-  routes.put('/me/metadata-preferences', zValidator('json', memberPreferences), async (c) =>
+  routes.put('/account/metadata-preferences', zValidator('json', memberPreferences), async (c) =>
     c.json(await setMemberMetadataPreferences(c.get('deps'), c.get('principal').userId, c.req.valid('json'))),
   )
 }
@@ -56,6 +56,8 @@ export function registerMetadataRoutes(routes: Hono<LibraryEnv>) {
   })
 
   routes.post('/metadata/refreshes', async (c) => {
-    return c.json(await requestMetadataRefresh(c.get('deps'), credentialsSecret(c)), 202)
+    const preferences = await requestMetadataRefresh(c.get('deps'), credentialsSecret(c))
+    c.header('Location', new URL('/api/metadata/preferences', c.req.url).toString())
+    return c.json(preferences, 201)
   })
 }

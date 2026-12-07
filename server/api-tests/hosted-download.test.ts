@@ -65,7 +65,7 @@ async function createAdmin(): Promise<{ cookie: string; userId: string }> {
 
 async function syncLicense(h: Harness, cookie: string) {
   const response = await apiFetch(h.env, '/api/license/syncs', { method: 'POST', cookie })
-  expect(response.status).toBe(200)
+  expect(response.status).toBe(201)
   return (await response.json()) as {
     instanceId?: string
     account?: { id: string; name: string }

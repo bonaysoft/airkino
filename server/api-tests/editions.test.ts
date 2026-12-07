@@ -80,7 +80,7 @@ async function waitFor<T>(read: () => Promise<T | null>, timeoutMs = 5_000): Pro
 
 async function sync(testEnv: Cloudflare.Env, cookie: string) {
   const response = await apiFetch(testEnv, '/api/license/syncs', { method: 'POST', cookie })
-  expect(response.status).toBe(200)
+  expect(response.status).toBe(201)
   return (await response.json()) as {
     instanceId: string
     account?: { id: string; name: string }

@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
-import { problem, requireAdminMiddleware } from '@server/kernel/http'
+import { problem, requireAdminMiddleware, setPageLinks } from '@server/kernel/http'
 import { getNodeTask, listNodeTasks, publicDownloadError, type TaskRequests } from '@server/modules/acquisition'
 import { releaseGrade } from '@server/modules/requests'
 import { DOWNLOAD_TASK_GROUPS } from '@shared/download-task-groups'
@@ -22,7 +22,19 @@ const paramsSchema = z.object({ downloadId: z.string().trim().min(1) })
 export function registerNodeTaskRoutes(routes: Hono<ViewsEnv>) {
   routes.get('/node-tasks', requireAdminMiddleware, zValidator('query', listQuerySchema), async (c) => {
     const deps = c.get('deps')
-    const page = await listNodeTasks(deps, taskRequests(deps), c.req.valid('query'))
+    const query = c.req.valid('query')
+    const page = await listNodeTasks(deps, taskRequests(deps), query)
+    const filter = Object.entries({
+      group: query.group,
+      downloaderId: query.downloaderId,
+      requesterId: query.requesterId,
+    })
+    setPageLinks(
+      c,
+      query,
+      page.pagination.totalItems,
+      Object.fromEntries(filter.filter(([, value]) => value !== undefined)) as Record<string, string>,
+    )
     return c.json({ ...page, items: page.items.map(redacted) })
   })
 

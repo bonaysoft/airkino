@@ -1,10 +1,11 @@
-import type {
-  LibraryResourceInput,
-  LibraryResourceStateInput,
-  LibraryTitleKind,
-  LibraryTitleSort,
-  LibraryTitles,
-  RecentLibraryTitles,
+import {
+  LIBRARY_TITLE_ORDER_BY,
+  type LibraryResourceInput,
+  type LibraryResourceStateInput,
+  type LibraryTitleKind,
+  type LibraryTitleSort,
+  type LibraryTitles,
+  type RecentLibraryTitles,
 } from '@shared/types/library'
 import type { CalendarEntry, CalendarRange } from '@shared/types/metadata'
 import type {
@@ -67,7 +68,7 @@ export async function saveLibraryResource(input: LibraryResourceStateInput & { l
 }
 
 export async function removeLibraryResource(input: LibraryResourceInput) {
-  return apiRequest<{ mediaKey: string; kind: LibraryResourceInput['kind'] }>(
+  return apiRequest<void>(
     `/api/library/items/${encodeURIComponent(input.mediaKey)}`,
     'Failed to remove library item.',
     {
@@ -97,7 +98,7 @@ export async function getMusicCollection(id: string) {
 }
 
 export async function removeMusicCollection(id: string) {
-  return apiRequest<{ id: string }>(`/api/library/music/collections/${id}`, 'Failed to remove music collection.', {
+  return apiRequest<void>(`/api/library/music/collections/${id}`, 'Failed to remove music collection.', {
     method: 'DELETE',
   })
 }
@@ -111,7 +112,7 @@ export async function enablePlaylistRequests(id: string) {
 }
 
 export async function disablePlaylistRequests(id: string) {
-  return apiRequest<MusicAutomaticRequestsResult>(
+  return apiRequest<void>(
     `/api/library/music/collections/${id}/automatic-requests`,
     'Failed to turn off automatic requests.',
     { method: 'DELETE' },
@@ -142,7 +143,12 @@ export function getLibraryTitles(input: {
   language: string
 }): Promise<LibraryTitles> {
   return apiRequest<LibraryTitles>(
-    `/api/library/titles${query({ kind: input.kind, genre: input.genre, sort: input.sort, language: input.language })}`,
+    `/api/library/titles${query({
+      kind: input.kind,
+      genre: input.genre,
+      orderBy: LIBRARY_TITLE_ORDER_BY[input.sort],
+      language: input.language,
+    })}`,
     'Failed to load the library.',
   )
 }

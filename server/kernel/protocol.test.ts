@@ -4,7 +4,13 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import { describe, expect, it, vi } from 'vitest'
 import type { RequestEnv } from './http'
 import { problem, setPageLinks } from './http'
-import { logRequestFailure, normalizeProblemMiddleware, requestBoundaryMiddleware } from './protocol'
+import {
+  collectionEnvelopeMiddleware,
+  conditionalRequestMiddleware,
+  logRequestFailure,
+  normalizeProblemMiddleware,
+  requestBoundaryMiddleware,
+} from './protocol'
 
 const env = {
   PUBLIC_APP_ORIGIN: 'https://airkino.test',
@@ -175,5 +181,96 @@ describe('HTTP protocol helpers', () => {
     expect(JSON.stringify(entry)).not.toContain('private-release-title')
     info.mockRestore()
     error.mockRestore()
+  })
+
+  it('challenges a request without credentials and drops a code from API problems', async () => {
+    const app = new Hono<RequestEnv>()
+    app.use('*', normalizeProblemMiddleware)
+    app.get('/api/locked', (c) => problem(c, 401, 'authentication-required', 'Authentication required'))
+    app.get('/api/node', (c) => {
+      c.header('WWW-Authenticate', 'DPoP algs="EdDSA"')
+      return problem(c, 401, 'invalid-node-proof', 'The node proof is invalid')
+    })
+    app.get('/api/coded', (c) => c.json({ code: 'SOMETHING', error: 'Refused' }, 409))
+    app.get('/auth/coded', (c) => c.json({ code: 'BANNED_USER', message: 'Banned' }, 403))
+
+    expect((await app.request('/api/locked', {}, env)).headers.get('WWW-Authenticate')).toBe('Session realm="airkino"')
+    expect((await app.request('/api/node', {}, env)).headers.get('WWW-Authenticate')).toBe('DPoP algs="EdDSA"')
+    expect(await (await app.request('/api/coded', {}, env)).json()).not.toHaveProperty('code')
+    expect(await (await app.request('/auth/coded', {}, env)).json()).toMatchObject({ code: 'BANNED_USER' })
+  })
+
+  it('returns a collection whole as its one page, and leaves a paged one and a single resource alone', async () => {
+    const app = new Hono<RequestEnv>()
+    app.use('*', collectionEnvelopeMiddleware)
+    app.get('/whole', (c) => c.json({ items: ['a', 'b'], degraded: false }))
+    app.get('/empty', (c) => c.json({ items: [] }))
+    app.get('/paged', (c) =>
+      c.json({ items: ['a'], pagination: { page: 2, pageSize: 1, totalItems: 3, totalPages: 3 } }),
+    )
+    app.get('/single', (c) => c.json({ id: 'x' }))
+    app.put('/order', (c) => c.json({ items: ['b', 'a'] }, 200))
+
+    expect(await (await app.request('/whole')).json()).toEqual({
+      items: ['a', 'b'],
+      degraded: false,
+      pagination: { page: 1, pageSize: 2, totalItems: 2, totalPages: 1 },
+    })
+    expect(await (await app.request('/empty')).json()).toEqual({
+      items: [],
+      pagination: { page: 1, pageSize: 0, totalItems: 0, totalPages: 1 },
+    })
+    expect(await (await app.request('/paged')).json()).toMatchObject({ pagination: { page: 2, totalPages: 3 } })
+    expect(await (await app.request('/single')).json()).toEqual({ id: 'x' })
+    expect(await (await app.request('/order', { method: 'PUT' })).json()).toMatchObject({
+      pagination: { totalItems: 2 },
+    })
+  })
+
+  it('tags a JSON representation with an ETag and refuses a change made from a stale one', async () => {
+    let name = 'first'
+    const writes: string[] = []
+    const app = new Hono<RequestEnv>()
+    app.use(
+      '*',
+      conditionalRequestMiddleware((_c, request) => Promise.resolve(app.fetch(request, env))),
+    )
+    app.get('/things/:id', (c) => {
+      c.header('Cache-Control', 'private, no-store')
+      return c.json({ id: c.req.param('id'), name })
+    })
+    app.get('/hidden/:id', (c) => c.json({ error: 'Forbidden' }, 403))
+    app.patch('/things/:id', async (c) => {
+      name = ((await c.req.json()) as { name: string }).name
+      writes.push(name)
+      return c.json({ id: c.req.param('id'), name })
+    })
+    app.put('/hidden/:id', (c) => c.json({ error: 'Forbidden' }, 403))
+    app.get('/file', (c) => c.body('bytes', 200, { 'Content-Type': 'application/octet-stream' }))
+
+    const read = await app.request('/things/1', {}, env)
+    const etag = read.headers.get('ETag')
+    expect(etag).toMatch(/^"[0-9a-f]{32}"$/)
+    expect(read.headers.get('Cache-Control')).toBe('private, no-store, no-transform')
+    expect((await app.request('/file', {}, env)).headers.has('ETag')).toBe(false)
+
+    const patch = (ifMatch?: string) =>
+      app.request(
+        '/things/1',
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', ...(ifMatch ? { 'If-Match': ifMatch } : {}) },
+          body: JSON.stringify({ name: `after ${ifMatch ?? 'none'}` }),
+        },
+        env,
+      )
+    expect((await patch(etag ?? '')).status).toBe(200)
+    const stale = await patch(etag ?? '')
+    expect(stale.status).toBe(412)
+    expect(await stale.json()).toMatchObject({ type: 'https://airkino.test/problems/precondition-failed' })
+    expect((await patch('*')).status).toBe(200)
+    expect((await patch()).status).toBe(200)
+    expect(writes).toEqual([`after ${etag}`, 'after *', 'after none'])
+    expect((await app.request('/hidden/1', { method: 'PUT', headers: { 'If-Match': '"old"' } }, env)).status).toBe(403)
   })
 })

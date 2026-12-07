@@ -15,6 +15,7 @@ import type { CollectionDetails, Collections, PlaylistDetails, Playlists } from 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fileObject, fileVideo, testLibrary, testShelf } from './library-fixtures'
 import { connectNode } from './node-session'
+import { onePage } from './pagination'
 import { seedProLicense } from './pro-license'
 import { sessionCookie, sessionInsert } from './sessions'
 
@@ -768,19 +769,19 @@ describe('built-in Jellyfin server', () => {
     ])
 
     const matched = await apiFetch(`/api/storage-scan-files/${home.id}/match`, {
-      method: 'POST',
+      method: 'PUT',
       cookie: instance.admin.cookie,
       body: JSON.stringify({ kind: 'movie', tmdbId: 550 }),
     })
     expect(matched.status).toBe(200)
     expect(await matched.json()).toMatchObject({ status: 'matched', match: { kind: 'movie', tmdbId: 550 } })
     const skipped = await apiFetch(`/api/storage-scan-files/${other.id}/skip`, {
-      method: 'POST',
+      method: 'PUT',
       cookie: instance.admin.cookie,
     })
     expect(skipped.status).toBe(200)
     const again = await apiFetch(`/api/storage-scan-files/${other.id}/skip`, {
-      method: 'POST',
+      method: 'PUT',
       cookie: instance.admin.cookie,
     })
     expect(again.status).toBe(409)
@@ -1137,7 +1138,7 @@ describe('web playback and Jellyfin clients', () => {
       method: 'DELETE',
       cookie,
     })
-    expect(removed.status).toBe(200)
+    expect(removed.status).toBe(204)
     expect(await userData()).toMatchObject({ Played: false })
     expect(await watchedAt()).toBeNull()
   })
@@ -1214,6 +1215,7 @@ describe('web playback and Jellyfin clients', () => {
     const other = await signIn(`viewer-${crypto.randomUUID().slice(0, 8)}`, 'user')
     expect(await (await apiFetch('/api/playback/continue-watching', { cookie: other.cookie })).json()).toEqual({
       items: [],
+      pagination: onePage(0),
     })
     expect((await apiFetch('/api/playback/continue-watching?limit=0', { cookie })).status).toBe(422)
     expect((await apiFetch('/api/playback/continue-watching')).status).toBe(401)
@@ -1481,10 +1483,10 @@ describe('web playback and Jellyfin clients', () => {
     const person = await signIn(`viewer-${crypto.randomUUID().slice(0, 8)}`, 'user')
     const other = await signIn(`viewer-${crypto.randomUUID().slice(0, 8)}`, 'user')
     const read = async (cookie: string) =>
-      (await (await apiFetch('/api/me/player-preferences', { cookie })).json()) as { defaultPlayer: string }
+      (await (await apiFetch('/api/account/player-preferences', { cookie })).json()) as { defaultPlayer: string }
 
     expect(await read(person.cookie)).toEqual({ defaultPlayer: 'web' })
-    const saved = await apiFetch('/api/me/player-preferences', {
+    const saved = await apiFetch('/api/account/player-preferences', {
       method: 'PUT',
       cookie: person.cookie,
       body: JSON.stringify({ defaultPlayer: 'infuse' }),
@@ -1492,7 +1494,7 @@ describe('web playback and Jellyfin clients', () => {
     expect(saved.status).toBe(200)
     expect(await read(person.cookie)).toEqual({ defaultPlayer: 'infuse' })
     expect(await read(other.cookie)).toEqual({ defaultPlayer: 'web' })
-    const invalid = await apiFetch('/api/me/player-preferences', {
+    const invalid = await apiFetch('/api/account/player-preferences', {
       method: 'PUT',
       cookie: person.cookie,
       body: JSON.stringify({ defaultPlayer: 'quicktime' }),
@@ -1546,7 +1548,7 @@ describe('collections and playlists shared with Jellyfin clients', () => {
       ['Interstellar', 'missing'],
       ['Mind Benders 4', 'unreleased'],
     ])
-    const byTmdb = await apiFetch('/api/collections/tmdb/1000', { cookie })
+    const byTmdb = await apiFetch('/api/tmdb-collections/1000', { cookie })
     expect(((await byTmdb.json()) as CollectionDetails).id).toBe(series?.id)
     const topRated = (await (
       await apiFetch('/api/collections/smart-top-rated', { cookie })

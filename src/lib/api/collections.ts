@@ -13,5 +13,5 @@ export function getCollection(id: string, language: string): Promise<CollectionD
 }
 
 export function getTmdbCollection(tmdbCollectionId: number, language: string): Promise<CollectionDetails> {
-  return apiRequest(`/api/collections/tmdb/${tmdbCollectionId}${query({ language })}`, 'Failed to load the collection.')
+  return apiRequest(`/api/tmdb-collections/${tmdbCollectionId}${query({ language })}`, 'Failed to load the collection.')
 }

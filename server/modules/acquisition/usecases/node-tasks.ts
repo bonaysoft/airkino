@@ -56,9 +56,12 @@ export async function listNodeTasks(
   }
   return {
     items: (await describeTasks(deps, requests, page.items)).map(({ task }) => task),
-    total: page.total,
-    page: query.page,
-    pageSize: query.pageSize,
+    pagination: {
+      page: query.page,
+      pageSize: query.pageSize,
+      totalItems: page.total,
+      totalPages: Math.ceil(page.total / query.pageSize),
+    },
     counts,
   }
 }

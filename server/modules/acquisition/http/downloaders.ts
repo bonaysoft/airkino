@@ -253,6 +253,7 @@ export function registerDownloaderRoutes(routes: Hono<AcquisitionEnv>) {
       const { downloaderId } = c.req.valid('param')
       const created = await issueDownloaderJoinCode(c.get('deps'), downloaderId, new URL(c.req.url).origin)
       c.header('Cache-Control', 'private, no-store')
+      c.header('Location', new URL(`/api/downloaders/${downloaderId}`, c.req.url).toString())
       return c.json(created, 201)
     },
   )

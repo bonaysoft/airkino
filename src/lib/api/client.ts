@@ -2,7 +2,6 @@ export class ApiError extends Error {
   constructor(
     message: string,
     public readonly status: number,
-    public readonly code?: string,
     public readonly problem?: Record<string, unknown>,
   ) {
     super(message)
@@ -17,13 +16,8 @@ export class ApiError extends Error {
 
 async function apiError(response: Response, fallbackMessage: string): Promise<ApiError> {
   try {
-    const payload = (await response.clone().json()) as { detail?: string; error?: string; code?: string }
-    return new ApiError(
-      payload.detail || payload.error || fallbackMessage,
-      response.status,
-      payload.code,
-      payload as Record<string, unknown>,
-    )
+    const payload = (await response.clone().json()) as { detail?: string }
+    return new ApiError(payload.detail || fallbackMessage, response.status, payload as Record<string, unknown>)
   } catch {
     return new ApiError(fallbackMessage, response.status)
   }

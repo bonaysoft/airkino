@@ -15,7 +15,7 @@ export function registerCollectionRoutes(routes: Hono<ShelfEnv>) {
   })
 
   routes.get(
-    '/collections/tmdb/:tmdbCollectionId',
+    '/tmdb-collections/:tmdbCollectionId',
     zValidator('param', tmdbCollectionParamsSchema),
     zValidator('query', languageQuerySchema),
     async (c) => {

@@ -99,7 +99,9 @@ describe('resource OpenAPI contract', () => {
     expect(paths).not.toHaveProperty('/download-tasks')
     expect(paths).not.toHaveProperty('/download-destinations')
     expect(document.components.schemas).not.toHaveProperty('SessionPayload')
-    expect(document.components.responses.Unauthorized.headers).not.toHaveProperty('WWW-Authenticate')
+    expect(document.components.responses.Unauthorized.headers).toHaveProperty('WWW-Authenticate', {
+      $ref: '#/components/headers/Challenge',
+    })
     expect(document.components.responses.Forbidden.headers).not.toHaveProperty('WWW-Authenticate')
     expect(paths['/library/items'].get.responses?.['401']).toEqual({
       $ref: '#/components/responses/Unauthorized',

@@ -75,8 +75,8 @@ export async function listInbox(
   options: { before?: string | null; limit?: number; language: NotificationLanguage },
 ): Promise<InboxPage> {
   const repo = deps.inboxRepo
-  if (!repo) return { items: [], unreadCount: 0, nextCursor: null }
   const limit = options.limit ?? PAGE_DEFAULT
+  if (!repo) return { items: [], unreadCount: 0, pagination: { pageSize: limit, nextCursor: null } }
   const [rows, unreadCount] = await Promise.all([
     repo.list(userId, options.before ?? null, limit + 1),
     repo.countUnread(userId),
@@ -85,7 +85,7 @@ export async function listInbox(
   return {
     items: page.map((row) => toMessage(row, options.language)),
     unreadCount,
-    nextCursor: rows.length > limit ? (page.at(-1)?.id ?? null) : null,
+    pagination: { pageSize: limit, nextCursor: rows.length > limit ? (page.at(-1)?.id ?? null) : null },
   }
 }
 

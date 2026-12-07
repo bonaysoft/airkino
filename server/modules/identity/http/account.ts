@@ -9,11 +9,11 @@ const interfaceLanguageSchema = z.object({ language: z.enum(INTERFACE_LANGUAGES)
 
 export const accountRoutes = new Hono<IdentityEnv>()
 
-accountRoutes.get('/me/interface-language', async (c) => {
+accountRoutes.get('/account/interface-language', async (c) => {
   c.header('Cache-Control', 'private, no-store')
   return c.json(await getInterfaceLanguage(c.get('deps'), c.get('principal').userId))
 })
 
-accountRoutes.put('/me/interface-language', zValidator('json', interfaceLanguageSchema), async (c) =>
+accountRoutes.put('/account/interface-language', zValidator('json', interfaceLanguageSchema), async (c) =>
   c.json(await setInterfaceLanguage(c.get('deps'), c.get('principal').userId, c.req.valid('json'))),
 )

@@ -133,9 +133,12 @@ notificationRoutes.delete('/notifications/channels/:channelId', zValidator('para
   return c.body(null, 204)
 })
 
-notificationRoutes.post('/notifications/channels/:channelId/tests', zValidator('param', channelParams), async (c) =>
-  c.json(await testNotificationChannel(c.get('deps'), c.req.valid('param').channelId)),
-)
+notificationRoutes.post('/notifications/channels/:channelId/tests', zValidator('param', channelParams), async (c) => {
+  const { channelId } = c.req.valid('param')
+  const result = await testNotificationChannel(c.get('deps'), channelId)
+  c.header('Location', new URL(`/api/notifications/channels/${channelId}`, c.req.url).toString())
+  return c.json(result, 201)
+})
 
 notificationRoutes.get(
   '/notifications/channels/:channelId/webhook-secret',
@@ -161,12 +164,12 @@ notificationRoutes.put(
   },
 )
 
-notificationRoutes.get('/me/notification-channel', async (c) => {
+notificationRoutes.get('/account/notification-channel', async (c) => {
   c.header('Cache-Control', 'private, no-store')
   return c.json(await getMemberNotifications(c.get('deps'), c.get('principal').userId))
 })
 
-notificationRoutes.put('/me/notification-channel', zValidator('json', memberInput), async (c) => {
+notificationRoutes.put('/account/notification-channel', zValidator('json', memberInput), async (c) => {
   try {
     return c.json(await setMemberNotifications(c.get('deps'), c.get('principal').userId, c.req.valid('json')))
   } catch (error) {
@@ -174,27 +177,29 @@ notificationRoutes.put('/me/notification-channel', zValidator('json', memberInpu
   }
 })
 
-notificationRoutes.delete('/me/notification-channel', async (c) => {
+notificationRoutes.delete('/account/notification-channel', async (c) => {
   await deleteMemberNotifications(c.get('deps'), c.get('principal').userId)
   return c.body(null, 204)
 })
 
-notificationRoutes.post('/me/notification-channel/tests', async (c) =>
-  c.json(await testMemberNotifications(c.get('deps'), c.get('principal').userId)),
-)
+notificationRoutes.post('/account/notification-channel/tests', async (c) => {
+  const result = await testMemberNotifications(c.get('deps'), c.get('principal').userId)
+  c.header('Location', new URL('/api/account/notification-channel', c.req.url).toString())
+  return c.json(result, 201)
+})
 
-notificationRoutes.get('/me/notification-channel/webhook-secret', async (c) => {
+notificationRoutes.get('/account/notification-channel/webhook-secret', async (c) => {
   c.header('Cache-Control', 'private, no-store')
   return c.json(await revealMemberWebhookSecret(c.get('deps'), c.get('principal').userId))
 })
 
-notificationRoutes.get('/me/inbox/messages', zValidator('query', inboxQuery), async (c) => {
+notificationRoutes.get('/account/inbox/messages', zValidator('query', inboxQuery), async (c) => {
   c.header('Cache-Control', 'private, no-store')
   return c.json(await listInbox(c.get('deps'), c.get('principal').userId, c.req.valid('query')))
 })
 
 notificationRoutes.patch(
-  '/me/inbox/messages/:messageId',
+  '/account/inbox/messages/:messageId',
   zValidator('param', messageParams),
   zValidator('json', z.object({ read: z.literal(true) }).strict()),
   async (c) => {
@@ -205,7 +210,7 @@ notificationRoutes.patch(
   },
 )
 
-notificationRoutes.post('/me/inbox/reads', async (c) => {
+notificationRoutes.put('/account/inbox/read-marker', async (c) => {
   await markInboxRead(c.get('deps'), c.get('principal').userId)
   return c.body(null, 204)
 })

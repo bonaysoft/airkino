@@ -2,6 +2,7 @@ import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { bookWork } from '@server/test-support/composed-books'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { onePage } from './pagination'
 import { seedProLicense } from './pro-license'
 import { sessionCookie, sessionInsert } from './sessions'
 
@@ -39,16 +40,18 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
 
     const listed = await request('/api/indexers', { cookie })
     expect(listed.status).toBe(200)
-    expect(await listed.json()).toEqual({ items: [] })
+    expect(await listed.json()).toEqual({ items: [], pagination: onePage(0) })
 
     const untouched = vi.fn(async () => Response.json({ hits: [] }))
     vi.stubGlobal('fetch', untouched)
     const notConfigured = await request('/api/torrents?q=Dune+Part+Two', { cookie })
     expect(notConfigured.status).toBe(503)
-    expect(await notConfigured.json()).toMatchObject({ code: 'INDEXER_NOT_CONFIGURED' })
+    expect(await notConfigured.json()).toMatchObject({
+      type: expect.stringMatching(/\/problems\/indexer-not-configured$/),
+    })
     expect(untouched).not.toHaveBeenCalled()
 
-    expect(await (await request('/api/indexers', { cookie })).json()).toEqual({ items: [] })
+    expect(await (await request('/api/indexers', { cookie })).json()).toEqual({ items: [], pagination: onePage(0) })
 
     const created = await request('/api/indexers', {
       method: 'POST',
@@ -232,7 +235,7 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
 
     const initialConfig = await request('/api/config', { cookie })
     expect(initialConfig.status).toBe(200)
-    expect(initialConfig.headers.get('cache-control')).toBe('private, no-store')
+    expect(initialConfig.headers.get('cache-control')).toBe('private, no-store, no-transform')
     expect(await initialConfig.json()).toEqual({
       tmdb: {
         connection: 'proxy',

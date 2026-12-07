@@ -78,7 +78,7 @@ export function useReleaseSearch(context: ReleaseSearchContext | null): ReleaseS
 }
 
 function searchError(error: unknown, t: TFunction): ReleaseSearchError {
-  if (error instanceof ApiError && (error.code === 'INDEXER_NOT_CONFIGURED' || error.status === 404)) {
+  if (error instanceof ApiError && (error.problemType === 'indexer-not-configured' || error.status === 404)) {
     return {
       title: t('indexerNotConfiguredTitle'),
       description: t('indexerNotConfiguredDescription'),

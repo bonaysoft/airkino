@@ -104,7 +104,9 @@ export function registerSubtitleRoutes(routes: Hono<LibraryEnv>) {
     return c.json(pageRepresentation(result.items, page.page, page.pageSize, result.total))
   })
 
-  routes.post('/metadata/subtitles/searches', async (c) =>
-    c.json(await searchMissingSubtitlesAgain(c.get('deps')), 202),
-  )
+  routes.post('/metadata/subtitles/searches', async (c) => {
+    const queued = await searchMissingSubtitlesAgain(c.get('deps'))
+    c.header('Location', new URL('/api/metadata/subtitles/missing', c.req.url).toString())
+    return c.json(queued, 201)
+  })
 }

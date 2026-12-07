@@ -52,10 +52,11 @@ describe('http wiring', () => {
       expect(response.headers.get('content-type')).toContain('application/json')
     }
     if (path === '/api/openapi.json') {
+      expect(response.headers.get('etag')).toMatch(/^"[0-9a-f]{32}"$/)
       const document = (await response.json()) as ReturnType<typeof openapiDocument>
       expect(document.info.version).toBe('2.0.0')
       expect(document.paths).toHaveProperty(['/openapi.json', 'get', 'security'], [])
-      expect(document.paths['/downloads'].post.security).toEqual([{ accountSession: [] }])
+      expect(document.paths).toHaveProperty(['/downloads', 'post', 'security'], [{ accountSession: [] }])
     }
   })
 
@@ -105,7 +106,7 @@ describe('http wiring', () => {
     }
 
     for (const path of ['/api/catalog/items?q=dune', '/api/connectors']) {
-      expect((await request(path)).headers.has('www-authenticate'), path).toBe(false)
+      expect((await request(path)).headers.get('www-authenticate'), path).toBe('Session realm="airkino"')
     }
   })
 

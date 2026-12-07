@@ -47,7 +47,9 @@ export function registerMusicSourceRoutes(routes: Hono<AcquisitionEnv>) {
   })
 
   routes.post('/music-sources/:id/health-checks', zValidator('param', idParamsSchema), async (c) => {
-    const check = await checkMusicSourceHealth(c.get('deps'), c.env, c.req.valid('param').id)
+    const { id } = c.req.valid('param')
+    const check = await checkMusicSourceHealth(c.get('deps'), c.env, id)
+    c.header('Location', new URL(`/api/music-sources/${id}`, c.req.url).toString())
     return c.json(check, 201)
   })
 }

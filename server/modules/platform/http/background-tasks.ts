@@ -14,7 +14,8 @@ export function registerBackgroundTaskRoutes(routes: Hono<PlatformEnv>) {
     const result = await queueBackgroundTask(c.get('deps'), c.req.param('taskId'))
     switch (result.kind) {
       case 'accepted':
-        return c.json(result.run, 202)
+        c.header('Location', new URL('/api/background-tasks', c.req.url).toString())
+        return c.json(result.run, 201)
       case 'missing':
         return problem(c, 404, 'not-found', 'Background task not found')
       case 'automatic':

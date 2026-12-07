@@ -12,7 +12,7 @@ import {
 
 export function identityOpenApiPaths() {
   return {
-    account: { '/me/interface-language': interfaceLanguagePath() },
+    account: { '/account/interface-language': interfaceLanguagePath() },
     appPasswords: {
       '/app-passwords': appPasswordCollectionPath(),
       '/app-passwords/{appPasswordId}': appPasswordItemPath(),
@@ -92,7 +92,7 @@ function interfaceLanguagePath() {
       responses: { '200': success('#/components/schemas/InterfaceLanguagePreference'), ...errors },
     },
     put: {
-      operationId: 'setInterfaceLanguage',
+      operationId: 'replaceInterfaceLanguage',
       summary: 'Choose the interface language for your account, on every device',
       tags: ['configuration'],
       security: sessionSecurity,

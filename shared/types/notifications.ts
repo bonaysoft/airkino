@@ -124,5 +124,5 @@ export interface InboxMessage {
 export interface InboxPage {
   items: InboxMessage[]
   unreadCount: number
-  nextCursor: string | null
+  pagination: { pageSize: number; nextCursor: string | null }
 }

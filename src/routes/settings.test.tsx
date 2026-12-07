@@ -228,8 +228,8 @@ describe('Settings › Players', () => {
         )
         return new HttpResponse(null, { status: 204 })
       }),
-      http.get('/api/me/player-preferences', () => HttpResponse.json({ defaultPlayer: 'web' })),
-      http.put('/api/me/player-preferences', async ({ request }) => {
+      http.get('/api/account/player-preferences', () => HttpResponse.json({ defaultPlayer: 'web' })),
+      http.put('/api/account/player-preferences', async ({ request }) => {
         const body = (await request.json()) as { defaultPlayer: string }
         defaultPlayer = body
         return HttpResponse.json(body)
@@ -352,7 +352,7 @@ describe('Settings › Imports', () => {
     serveAccount()
     server.use(
       http.get('/api/app-passwords', () => HttpResponse.json({ items: [] })),
-      http.get('/api/me/player-preferences', () => HttpResponse.json({ defaultPlayer: 'web' })),
+      http.get('/api/account/player-preferences', () => HttpResponse.json({ defaultPlayer: 'web' })),
       http.get('/api/stremio-addon', () => HttpResponse.json(stremioLink('first'))),
       http.get('/api/connectors', () => HttpResponse.json({ items: [douban] })),
       http.get('/api/connectors/providers', () =>
@@ -495,7 +495,7 @@ describe('Settings › Imports', () => {
     serveAccount()
     server.use(
       http.get('/api/app-passwords', () => HttpResponse.json({ items: [] })),
-      http.get('/api/me/player-preferences', () => HttpResponse.json({ defaultPlayer: 'web' })),
+      http.get('/api/account/player-preferences', () => HttpResponse.json({ defaultPlayer: 'web' })),
       http.get('/api/stremio-addon', () => HttpResponse.json(stremioLink('first'))),
       http.get('/api/connectors', () => HttpResponse.json({ items: connectors })),
       http.get('/api/connectors/providers', () => HttpResponse.json({ items: [] })),
@@ -575,7 +575,7 @@ describe('Settings › Imports', () => {
     serveAccount()
     server.use(
       http.get('/api/app-passwords', () => HttpResponse.json({ items: [] })),
-      http.get('/api/me/player-preferences', () => HttpResponse.json({ defaultPlayer: 'web' })),
+      http.get('/api/account/player-preferences', () => HttpResponse.json({ defaultPlayer: 'web' })),
       http.get('/api/stremio-addon', () => HttpResponse.json(stremioLink('first'))),
       http.get('/api/connectors', () => HttpResponse.json({ items: [] })),
       http.get('/api/connectors/providers', () => HttpResponse.json({ items: [] })),
@@ -604,7 +604,7 @@ describe('Settings › Imports', () => {
     serveAccount()
     server.use(
       http.get('/api/app-passwords', () => HttpResponse.json({ items: [] })),
-      http.get('/api/me/player-preferences', () => HttpResponse.json({ defaultPlayer: 'web' })),
+      http.get('/api/account/player-preferences', () => HttpResponse.json({ defaultPlayer: 'web' })),
       http.get('/api/stremio-addon', () => HttpResponse.json(stremioLink('first'))),
       http.get('/api/connectors', () => HttpResponse.json({ items: [] })),
       http.get('/api/connectors/providers', () => HttpResponse.json({ items: [] })),
@@ -623,13 +623,13 @@ describe('Settings › Account › Language', () => {
     server.use(
       http.get('/api/connectors', () => HttpResponse.json({ items: [] })),
       http.get('/api/stremio-addon', () => HttpResponse.json(stremioLink('first'))),
-      http.put('/api/me/interface-language', async ({ request }) => {
+      http.put('/api/account/interface-language', async ({ request }) => {
         const body = (await request.json()) as { language: string | null }
         interfacePuts.push(body)
         return HttpResponse.json(body)
       }),
-      http.get('/api/me/metadata-preferences', () => HttpResponse.json({ language: display })),
-      http.put('/api/me/metadata-preferences', async ({ request }) => {
+      http.get('/api/account/metadata-preferences', () => HttpResponse.json({ language: display })),
+      http.put('/api/account/metadata-preferences', async ({ request }) => {
         const body = (await request.json()) as { language: string | null }
         displayPuts.push(body)
         display = body.language

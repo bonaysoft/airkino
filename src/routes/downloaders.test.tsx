@@ -145,9 +145,7 @@ const failed = task({
 function page(items: AdminDownloadTask[]): AdminDownloadTaskPage {
   return {
     items,
-    total: items.length,
-    page: 1,
-    pageSize: 30,
+    pagination: { page: 1, pageSize: 30, totalItems: items.length, totalPages: 1 },
     counts: { all: 6, active: 2, queued: 1, completed: 2, failed: 1 },
   }
 }

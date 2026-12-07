@@ -19,45 +19,9 @@ mutation: {reports: ["reports/mutation/*.json"]}
 waivers:
   - rule: frontend/layout
     reason: the owner deferred moving src/ to the src/app, routes, features and shared layout
-  - rule: openapi/problem-no-code
-    paths: ["docs/openapi.json"]
-    reason: the API predates openapi@4; the contract is brought to it in the next pull request, which removes this waiver
-  - rule: openapi/unauthorized-challenge
-    paths: ["docs/openapi.json"]
-    reason: the API predates openapi@4; the contract is brought to it in the next pull request, which removes this waiver
-  - rule: openapi/collection-envelope
-    paths: ["docs/openapi.json"]
-    reason: the API predates openapi@4; the contract is brought to it in the next pull request, which removes this waiver
-  - rule: openapi/preconditions
-    paths: ["docs/openapi.json"]
-    reason: the API predates openapi@4; the contract is brought to it in the next pull request, which removes this waiver
-  - rule: openapi/operation-id
-    paths: ["docs/openapi.json"]
-    reason: the API predates openapi@4; the contract is brought to it in the next pull request, which removes this waiver
-  - rule: openapi/create
-    paths: ["docs/openapi.json"]
-    reason: the API predates openapi@4; the contract is brought to it in the next pull request, which removes this waiver
-  - rule: openapi/delete
-    paths: ["docs/openapi.json"]
-    reason: the API predates openapi@4; the contract is brought to it in the next pull request, which removes this waiver
-  - rule: openapi/canonical-uri
-    paths: ["docs/openapi.json"]
-    reason: the API predates openapi@4; the contract is brought to it in the next pull request, which removes this waiver
-  - rule: openapi/request-id
-    paths: ["docs/openapi.json"]
-    reason: the API predates openapi@4; the contract is brought to it in the next pull request, which removes this waiver
-  - rule: openapi/problem-json
-    paths: ["docs/openapi.json"]
-    reason: the API predates openapi@4; the contract is brought to it in the next pull request, which removes this waiver
-  - rule: openapi/plural-collections
-    paths: ["docs/openapi.json"]
-    reason: the API predates openapi@4; the contract is brought to it in the next pull request, which removes this waiver
-  - rule: openapi/merge-patch
-    paths: ["docs/openapi.json"]
-    reason: the API predates openapi@4; the contract is brought to it in the next pull request, which removes this waiver
-  - rule: openapi/order-by
-    paths: ["docs/openapi.json"]
-    reason: the API predates openapi@4; the contract is brought to it in the next pull request, which removes this waiver
+  - rule: cf-workers/stream-large-bodies
+    paths: ["server/kernel/protocol.ts"]
+    reason: the ETag is the hash of a JSON representation a handler already built in memory as one string; file bodies are not JSON, so they are streamed and never hashed
   - rule: openapi/query-names
     paths: ["docs/openapi.json"]
     reason: error_description is the OAuth 2.0 authorization response parameter the ZPan callback receives (RFC 6749 4.1.2.1)

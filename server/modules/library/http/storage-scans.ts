@@ -77,7 +77,7 @@ function registerStorageScanFileRoutes(routes: Hono<StorageScanEnv>) {
     async (c) => c.json({ items: await scanFileCandidates(c.get('deps'), c.req.valid('param').fileId) }),
   )
 
-  routes.post(
+  routes.put(
     '/storage-scan-files/:fileId/match',
     requireAdminMiddleware,
     zValidator('param', fileParamsSchema),
@@ -88,7 +88,7 @@ function registerStorageScanFileRoutes(routes: Hono<StorageScanEnv>) {
     },
   )
 
-  routes.post(
+  routes.put(
     '/storage-scan-files/:fileId/skip',
     requireAdminMiddleware,
     zValidator('param', fileParamsSchema),

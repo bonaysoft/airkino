@@ -236,7 +236,7 @@ describe('series page', () => {
     follows = [seriesFollow(KEY, 'Severance', { mode: 'notify', newCount: 1 })]
     const seen: string[] = []
     server.use(
-      http.post('/api/subscriptions/:key/seen', ({ params }) => {
+      http.put('/api/subscriptions/:key/seen-marker', ({ params }) => {
         seen.push(decodeURIComponent(String(params.key)))
         follows = [{ ...(follows[0] as Subscription), newCount: 0 }]
         return new HttpResponse(null, { status: 204 })
@@ -458,11 +458,11 @@ function serveSeries(
     http.put('/api/playback/series/:tmdbId/seasons/:season/episodes/:episode', () =>
       HttpResponse.json({ tracked: true, played: false }),
     ),
-    http.get('/api/me/player-preferences', () => HttpResponse.json({ defaultPlayer: 'web' })),
+    http.get('/api/account/player-preferences', () => HttpResponse.json({ defaultPlayer: 'web' })),
     http.get('/api/media-files/:fileId/subtitles', () => HttpResponse.json({ items: [] })),
     http.post('/api/media-files/:fileId/play-addresses', () =>
       HttpResponse.json(
-        { url: 'https://airkino.test/api/play/t/e.mp4', expiresAt: '2026-12-02T12:00:00Z' },
+        { url: 'https://airkino.test/api/play-addresses/t/e.mp4', expiresAt: '2026-12-02T12:00:00Z' },
         { status: 201 },
       ),
     ),

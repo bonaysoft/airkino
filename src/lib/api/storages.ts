@@ -64,11 +64,11 @@ async function requestWithEtag<T>(
     let message = fallbackMessage
     let problem: Record<string, unknown> | undefined
     try {
-      const payload = (await response.clone().json()) as { detail?: string; error?: string; code?: string }
-      message = payload.detail || payload.error || fallbackMessage
+      const payload = (await response.clone().json()) as { detail?: string }
+      message = payload.detail || fallbackMessage
       problem = payload as Record<string, unknown>
     } catch {}
-    throw new ApiError(message, response.status, typeof problem?.code === 'string' ? problem.code : undefined, problem)
+    throw new ApiError(message, response.status, problem)
   }
   const item = (await response.json()) as T
   return { item, etag: response.headers.get('ETag') }

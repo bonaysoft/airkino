@@ -70,7 +70,7 @@ describe('Films & Series → Library', () => {
     expect(posterTitles(grid)).toEqual(['Dune: Part Two', 'Shōgun', 'Frieren'])
     expect(screen.getByText('3 titles')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Library', current: 'page' })).toHaveAttribute('href', '/films')
-    expect(asked.at(-1)?.searchParams.get('sort')).toBe('added')
+    expect(asked.at(-1)?.searchParams.get('orderBy')).toBe('addedAt desc')
 
     fireEvent.click(screen.getByRole('button', { name: 'Anime' }))
     await waitFor(() => expect(posterTitles(screen.getByRole('region', { name: 'Library' }))).toEqual(['Frieren']))

@@ -328,7 +328,7 @@ describe('requests API', () => {
       download('dl-running', 'running', 'downloading'),
       download('dl-failed', 'failed', 'failed'),
     ])
-    const page = (await (await api(`/api/music-library/page-state/${artist}`, alice)).json()) as {
+    const page = (await (await api(`/api/music-library/page-states/${artist}`, alice)).json()) as {
       follow: { subjectKey: string; mode: string } | null
     }
     expect(page.follow).toMatchObject({ subjectKey: artist, mode: 'auto' })
@@ -364,7 +364,7 @@ describe('requests API', () => {
     const policy = async (session: Session) => {
       const response = await api('/api/request-policy', session)
       expect(response.status).toBe(200)
-      expect(response.headers.get('Cache-Control')).toBe('private, no-store')
+      expect(response.headers.get('Cache-Control')).toBe('private, no-store, no-transform')
       return response.json()
     }
     expect(await policy(alice)).toEqual({ autoApprove: false, weeklyQuotas: {} })
@@ -511,7 +511,7 @@ describe('requests API', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     vi.spyOn(console, 'info').mockImplementation(() => undefined)
-    const bound = await api('/api/me/notification-channel', alice, {
+    const bound = await api('/api/account/notification-channel', alice, {
       method: 'PUT',
       body: JSON.stringify({
         kind: 'ntfy',
@@ -594,7 +594,7 @@ describe('requests API', () => {
   })
 
   it('tells the requester once of a failed download, however often its failure is delivered', async () => {
-    const bound = await api('/api/me/notification-channel', alice, {
+    const bound = await api('/api/account/notification-channel', alice, {
       method: 'PUT',
       body: JSON.stringify({
         kind: 'ntfy',

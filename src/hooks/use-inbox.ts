@@ -15,7 +15,7 @@ export function useInbox() {
     queryKey: [...queryKeys.inbox, language],
     queryFn: ({ pageParam }) => listInboxMessages({ before: pageParam, language }),
     initialPageParam: null as string | null,
-    getNextPageParam: (page) => page.nextCursor,
+    getNextPageParam: (page) => page.pagination.nextCursor,
     refetchOnWindowFocus: true,
   })
 }

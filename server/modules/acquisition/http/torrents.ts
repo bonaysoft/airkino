@@ -57,7 +57,7 @@ export function registerTorrentRoutes(routes: Hono<AcquisitionEnv>) {
         },
       })
     } catch (error) {
-      return indexerSearchError(error)
+      return indexerSearchError(c, error)
     }
   })
 
@@ -72,7 +72,7 @@ export function registerTorrentRoutes(routes: Hono<AcquisitionEnv>) {
       const snapshot = await c
         .get('deps')
         .releaseSearchesRepo.findRelease(c.get('principal').userId, c.req.valid('param').id, Date.now())
-      if (!snapshot) return c.json({ code: 'TORRENT_NOT_FOUND', error: 'Torrent not found.' }, 404)
+      if (!snapshot) return problem(c, 404, 'not-found', 'Torrent not found')
       c.header('Cache-Control', 'private, no-store')
       return c.json(
         await serializeTorrent(
@@ -146,12 +146,12 @@ function torrentHref(c: Context<AcquisitionEnv>, torrentId: string): string {
   return new URL(`/api/torrents/${encodeURIComponent(torrentId)}`, c.req.url).toString()
 }
 
-function indexerSearchError(error: unknown): Response {
+function indexerSearchError(c: Context<AcquisitionEnv>, error: unknown): Response {
   if (error instanceof IndexerNotConfiguredError) {
-    return Response.json({ code: 'INDEXER_NOT_CONFIGURED', error: error.message }, { status: 503 })
+    return problem(c, 503, 'indexer-not-configured', 'No indexer is configured', error.message)
   }
   if (error instanceof IndexerSearchError) {
-    return Response.json({ code: 'INDEXER_SEARCH_FAILED', error: error.message }, { status: 502 })
+    return problem(c, 502, 'indexer-search-failed', 'The indexers could not be searched', error.message)
   }
   throw error
 }

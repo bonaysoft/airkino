@@ -33,7 +33,8 @@ import {
 } from '@shared/types/acquisition'
 import {
   LIBRARY_TITLE_KINDS,
-  LIBRARY_TITLE_SORTS,
+  LIBRARY_TITLE_ORDER_BY,
+  LIBRARY_TITLE_ORDERS,
   MEDIA_FILE_MEDIA_TYPES,
   METADATA_SAMPLE_PROVIDERS,
   STORAGE_SCAN_CANDIDATE_REASONS,
@@ -90,7 +91,7 @@ const operationSummaries: Record<string, string> = {
 
 export function openapiDocument(config: { resourceUrl: string }) {
   const sessionPaths = sessionApiPaths()
-  return {
+  return withContractConventions({
     openapi: '3.1.0',
     info: {
       ...resourceInfo,
@@ -177,6 +178,7 @@ export function openapiDocument(config: { resourceUrl: string }) {
             '200': {
               description:
                 'One newline-delimited JSON object per selected group, in completion order. Each line has items and a first-page count, or a failure marker for that group. Both all and pick return each selected group’s first page.',
+              headers: headers(),
               content: { [SEARCH_STREAM_TYPE]: { schema: { $ref: '#/components/schemas/SearchResultLine' } } },
             },
             ...errors,
@@ -257,10 +259,7 @@ export function openapiDocument(config: { resourceUrl: string }) {
           parameters: [...parameters, pathParameter('downloadId', { type: 'string', minLength: 1 })],
           responses: {
             '200': success('#/components/schemas/Download'),
-            '410': {
-              description: 'Local download expired or invalid',
-              content: json({ $ref: '#/components/schemas/Problem' }),
-            },
+            '410': problemResponse('Local download expired or invalid'),
             ...errors,
           },
         },
@@ -285,15 +284,9 @@ export function openapiDocument(config: { resourceUrl: string }) {
                 'audio/mpeg': { schema: { type: 'string', format: 'binary' } },
               },
             },
-            '404': {
-              description: 'Source has no file content',
-              content: json({ $ref: '#/components/schemas/Problem' }),
-            },
-            '410': {
-              description: 'Source expired or invalid',
-              content: json({ $ref: '#/components/schemas/Problem' }),
-            },
-            '502': { description: 'Source file unavailable', content: json({ $ref: '#/components/schemas/Problem' }) },
+            '404': problemResponse('Source has no file content'),
+            '410': problemResponse('Source expired or invalid'),
+            '502': problemResponse('Source file unavailable'),
             ...publicErrors,
           },
         },
@@ -325,8 +318,8 @@ export function openapiDocument(config: { resourceUrl: string }) {
       '/music-library/tracks/{trackId}/stream': libraryTrackStreamPath(),
       '/book-library/files/{fileId}/content': bookFileContentPath(),
       '/media-files/{fileId}/play-addresses': playAddressPath(),
-      '/play/{ticket}': playPath('playAddress'),
-      '/play/{ticket}/{fileName}': playPath('playNamedAddress'),
+      '/play-addresses/{ticket}': playPath('getPlayAddress'),
+      '/play-addresses/{ticket}/{fileName}': playPath('getNamedPlayAddress'),
       '/library/titles': libraryTitlesPath(),
       '/library/recent-titles': recentLibraryTitlesPath(),
       '/availability': titleAvailabilityPath(),
@@ -341,8 +334,8 @@ export function openapiDocument(config: { resourceUrl: string }) {
       ]),
       '/media-files/{fileId}/subtitles': fileSubtitlesPath(),
       '/subtitles/{subtitleId}/vtt': subtitleVttPath(),
-      '/me/player-preferences': playerPreferencesPath(),
-      '/me/metadata-preferences': memberMetadataPreferencesPath(),
+      '/account/player-preferences': playerPreferencesPath(),
+      '/account/metadata-preferences': memberMetadataPreferencesPath(),
       ...identityOpenApiPaths().account,
       ...notificationPaths(),
       ...subscriptionPaths(),
@@ -381,7 +374,7 @@ export function openapiDocument(config: { resourceUrl: string }) {
       '/downloads/{downloadId}/files/{fileIdx}/stream': downloadFileStreamPath(),
       '/stremio-addon': stremioAddonPath(),
       '/stremio-addon/tokens': stremioAddonTokensPath(),
-    },
+    } as Record<string, Record<string, unknown>>,
     components: {
       securitySchemes: {
         accountSession: {
@@ -416,6 +409,14 @@ export function openapiDocument(config: { resourceUrl: string }) {
           required: true,
           schema: { type: 'string', minLength: 1 },
         },
+        ConditionalIfMatch: {
+          name: 'If-Match',
+          in: 'header',
+          required: false,
+          description:
+            'The ETag of the representation the change was made from, as a GET of the same URI returns it. When sent to a resource the caller can read there, the change applies only while that GET still returns this ETag, and otherwise answers 412.',
+          schema: { type: 'string', minLength: 1 },
+        },
         IdempotencyKey: {
           name: 'Idempotency-Key',
           in: 'header',
@@ -443,11 +444,21 @@ export function openapiDocument(config: { resourceUrl: string }) {
         RequestId: { schema: { type: 'string', format: 'uuid' } },
         Location: { schema: { type: 'string', format: 'uri' } },
         Link: { schema: { type: 'string' } },
-        ETag: { schema: { type: 'string' } },
+        ETag: {
+          description:
+            'The version of the representation, sent back in If-Match to change it; sent with Cache-Control no-transform.',
+          schema: { type: 'string' },
+        },
         CacheControl: {
           description: 'no-transform beside an ETag, so Cloudflare compression keeps the ETag strong for If-Match.',
           schema: { type: 'string' },
           example: 'no-transform',
+        },
+        Challenge: {
+          description:
+            'The challenge of the scheme the operation requires: `Session` for an account session, which signing in to Airkino sets as a cookie; `Bearer` for an upload, agent, or app token; `DPoP` for a download node.',
+          schema: { type: 'string', minLength: 1 },
+          example: 'Session realm="airkino"',
         },
         WwwAuthenticate: {
           description: 'DPoP challenge naming the proof algorithm a download node must sign with.',
@@ -457,7 +468,7 @@ export function openapiDocument(config: { resourceUrl: string }) {
       },
       responses: {
         BadRequest: problemResponse('Invalid protocol request'),
-        Unauthorized: problemResponse('Authentication required'),
+        Unauthorized: problemResponse('Authentication required', 'any'),
         Forbidden: problemResponse('Authorization denied'),
         NotFound: problemResponse('Resource not found'),
         Conflict: problemResponse('Resource conflict'),
@@ -474,7 +485,7 @@ export function openapiDocument(config: { resourceUrl: string }) {
       },
       schemas: schemas(),
     },
-  }
+  })
 }
 
 type SessionOperation = readonly [
@@ -519,14 +530,14 @@ const sessionOperations: SessionOperation[] = [
     'List release and air dates of saved and followed titles',
     'library',
   ],
-  ['put', '/library/items/{mediaKey}', 'putLibraryResource', 'Create or replace a library resource', 'library'],
+  ['put', '/library/items/{mediaKey}', 'replaceLibraryResource', 'Create or replace a library resource', 'library'],
   ['delete', '/library/items/{mediaKey}', 'deleteLibraryResource', 'Delete a library resource', 'library'],
   ['get', '/library/music/collections', 'listMusicCollections', 'List music collections', 'library'],
   ['get', '/library/music/collections/{id}', 'getMusicCollection', 'Get a music collection', 'library'],
   [
     'put',
     '/library/music/collections/{id}/automatic-requests',
-    'putMusicCollectionAutomaticRequests',
+    'replaceMusicCollectionAutomaticRequests',
     "Turn on a playlist's automatic requests",
     'library',
   ],
@@ -542,7 +553,7 @@ const sessionOperations: SessionOperation[] = [
   [
     'put',
     '/library/music/favorites/tracks/{mediaKey}',
-    'putFavoriteMusicTrack',
+    'replaceFavoriteMusicTrack',
     'Create a favorite track membership',
     'library',
   ],
@@ -572,7 +583,7 @@ const sessionOperations: SessionOperation[] = [
   [
     'put',
     '/connectors/{id}/playlist-selection',
-    'putConnectorPlaylistSelection',
+    'replaceConnectorPlaylistSelection',
     'Replace the selected-playlist policy',
     'connectors',
   ],
@@ -638,7 +649,7 @@ const sessionOperations: SessionOperation[] = [
   [
     'put',
     '/music-source-sign-ins/{id}/challenge-response',
-    'putMusicSourceChallengeResponse',
+    'replaceMusicSourceChallengeResponse',
     'Replace a music source sign-in challenge response',
     'configuration',
     'admin',
@@ -652,7 +663,7 @@ const sessionOperations: SessionOperation[] = [
     'admin',
   ],
   ['get', '/fulfilment-rules', 'getFulfilmentRules', 'Read the fulfilment rules', 'configuration', 'admin'],
-  ['put', '/fulfilment-rules', 'putFulfilmentRules', 'Replace the fulfilment rules', 'configuration', 'admin'],
+  ['put', '/fulfilment-rules', 'replaceFulfilmentRules', 'Replace the fulfilment rules', 'configuration', 'admin'],
   [
     'get',
     '/fulfilment-rules/preview',
@@ -664,7 +675,7 @@ const sessionOperations: SessionOperation[] = [
   [
     'put',
     '/request-policies/{userId}',
-    'putRequestPolicy',
+    'replaceRequestPolicy',
     "Replace a member's approval policy",
     'configuration',
     'admin',
@@ -673,7 +684,7 @@ const sessionOperations: SessionOperation[] = [
   ['get', '/collections/{collectionId}', 'getCollection', 'Get a collection with its parts in order', 'library'],
   [
     'get',
-    '/collections/tmdb/{tmdbCollectionId}',
+    '/tmdb-collections/{tmdbCollectionId}',
     'getTmdbCollection',
     'Get a TMDB film series with what the library holds of it',
     'library',
@@ -683,7 +694,7 @@ const sessionOperations: SessionOperation[] = [
   ['get', '/music-library/tracks', 'listLibraryTracks', 'List the songs the drive holds', 'library'],
   [
     'get',
-    '/music-library/page-state/{mediaKey}',
+    '/music-library/page-states/{mediaKey}',
     'getMusicPageState',
     'Get a member’s music detail page state',
     'library',
@@ -699,7 +710,7 @@ const sessionOperations: SessionOperation[] = [
   [
     'put',
     '/book-library/books/{mediaKey}/progress/{format}',
-    'putBookProgress',
+    'replaceBookProgress',
     'Save where you are in one format of a book',
     'library',
   ],
@@ -742,12 +753,24 @@ const sessionOperations: SessionOperation[] = [
   ['post', '/playlists', 'createPlaylist', 'Create a playlist', 'library'],
   ['get', '/playlists/{playlistId}', 'getPlaylist', 'Get a playlist with its entries in order', 'library'],
   ['delete', '/playlists/{playlistId}', 'deletePlaylist', 'Delete a playlist', 'library'],
-  ['post', '/playlists/{playlistId}/entries', 'addPlaylistEntries', 'Add titles at the end of a playlist', 'library'],
-  ['patch', '/playlists/{playlistId}/entries/{entryId}', 'movePlaylistEntry', 'Move an entry of a playlist', 'library'],
+  [
+    'post',
+    '/playlists/{playlistId}/entries',
+    'createPlaylistEntries',
+    'Add titles at the end of a playlist',
+    'library',
+  ],
+  [
+    'patch',
+    '/playlists/{playlistId}/entries/{entryId}',
+    'updatePlaylistEntry',
+    'Move an entry of a playlist',
+    'library',
+  ],
   [
     'delete',
     '/playlists/{playlistId}/entries/{entryId}',
-    'removePlaylistEntry',
+    'deletePlaylistEntry',
     'Remove an entry from a playlist',
     'library',
   ],
@@ -764,7 +787,7 @@ const sessionOperations: SessionOperation[] = [
   [
     'delete',
     '/members/{userId}',
-    'removeMember',
+    'deleteMember',
     'Remove a member; their data is deleted 30 days later',
     'configuration',
     'admin',
@@ -797,7 +820,7 @@ const sessionOperations: SessionOperation[] = [
   [
     'get',
     '/metadata/samples/{provider}',
-    'readMetadataSample',
+    'getMetadataSample',
     'Read a sample through a metadata provider',
     'configuration',
     'admin',
@@ -811,7 +834,7 @@ const sessionOperations: SessionOperation[] = [
     'configuration',
     'admin',
   ],
-  ['post', '/metadata/refreshes', 'refreshMetadata', 'Refresh library metadata now', 'configuration', 'admin'],
+  ['post', '/metadata/refreshes', 'createMetadataRefresh', 'Refresh library metadata now', 'configuration', 'admin'],
   [
     'get',
     '/metadata/subtitles/preferences',
@@ -856,7 +879,7 @@ const sessionOperations: SessionOperation[] = [
   [
     'post',
     '/metadata/subtitles/searches',
-    'searchMissingSubtitles',
+    'createSubtitleSearch',
     'Look again for every missing Chinese subtitle',
     'configuration',
     'admin',
@@ -907,7 +930,7 @@ function sessionApiPaths() {
         ...(policy === 'public' ? publicErrors : errors),
       },
     }
-    if (operationId === 'putMusicSourceChallengeResponse') {
+    if (operationId === 'replaceMusicSourceChallengeResponse') {
       ;(operation.responses as Record<string, unknown>)['201'] = {
         ...success('#/components/schemas/MusicSourceChallengeResponse'),
         description: 'Challenge response accepted',
@@ -946,25 +969,28 @@ function sessionApiPaths() {
 
 function sessionSuccessStatus(operationId: string, method: SessionOperation[0]) {
   const overrides: Record<string, string> = {
-    putConnectorPlaylistSelection: '200',
+    replaceConnectorPlaylistSelection: '200',
     putMusicCollectionSubscription: '202',
-    refreshMetadata: '202',
+    createMetadataRefresh: '202',
     createBackgroundTaskRun: '202',
-    searchMissingSubtitles: '202',
+    createSubtitleSearch: '202',
     deleteConnector: '204',
     deleteImportList: '204',
     createImportListSync: '202',
     deleteIndexer: '204',
     deleteMusicSource: '204',
-    removeMember: '204',
+    deleteMember: '204',
     deletePlaylist: '204',
-    removePlaylistEntry: '204',
-    movePlaylistEntry: '200',
+    deletePlaylistEntry: '204',
+    updatePlaylistEntry: '200',
     deleteBookAnnotation: '204',
     deleteMediaSource: '204',
     deleteDownloader: '204',
-    putFavoriteMusicTrack: '204',
+    replaceFavoriteMusicTrack: '204',
     deleteFavoriteMusicTrack: '204',
+    deleteLibraryResource: '204',
+    deleteMusicCollection: '204',
+    deleteMusicCollectionAutomaticRequests: '204',
   }
   return overrides[operationId] ?? (method === 'post' ? '201' : '200')
 }
@@ -982,15 +1008,12 @@ const sessionResponseSchemaByOperation: Record<string, string> = {
   listLibraryResources: 'LibraryPage',
   listLibraryStates: 'LibraryStateCollection',
   listCalendarEntries: 'CalendarEntryCollection',
-  putLibraryResource: 'LibraryState',
-  deleteLibraryResource: 'DeletedLibraryResource',
+  replaceLibraryResource: 'LibraryState',
   listMusicCollections: 'MusicCollectionCollection',
   getMusicCollection: 'MusicCollection',
-  putMusicCollectionAutomaticRequests: 'MusicAutomaticRequestsUpdate',
-  deleteMusicCollectionAutomaticRequests: 'MusicAutomaticRequestsUpdate',
-  deleteMusicCollection: 'DeletedId',
+  replaceMusicCollectionAutomaticRequests: 'MusicAutomaticRequestsUpdate',
   getFavoriteMusicCollection: 'MusicCollection',
-  putFavoriteMusicTrack: 'MusicCollection',
+  replaceFavoriteMusicTrack: 'MusicCollection',
   listConnectorProviders: 'ConnectorProviderCollection',
   listConnectors: 'ConnectorCollection',
   createConnector: 'Connector',
@@ -1005,7 +1028,7 @@ const sessionResponseSchemaByOperation: Record<string, string> = {
   createConnectorSyncJob: 'ConnectorSyncJobEnvelope',
   getConnectorSyncJob: 'ConnectorSyncJobEnvelope',
   listConnectorPlaylists: 'MusicCollectionCollection',
-  putConnectorPlaylistSelection: 'PlaylistSelection',
+  replaceConnectorPlaylistSelection: 'PlaylistSelection',
   getConnectorPlaylistSelection: 'PlaylistSelection',
   getAppConfig: 'AppRuntimeConfig',
   listIndexers: 'IndexerCollection',
@@ -1020,12 +1043,12 @@ const sessionResponseSchemaByOperation: Record<string, string> = {
   createMusicSourceHealthCheck: 'MusicSourceHealthCheck',
   createMusicSourceSignIn: 'MusicSourceSignIn',
   getMusicSourceSignIn: 'MusicSourceSignIn',
-  putMusicSourceChallengeResponse: 'MusicSourceChallengeResponse',
+  replaceMusicSourceChallengeResponse: 'MusicSourceChallengeResponse',
   getMusicSourceChallengeResponse: 'MusicSourceChallengeResponse',
   getFulfilmentRules: 'FulfilmentRules',
-  putFulfilmentRules: 'FulfilmentRules',
+  replaceFulfilmentRules: 'FulfilmentRules',
   getFulfilmentRulesPreview: 'FulfilmentRulesPreview',
-  putRequestPolicy: 'RequestPolicy',
+  replaceRequestPolicy: 'RequestPolicy',
   listCollections: 'CollectionCollection',
   getCollection: 'CollectionDetails',
   getTmdbCollection: 'CollectionDetails',
@@ -1036,31 +1059,31 @@ const sessionResponseSchemaByOperation: Record<string, string> = {
   getMusicPageState: 'MusicPageState',
   listLibraryBooks: 'LibraryBookCollection',
   getLibraryBook: 'LibraryBookResponse',
-  putBookProgress: 'BookProgress',
+  replaceBookProgress: 'BookProgress',
   listBookAnnotations: 'BookAnnotationCollection',
   createBookAnnotation: 'BookAnnotation',
   updateBookAnnotation: 'BookAnnotation',
   listPlaylists: 'PlaylistCollection',
   createPlaylist: 'PlaylistDetails',
   getPlaylist: 'PlaylistDetails',
-  addPlaylistEntries: 'PlaylistDetails',
-  movePlaylistEntry: 'PlaylistDetails',
+  createPlaylistEntries: 'PlaylistDetails',
+  updatePlaylistEntry: 'PlaylistDetails',
   listMembers: 'MemberCollection',
   getMember: 'MemberDetail',
   updateMember: 'MemberDetail',
   listMetadataAddons: 'MetadataAddonCollection',
   updateMetadataAddon: 'MetadataAddon',
-  readMetadataSample: 'MetadataSample',
+  getMetadataSample: 'MetadataSample',
   getMetadataPreferences: 'MetadataPreferences',
   updateMetadataPreferences: 'MetadataPreferences',
-  refreshMetadata: 'MetadataPreferences',
+  createMetadataRefresh: 'MetadataPreferences',
   getSubtitlePreferences: 'SubtitlePreferences',
   updateSubtitlePreferences: 'SubtitlePreferences',
   listSubtitleSources: 'SubtitleSourceCollection',
   updateSubtitleSource: 'SubtitleSource',
   getSubtitleCoverage: 'SubtitleCoverage',
   listMissingSubtitles: 'SubtitleMissingPage',
-  searchMissingSubtitles: 'SubtitleSearchQueued',
+  createSubtitleSearch: 'SubtitleSearchQueued',
   listMediaSources: 'MediaSourceCollection',
   getMediaSource: 'MediaSource',
   createMediaSource: 'MediaSource',
@@ -1072,31 +1095,31 @@ const sessionResponseSchemaByOperation: Record<string, string> = {
 }
 
 const sessionRequestSchemaByOperation: Record<string, string> = {
-  putLibraryResource: '#/components/schemas/LibraryResourceStateInput',
-  putMusicCollectionAutomaticRequests: '#/components/schemas/MusicAutomaticRequestsInput',
-  putFavoriteMusicTrack: '#/components/schemas/FavoriteTrackMutation',
+  replaceLibraryResource: '#/components/schemas/LibraryResourceStateInput',
+  replaceMusicCollectionAutomaticRequests: '#/components/schemas/MusicAutomaticRequestsInput',
+  replaceFavoriteMusicTrack: '#/components/schemas/FavoriteTrackMutation',
   createConnector: '#/components/schemas/ConnectorInput',
   updateConnector: '#/components/schemas/ConnectorPatch',
   createImportList: '#/components/schemas/ImportListInput',
   updateImportList: '#/components/schemas/ImportListPatch',
   createConnectorSyncJob: '#/components/schemas/ConnectorSyncJobInput',
-  putConnectorPlaylistSelection: '#/components/schemas/PlaylistSelectionInput',
+  replaceConnectorPlaylistSelection: '#/components/schemas/PlaylistSelectionInput',
   createIndexer: '#/components/schemas/IndexerInput',
   updateIndexer: '#/components/schemas/IndexerPatch',
   updateMusicSource: '#/components/schemas/MusicSourcePatch',
   createMusicSourceSignIn: '#/components/schemas/MusicSourceSignInInput',
-  putMusicSourceChallengeResponse: '#/components/schemas/ConnectorLoginResponseInput',
-  putFulfilmentRules: '#/components/schemas/FulfilmentRules',
-  putBookProgress: '#/components/schemas/BookProgressInput',
+  replaceMusicSourceChallengeResponse: '#/components/schemas/ConnectorLoginResponseInput',
+  replaceFulfilmentRules: '#/components/schemas/FulfilmentRules',
+  replaceBookProgress: '#/components/schemas/BookProgressInput',
   createBookAnnotation: '#/components/schemas/BookAnnotationInput',
   updateBookAnnotation: '#/components/schemas/BookAnnotationPatch',
-  putRequestPolicy: '#/components/schemas/RequestPolicyInput',
+  replaceRequestPolicy: '#/components/schemas/RequestPolicyInput',
   updateMember: '#/components/schemas/MemberPatch',
   updateMetadataAddon: '#/components/schemas/MetadataAddonPatch',
   updateMetadataPreferences: '#/components/schemas/MetadataPreferencesPatch',
   createPlaylist: '#/components/schemas/PlaylistInput',
-  addPlaylistEntries: '#/components/schemas/PlaylistTitlesInput',
-  movePlaylistEntry: '#/components/schemas/PlaylistEntryPatch',
+  createPlaylistEntries: '#/components/schemas/PlaylistTitlesInput',
+  updatePlaylistEntry: '#/components/schemas/PlaylistEntryPatch',
   updateSubtitlePreferences: '#/components/schemas/SubtitlePreferencesPatch',
   updateSubtitleSource: '#/components/schemas/SubtitleSourcePatch',
   createMediaSource: '#/components/schemas/MediaSourceInput',
@@ -1413,15 +1436,95 @@ function musicContentPath() {
   }
 }
 
+type OpenApiOperation = {
+  parameters?: object[]
+  responses?: Record<string, { headers?: Record<string, unknown> } & Record<string, unknown>>
+}
+
+type OpenApiDocument = {
+  paths: Record<string, Record<string, unknown>>
+  components: { schemas: Record<string, unknown> }
+}
+
+function withContractConventions<T extends OpenApiDocument>(document: T): T {
+  for (const [path, item] of Object.entries(document.paths)) {
+    const collection = !/\}$/.test(path)
+    const post = item.post as OpenApiOperation | undefined
+    if (collection && post?.responses) declareCreated(post.responses)
+    if (collection) {
+      declarePagination(document, (item.get as OpenApiOperation | undefined)?.responses?.['200'])
+      continue
+    }
+    if (!(item.put || item.patch)) continue
+    for (const method of ['put', 'patch', 'delete'] as const) {
+      const operation = item[method] as OpenApiOperation | undefined
+      if (operation && !hasIfMatch(operation)) {
+        operation.parameters = [...(operation.parameters ?? []), { $ref: '#/components/parameters/ConditionalIfMatch' }]
+      }
+    }
+    const read = (item.get as OpenApiOperation | undefined)?.responses?.['200']
+    if (read) read.headers = { ...read.headers, ETag: { $ref: '#/components/headers/ETag' } }
+  }
+  return document
+}
+
+const wholeCollectionPagination = {
+  type: 'object',
+  required: ['page', 'pageSize', 'totalItems', 'totalPages'],
+  description: 'This collection is returned whole, as its one page.',
+  properties: {
+    page: { type: 'integer', const: 1 },
+    pageSize: { type: 'integer', minimum: 0, description: 'The number of items, all on this page.' },
+    totalItems: { type: 'integer', minimum: 0 },
+    totalPages: { type: 'integer', const: 1 },
+  },
+}
+
+function declarePagination(document: OpenApiDocument, response: unknown) {
+  const content = (response as { content?: Record<string, { schema?: { $ref?: string } }> } | undefined)?.content
+  const schema = content?.['application/json']?.schema
+  const name = schema?.$ref?.split('/').pop()
+  const target = (name ? document.components.schemas[name] : schema) as
+    | { properties?: Record<string, unknown>; required?: string[] }
+    | undefined
+  if (!target?.properties?.items || target.properties.pagination) return
+  target.properties = { ...target.properties, pagination: wholeCollectionPagination }
+  if (target.required?.includes('items')) target.required = [...target.required, 'pagination']
+}
+
+function declareCreated(responses: NonNullable<OpenApiOperation['responses']>) {
+  const success = Object.keys(responses).find((status) => status.startsWith('2'))
+  if (!success) return
+  const response = responses[success]
+  delete responses[success]
+  responses['201'] = {
+    ...response,
+    headers: { ...response.headers, Location: { $ref: '#/components/headers/Location' } },
+  }
+}
+
+function hasIfMatch(operation: OpenApiOperation) {
+  return (operation.parameters ?? []).some((parameter) => {
+    const value = parameter as { name?: string; $ref?: string }
+    return value.name === 'If-Match' || value.$ref?.endsWith('/IfMatch') || value.$ref?.endsWith('/ConditionalIfMatch')
+  })
+}
+
 function publicSuccess(schema: string) {
   return { description: 'Successful response', headers: baseHeaders(), content: json({ $ref: schema }) }
 }
-function problemResponse(description: string, authenticate = false) {
+function problemResponse(description: string, challenge?: 'any' | 'node') {
   return {
     description,
     headers: {
       ...headers(),
-      ...(authenticate ? { 'WWW-Authenticate': { $ref: '#/components/headers/WwwAuthenticate' } } : {}),
+      ...(challenge
+        ? {
+            'WWW-Authenticate': {
+              $ref: `#/components/headers/${challenge === 'node' ? 'WwwAuthenticate' : 'Challenge'}`,
+            },
+          }
+        : {}),
     },
     content: { 'application/problem+json': { schema: { $ref: '#/components/schemas/Problem' } } },
   }
@@ -1574,7 +1677,6 @@ function schemas() {
         status: { type: 'integer' },
         detail: { type: 'string' },
         instance: { type: 'string' },
-        code: { type: 'string', description: 'Machine-readable error code, when the operation defines one.' },
         errors: {
           type: 'array',
           items: {
@@ -2210,15 +2312,6 @@ function schemas() {
       ],
     },
     LibraryPage: collection('#/components/schemas/LibraryMedia'),
-    DeletedLibraryResource: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['mediaKey', 'kind'],
-      properties: {
-        mediaKey: { type: 'string' },
-        kind: { type: 'string', enum: ['movie', 'tv', 'music', 'book'] },
-      },
-    },
     MusicCollection: {
       type: 'object',
       additionalProperties: false,
@@ -2418,12 +2511,6 @@ function schemas() {
           },
         },
       },
-    },
-    DeletedId: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['id'],
-      properties: { id: { type: 'string' } },
     },
     ConnectorProvider: {
       type: 'object',
@@ -5070,11 +5157,21 @@ function schemas() {
     InboxPage: {
       type: 'object',
       additionalProperties: false,
-      required: ['items', 'unreadCount', 'nextCursor'],
+      required: ['items', 'unreadCount', 'pagination'],
       properties: {
         items: { type: 'array', items: { $ref: '#/components/schemas/InboxMessage' } },
         unreadCount: { type: 'integer', minimum: 0 },
-        nextCursor: { type: ['string', 'null'], description: 'Pass as `before` to read the next, older page.' },
+        pagination: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['pageSize', 'nextCursor'],
+          description:
+            'The inbox pages by cursor, not by page number, because new messages arrive at its top and would shift numbered pages.',
+          properties: {
+            pageSize: { type: 'integer', minimum: 1 },
+            nextCursor: { type: ['string', 'null'], description: 'Pass as `before` to read the next, older page.' },
+          },
+        },
       },
     },
     InboxMessagePatch: {
@@ -5662,12 +5759,10 @@ function schemas() {
     AdminDownloadTaskPage: {
       type: 'object',
       additionalProperties: false,
-      required: ['items', 'total', 'page', 'pageSize', 'counts'],
+      required: ['items', 'pagination', 'counts'],
       properties: {
         items: { type: 'array', items: { $ref: '#/components/schemas/AdminDownloadTask' } },
-        total: { type: 'integer', minimum: 0 },
-        page: { type: 'integer', minimum: 1 },
-        pageSize: { type: 'integer', minimum: 1 },
+        pagination,
         counts: {
           type: 'object',
           additionalProperties: false,
@@ -6583,7 +6678,7 @@ function playAddressPath() {
 
 function playPath(operationId: string) {
   const media = { schema: { type: 'string', format: 'binary' } }
-  const named = operationId === 'playNamedAddress'
+  const named = operationId === 'getNamedPlayAddress'
   return {
     get: {
       operationId,
@@ -6636,10 +6731,10 @@ function libraryTitlesPath() {
         },
         { name: 'genre', in: 'query', required: false, schema: { type: 'string', minLength: 1, maxLength: 100 } },
         {
-          name: 'sort',
+          name: 'orderBy',
           in: 'query',
           required: false,
-          schema: { type: 'string', enum: [...LIBRARY_TITLE_SORTS], default: 'added' },
+          schema: { type: 'string', enum: [...LIBRARY_TITLE_ORDERS], default: LIBRARY_TITLE_ORDER_BY.added },
         },
       ],
       responses: { '200': success('#/components/schemas/LibraryTitles'), ...errors },
@@ -6769,7 +6864,7 @@ function playbackPath(subject: 'Movie' | 'Episode', pathParameters: unknown[]) {
       responses: { '200': success('#/components/schemas/PlaybackState'), ...errors },
     },
     put: {
-      operationId: `report${subject}Playback`,
+      operationId: `replace${subject}Playback`,
       summary: `Report where the web player is in a ${subject === 'Movie' ? 'film' : 'episode'}`,
       description:
         'Past nine tenths of its length the title counts as watched, as in Jellyfin, and the library marks it watched. A title the server does not catalogue yet keeps no progress.',
@@ -6830,7 +6925,7 @@ function playerPreferencesPath() {
       responses: { '200': success('#/components/schemas/PlayerPreferences'), ...errors },
     },
     put: {
-      operationId: 'setPlayerPreferences',
+      operationId: 'replacePlayerPreferences',
       summary: 'Choose your default player',
       tags: ['playback'],
       security: sessionSecurity,
@@ -6855,7 +6950,7 @@ function memberMetadataPreferencesPath() {
       responses: { '200': success('#/components/schemas/MemberMetadataPreferences'), ...errors },
     },
     put: {
-      operationId: 'setMemberMetadataPreferences',
+      operationId: 'replaceMemberMetadataPreferences',
       summary: 'Choose your own display language for titles',
       tags: ['configuration'],
       security: sessionSecurity,
@@ -6922,7 +7017,7 @@ function notificationPaths() {
     '/notifications/channels/{channelId}/tests': {
       post: {
         ...admin,
-        operationId: 'testNotificationChannel',
+        operationId: 'createNotificationChannelTest',
         summary: 'Send a test notification through a channel (administrators)',
         parameters: [...parameters, channelId],
         responses: { '200': success('#/components/schemas/NotificationTestResult'), ...errors },
@@ -6949,7 +7044,7 @@ function notificationPaths() {
     '/notifications/routes/{event}/{target}': {
       put: {
         ...admin,
-        operationId: 'setNotificationRoute',
+        operationId: 'replaceNotificationRoute',
         summary: 'Turn one event on or off for a channel or for the requester (administrators)',
         parameters: [
           ...parameters,
@@ -6960,7 +7055,7 @@ function notificationPaths() {
         responses: { '200': success('#/components/schemas/NotificationRoutes'), ...errors },
       },
     },
-    '/me/notification-channel': {
+    '/account/notification-channel': {
       get: {
         ...own,
         operationId: 'getMemberNotificationChannel',
@@ -6970,7 +7065,7 @@ function notificationPaths() {
       },
       put: {
         ...own,
-        operationId: 'setMemberNotificationChannel',
+        operationId: 'replaceMemberNotificationChannel',
         summary: 'Bind your own notification channel and choose its events',
         parameters,
         requestBody: body('MemberNotificationInput'),
@@ -6984,16 +7079,16 @@ function notificationPaths() {
         responses: { '204': { description: 'Channel unbound', headers: headers() }, ...errors },
       },
     },
-    '/me/notification-channel/tests': {
+    '/account/notification-channel/tests': {
       post: {
         ...own,
-        operationId: 'testMemberNotificationChannel',
+        operationId: 'createMemberNotificationChannelTest',
         summary: 'Send a test notification to your own channel',
         parameters,
         responses: { '200': success('#/components/schemas/NotificationTestResult'), ...errors },
       },
     },
-    '/me/notification-channel/webhook-secret': {
+    '/account/notification-channel/webhook-secret': {
       get: {
         ...own,
         operationId: 'getMemberNotificationWebhookSecret',
@@ -7002,7 +7097,7 @@ function notificationPaths() {
         responses: { '200': success('#/components/schemas/NotificationWebhookSecret'), ...errors },
       },
     },
-    '/me/inbox/messages': {
+    '/account/inbox/messages': {
       get: {
         ...own,
         operationId: 'listInboxMessages',
@@ -7016,20 +7111,20 @@ function notificationPaths() {
         responses: { '200': success('#/components/schemas/InboxPage'), ...errors },
       },
     },
-    '/me/inbox/messages/{messageId}': {
+    '/account/inbox/messages/{messageId}': {
       patch: {
         ...own,
-        operationId: 'markInboxMessageRead',
+        operationId: 'updateInboxMessage',
         summary: 'Mark one of your messages read, with merge-patch',
         parameters: [...parameters, pathParameter('messageId', { type: 'string' })],
         requestBody: body('InboxMessagePatch', 'application/merge-patch+json'),
         responses: { '204': { description: 'Message read', headers: headers() }, ...errors },
       },
     },
-    '/me/inbox/reads': {
-      post: {
+    '/account/inbox/read-marker': {
+      put: {
         ...own,
-        operationId: 'markInboxRead',
+        operationId: 'replaceInboxReadMarker',
         summary: 'Mark every message in your inbox read',
         parameters,
         responses: { '204': { description: 'Inbox read', headers: headers() }, ...errors },
@@ -7084,7 +7179,10 @@ function subscriptionPaths() {
         operationId: 'updateSubscription',
         summary: "Change a follow's mode, scope or formats",
         parameters: [...parameters, subjectKey],
-        requestBody: input,
+        requestBody: {
+          required: true,
+          content: { 'application/merge-patch+json': { schema: { $ref: '#/components/schemas/SubscriptionInput' } } },
+        },
         responses: { '200': success('#/components/schemas/Subscription'), ...errors },
       },
       delete: {
@@ -7095,10 +7193,10 @@ function subscriptionPaths() {
         responses: { '204': { description: 'No longer followed', headers: headers() }, ...errors },
       },
     },
-    '/subscriptions/{subjectKey}/seen': {
-      post: {
+    '/subscriptions/{subjectKey}/seen-marker': {
+      put: {
         ...common,
-        operationId: 'markSubscriptionSeen',
+        operationId: 'replaceSubscriptionSeenMarker',
         summary: "Clear a follow's new works once you have looked at them",
         parameters: [...parameters, subjectKey],
         responses: { '204': { description: 'Its new works are no longer new', headers: headers() }, ...errors },
@@ -7158,7 +7256,7 @@ function storageScanItemPath() {
 function livePath() {
   return {
     get: {
-      operationId: 'connectLive',
+      operationId: 'getLiveConnection',
       summary: 'Open the browser’s WebSocket for pushed changes',
       description:
         'The signed-in browser’s one connection. The server pushes JSON frames: `download.progress` carries a download’s new byte counts and speeds; `download.changed`, `request.changed`, `storage-scan.changed`, `downloader.changed` and `inbox.changed` say what to read again through the API (`storage-scan.changed` and `downloader.changed` reach administrators only). The browser sends only the text `ping`, answered with `pong`.',
@@ -7166,8 +7264,8 @@ function livePath() {
       security: sessionSecurity,
       parameters: [...parameters],
       responses: {
-        '101': { description: 'WebSocket session upgraded' },
-        '200': { description: 'WebSocket upgrade established' },
+        '101': { description: 'WebSocket session upgraded', headers: headers() },
+        '200': { description: 'WebSocket upgrade established', headers: headers() },
         '426': problemResponse('WebSocket upgrade required'),
         ...errors,
       },
@@ -7256,9 +7354,9 @@ function storageScanFilePaths() {
       },
     },
     '/storage-scan-files/{fileId}/match': {
-      post: {
+      put: {
         ...admin,
-        operationId: 'matchScanFile',
+        operationId: 'replaceStorageScanFileMatch',
         summary: 'Match an unidentified file to a TMDB title, adding it to the library (administrators)',
         parameters: [...parameters, fileId],
         requestBody: {
@@ -7269,9 +7367,9 @@ function storageScanFilePaths() {
       },
     },
     '/storage-scan-files/{fileId}/skip': {
-      post: {
+      put: {
         ...admin,
-        operationId: 'skipScanFile',
+        operationId: 'replaceStorageScanFileSkip',
         summary: 'Skip an unidentified file; later scans do not offer it again (administrators)',
         parameters: [...parameters, fileId],
         responses: { '200': success('#/components/schemas/StorageScanFile'), ...errors },
@@ -7403,7 +7501,7 @@ const zpanAuthorizationPage = {
 function zpanAuthorizePath() {
   return {
     get: {
-      operationId: 'startZpanAuthorization',
+      operationId: 'getZpanAuthorization',
       summary: 'Start authorizing Airkino in a ZPan',
       description:
         'Opened in a popup by the storage form. Registers Airkino with the ZPan as an OAuth client, then redirects to its consent page, where the user picks one workspace (authorization code flow with PKCE).',
@@ -7433,7 +7531,7 @@ function zpanAuthorizePath() {
 function zpanCallbackPath() {
   return {
     get: {
-      operationId: 'completeZpanAuthorization',
+      operationId: 'getZpanAuthorizationCallback',
       summary: 'Finish authorizing Airkino in a ZPan',
       description: 'The OAuth redirect URI. Redeems the code and hands the sealed authorization to the storage form.',
       tags: ['configuration'],
@@ -7557,7 +7655,7 @@ function downloaderOrderPath() {
       responses: { '200': success('#/components/schemas/DownloaderOrder'), ...errors },
     },
     put: {
-      operationId: 'setDownloaderOrder',
+      operationId: 'replaceDownloaderOrder',
       summary: 'Change the order automatic downloads try the downloaders in',
       tags: ['configuration'],
       security: sessionSecurity,
@@ -7671,7 +7769,7 @@ function downloaderJoinsPath() {
           description: 'Node joined',
           headers: { ...headers(), Location: { $ref: '#/components/headers/Location' } },
         },
-        '401': problemResponse('invalid-node-proof, invalid-join-code or invalid-agent-token', true),
+        '401': problemResponse('invalid-node-proof, invalid-join-code or invalid-agent-token', 'node'),
         '403': problemResponse('downloader-disabled'),
         '409': problemResponse('downloader-changed'),
         '422': { $ref: '#/components/responses/ValidationError' },
@@ -7692,8 +7790,8 @@ function downloaderSessionPath() {
       security: [{ nodeDpop: [] }, { agentBearer: [] }],
       parameters: [...parameters, pathParameter('downloaderId', { type: 'string', format: 'uuid' })],
       responses: {
-        '101': { description: 'WebSocket session upgraded' },
-        '200': { description: 'WebSocket upgrade established' },
+        '101': { description: 'WebSocket session upgraded', headers: headers() },
+        '200': { description: 'WebSocket upgrade established', headers: headers() },
         '426': problemResponse('WebSocket upgrade required'),
         ...errors,
       },
@@ -7704,7 +7802,7 @@ function downloaderSessionPath() {
 function downloadManifestPath() {
   return {
     put: {
-      operationId: 'putDownloadManifest',
+      operationId: 'replaceDownloadManifest',
       summary: 'Report the files of a download and open an upload session for each one Airkino archives',
       description:
         'Airkino keeps the media files, lays each out at its storage path and opens its upload session. Reporting the same files again returns the sessions already open.',

@@ -40,7 +40,7 @@ export function getMusicPageState(mediaKey: string, requestedKey?: string, artis
   if (requestedKey && requestedKey !== mediaKey) query.set('requestedKey', requestedKey)
   if (artistKey) query.set('artistKey', artistKey)
   return apiRequest<import('@shared/types/views').MusicPageState>(
-    `/api/music-library/page-state/${encodeURIComponent(mediaKey)}?${query}`,
+    `/api/music-library/page-states/${encodeURIComponent(mediaKey)}?${query}`,
     'Failed to load music library state.',
   )
 }

@@ -196,7 +196,7 @@ function serveLibrary(likedSongs: MusicCollectionDetails['tracks'] = []) {
   const liked = [...likedSongs]
   const likes: string[] = []
   server.use(
-    http.get('/api/music-library/page-state/:key', ({ params }) =>
+    http.get('/api/music-library/page-states/:key', ({ params }) =>
       HttpResponse.json({
         request: null,
         follow: null,
@@ -451,7 +451,7 @@ describe('Music', () => {
     serveLibrary()
     const asked: unknown[] = []
     server.use(
-      http.get('/api/music-library/page-state/:key', () =>
+      http.get('/api/music-library/page-states/:key', () =>
         HttpResponse.json({
           request: null,
           follow: null,
@@ -787,7 +787,7 @@ describe('Music', () => {
       http.get('/api/catalog/albums/:key', () =>
         HttpResponse.json(catalogAlbum(BLUE, 'The Bends', [['Planet Telex', null]])),
       ),
-      http.get('/api/music-library/page-state/:key', () =>
+      http.get('/api/music-library/page-states/:key', () =>
         HttpResponse.json({
           request,
           tracks: [],
@@ -886,10 +886,10 @@ describe('Music', () => {
     const writes: unknown[] = []
     let following: Subscription | null = artistFollow(RADIOHEAD, 'Radiohead', { mode: 'notify', newCount: 2 })
     server.use(
-      http.get('/api/music-library/page-state/:key', () =>
+      http.get('/api/music-library/page-states/:key', () =>
         HttpResponse.json({ request: null, follow: following, artistAlbums: [], savedAlbumKeys: [] }),
       ),
-      http.post('/api/subscriptions/:key/seen', ({ params }) => {
+      http.put('/api/subscriptions/:key/seen-marker', ({ params }) => {
         writes.push({ seen: decodeURIComponent(String(params.key)) })
         return new HttpResponse(null, { status: 204 })
       }),
@@ -1338,7 +1338,7 @@ describe('Music addresses', () => {
   function serveSongs() {
     const asked: unknown[] = []
     server.use(
-      http.get('/api/music-library/page-state/:key', ({ params }) =>
+      http.get('/api/music-library/page-states/:key', ({ params }) =>
         HttpResponse.json({
           request: null,
           heldAlbum: null,

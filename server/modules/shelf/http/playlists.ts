@@ -66,6 +66,7 @@ export function registerPlaylistRoutes(routes: Hono<ShelfEnv>) {
     async (c) => {
       const { playlistId } = c.req.valid('param')
       const playlist = await addPlaylistTitles(c.get('deps'), c.get('user').id, playlistId, c.req.valid('json').titles)
+      c.header('Location', new URL(`/api/playlists/${playlistId}`, c.req.url).toString())
       return c.json(playlist, 201)
     },
   )

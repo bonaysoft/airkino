@@ -79,7 +79,7 @@ export function registerMarkRoutes(routes: Hono<ShelfEnv>) {
 
     const deleted = await deleteLibraryState(c.get('deps'), c.get('user').id, { mediaKey, kind })
     if (!deleted) return c.json({ error: 'Library item not found.' }, 404)
-    return c.json({ mediaKey, kind })
+    return c.body(null, 204)
   })
 }
 

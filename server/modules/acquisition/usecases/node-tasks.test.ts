@@ -119,7 +119,7 @@ describe('listNodeTasks', () => {
       page: 2,
       pageSize: 10,
     })
-    expect(page).toMatchObject({ total: 2, page: 2, pageSize: 10 })
+    expect(page.pagination).toEqual({ totalItems: 2, page: 2, pageSize: 10, totalPages: 1 })
     expect(page.counts).toEqual({ all: 6, active: 1, queued: 2, completed: 1, failed: 2 })
     const [running, done] = page.items
     expect(running).toMatchObject({

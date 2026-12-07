@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { onePage } from './pagination'
 import { sessionCookie, sessionInsert } from './sessions'
 import { addTmdbSource } from './tmdb-source'
 
@@ -81,7 +82,7 @@ describe('library resources', () => {
       method: 'DELETE',
       cookie,
     })
-    expect(deleted.status).toBe(200)
+    expect(deleted.status).toBe(204)
 
     const after = (await (await request('/api/library/states', { cookie })).json()) as { items: unknown[] }
     expect(after.items).toEqual([])
@@ -103,7 +104,7 @@ describe('library resources', () => {
     expect(await first.json()).toMatchObject({
       readingCard: { kind: 'book', title: 'Original saved title', coverUrl: 'https://covers.test/book.jpg' },
     })
-    expect((await request(path, { method: 'DELETE', cookie })).status).toBe(200)
+    expect((await request(path, { method: 'DELETE', cookie })).status).toBe(204)
     const again = await save('Another page title')
     expect(await again.json()).toMatchObject({ readingCard: { title: 'Original saved title' } })
     const states = await request('/api/library/states', { cookie })
@@ -328,9 +329,13 @@ describe('admin-managed connectors', () => {
 
   it('lets only administrators see and change music sources', async () => {
     const cookie = await setupAdmin()
-    expect(await (await request('/api/music-sources', { cookie })).json()).toEqual({ items: [] })
+    expect(await (await request('/api/music-sources', { cookie })).json()).toEqual({
+      items: [],
+      pagination: onePage(0),
+    })
     expect(await (await request('/api/music-source-platforms', { cookie })).json()).toEqual({
       items: [{ platform: 'netease', authModes: ['qr', 'sms'] }],
+      pagination: onePage(1),
     })
     const missing = await request('/api/music-sources/0190a5e0-0000-7000-8000-000000000000', {
       method: 'PATCH',

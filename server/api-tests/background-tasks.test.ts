@@ -67,9 +67,9 @@ it('authorizes, deduplicates, and records manual task runs', async () => {
   expect(tasks.find(({ id }) => id === taskId)).toMatchObject({ canRunManually: true, run: null })
 
   const attempts = await Promise.all([api(runPath, admin, 'POST'), api(runPath, admin, 'POST')])
-  expect(attempts.map((response) => response.status).sort()).toEqual([202, 409])
+  expect(attempts.map((response) => response.status).sort()).toEqual([201, 409])
   expect(send).toHaveBeenCalledTimes(1)
-  const accepted = attempts.find((response) => response.status === 202)
+  const accepted = attempts.find((response) => response.status === 201)
   const run = backgroundTaskRunSchema.parse(await accepted?.json())
   expect((await readTask())?.run).toMatchObject({ id: run.id, status: 'queued' })
   const ack = vi.fn()
@@ -83,7 +83,7 @@ it('authorizes, deduplicates, and records manual task runs', async () => {
   expect(completed?.runs).toEqual([completed?.run])
   expect(completed?.schedules.map(({ intervalMinutes }) => intervalMinutes)).toEqual([30])
 
-  expect((await api(runPath, admin, 'POST')).status).toBe(202)
+  expect((await api(runPath, admin, 'POST')).status).toBe(201)
   expect((await readTask())?.runs.map(({ status }) => status)).toEqual(['queued', 'succeeded'])
 })
 
@@ -105,7 +105,7 @@ it('reports a dispatch failure and allows another attempt', async () => {
   expect(
     backgroundTaskCollectionSchema.parse(await response.json()).items.find(({ id }) => id === 'search-subtitles')?.run,
   ).toMatchObject({ status: 'failed', failure: 'dispatch' })
-  expect((await run()).status).toBe(202)
+  expect((await run()).status).toBe(201)
 })
 
 it('reports the deferred run and resumes maintenance on a frequent pass', async () => {
@@ -177,7 +177,7 @@ it('checks every due follow and list when an administrator runs the subscription
     }),
     testEnv,
   )
-  expect(accepted.status).toBe(202)
+  expect(accepted.status).toBe(201)
   const [run] = send.mock.calls[0]
   const batch = { messages: [{ body: run, ack: vi.fn() }] } as unknown as Parameters<typeof worker.queue>[0]
   await worker.queue(batch, testEnv)

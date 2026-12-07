@@ -71,9 +71,11 @@ export function renderRoutes(
       ),
     )
   }
-  if (!serves('/api/me/inbox/messages')) {
+  if (!serves('/api/account/inbox/messages')) {
     server.use(
-      http.get('/api/me/inbox/messages', () => HttpResponse.json({ items: [], unreadCount: 0, nextCursor: null })),
+      http.get('/api/account/inbox/messages', () =>
+        HttpResponse.json({ items: [], unreadCount: 0, pagination: { pageSize: 20, nextCursor: null } }),
+      ),
     )
   }
   if (!serves('/api/downloads')) {

@@ -129,6 +129,13 @@ export function registerDownloadUploadRoutes(routes: Hono<AcquisitionEnv>) {
         parsed.data.partNumbers,
       )
       c.header('Cache-Control', 'private, no-store')
+      c.header(
+        'Location',
+        new URL(
+          `/api/downloads/${encodeURIComponent(params.data.downloadId)}/uploads/${encodeURIComponent(params.data.uploadId)}`,
+          c.req.url,
+        ).toString(),
+      )
       return c.json(result, 201)
     } catch (error) {
       return mapUploadError(c, error)

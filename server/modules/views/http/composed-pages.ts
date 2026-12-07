@@ -64,7 +64,7 @@ export function registerCalendarRoutes(routes: Hono<ViewsEnv>) {
 export function registerMusicPageRoutes(routes: Hono<ViewsEnv>) {
   const musicKey = z.string().refine((key) => Boolean(parseMusicBrainzMediaKey(key) || parseMusicBrainzArtistKey(key)))
   routes.get(
-    '/music-library/page-state/:mediaKey',
+    '/music-library/page-states/:mediaKey',
     zValidator('param', z.object({ mediaKey: musicKey })),
     zValidator('query', z.object({ requestedKey: musicKey.optional(), artistKey: musicKey.optional() })),
     async (c) => {
@@ -112,8 +112,8 @@ export function registerMusicPageRoutes(routes: Hono<ViewsEnv>) {
 
   routes.delete('/library/music/collections/:id/automatic-requests', zValidator('param', idParamsSchema), async (c) => {
     try {
-      const item = await disablePlaylistRequests(c.get('deps'), c.get('user').id, c.req.valid('param').id)
-      return c.json(item)
+      await disablePlaylistRequests(c.get('deps'), c.get('user').id, c.req.valid('param').id)
+      return c.body(null, 204)
     } catch (error) {
       const status = error instanceof PlaylistRequestsError ? error.status : 500
       return c.json({ error: error instanceof Error ? error.message : 'Automatic requests failed.' }, status)
@@ -124,7 +124,7 @@ export function registerMusicPageRoutes(routes: Hono<ViewsEnv>) {
     const { id } = c.req.valid('param')
     const deleted = await removeMusicCollection(c.get('deps'), c.get('user').id, id)
     if (!deleted) return c.json({ error: 'Music collection not found.' }, 404)
-    return c.json({ id })
+    return c.body(null, 204)
   })
 
   routes.get('/library/music/favorites', async (c) => {

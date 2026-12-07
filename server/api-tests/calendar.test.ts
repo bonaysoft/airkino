@@ -8,6 +8,7 @@ import { subscriptionRecord } from '@server/modules/subscriptions/testing'
 import { followSubject } from '@server/modules/subscriptions/usecases/subscriptions'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fileVideo, markTitle, testLibrary } from './library-fixtures'
+import { onePage } from './pagination'
 import { sessionCookie, sessionInsert } from './sessions'
 import { addTmdbSource } from './tmdb-source'
 
@@ -144,6 +145,7 @@ describe('library calendar', () => {
           release: 'theatrical',
         },
       ],
+      pagination: onePage(1),
     })
 
     const bobEntries = await request(DECEMBER, { cookie: bob })
@@ -166,6 +168,7 @@ describe('library calendar', () => {
           airTime: null,
         },
       ],
+      pagination: onePage(1),
     })
     const january = await request('/api/library/calendar-entries?from=2027-01-01&to=2027-01-31', { cookie: bob })
     expect(await january.json()).toMatchObject({ items: [{ id: 'tmdb:tv:1399:s2e5' }] })
@@ -318,6 +321,6 @@ describe('library calendar', () => {
 
     const empty = await request('/api/library/calendar-entries?from=2026-12-01&to=2027-01-31', { cookie })
     expect(empty.status).toBe(200)
-    expect(await empty.json()).toEqual({ items: [] })
+    expect(await empty.json()).toEqual({ items: [], pagination: onePage(0) })
   })
 })

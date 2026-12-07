@@ -44,7 +44,7 @@ export function matchScanFile(fileId: string, match: StorageScanFileMatch) {
   return apiRequest<StorageScanFile>(
     `/api/storage-scan-files/${encodeURIComponent(fileId)}/match`,
     'Failed to match the file.',
-    jsonBody(match),
+    { method: 'PUT', body: JSON.stringify(match) },
   )
 }
 
@@ -52,9 +52,7 @@ export function skipScanFile(fileId: string) {
   return apiRequest<StorageScanFile>(
     `/api/storage-scan-files/${encodeURIComponent(fileId)}/skip`,
     'Failed to skip the file.',
-    {
-      method: 'POST',
-    },
+    { method: 'PUT' },
   )
 }
 

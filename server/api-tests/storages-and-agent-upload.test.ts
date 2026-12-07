@@ -1792,7 +1792,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
       [
         'PATCH',
         `/api/storages/${storage.id}`,
-        { headers: { ...mergePatch, 'If-Match': '"x"' }, body: JSON.stringify({ name: 'Mine' }) },
+        { headers: { ...mergePatch, 'If-Match': '*' }, body: JSON.stringify({ name: 'Mine' }) },
       ],
       ['DELETE', `/api/storages/${storage.id}`],
       ['GET', `/api/storages/${storage.id}/health`],

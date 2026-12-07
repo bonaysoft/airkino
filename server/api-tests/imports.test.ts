@@ -382,7 +382,7 @@ describe('imports', () => {
 
     reachable = false
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    expect((await api(`/api/import-lists/${id}/syncs`, member, { method: 'POST' })).status).toBe(202)
+    expect((await api(`/api/import-lists/${id}/syncs`, member, { method: 'POST' })).status).toBe(201)
     expect(await drain('subscription_check')).toBe(1)
     const failed = await readList()
     expect(failed?.lastError).toMatch(/AirMeta could not be reached/)
@@ -457,7 +457,7 @@ describe('imports', () => {
     })
     expect(await patched.json()).toMatchObject({ frequency: 'weekly', policy: 'save' })
     const synced = await api(`/api/import-lists/${list.id}/syncs`, member, { method: 'POST' })
-    expect(synced.status).toBe(202)
+    expect(synced.status).toBe(201)
     expect(await drain('subscription_check')).toBe(1)
     expect(await requestedKeys(member)).toHaveLength(2)
 

@@ -568,12 +568,12 @@ describe('StoragesPage', () => {
       http.get('/api/storage-scan-files/:id/candidates', ({ params }) =>
         HttpResponse.json({ items: candidates[String(params.id)] ?? [] }),
       ),
-      http.post('/api/storage-scan-files/:id/match', async ({ params, request }) => {
+      http.put('/api/storage-scan-files/:id/match', async ({ params, request }) => {
         matched.push({ id: params.id, body: await request.json() })
         files = files.filter((file) => file.id !== params.id)
         return HttpResponse.json({ ...scanFile(String(params.id), 'x'), status: 'matched' })
       }),
-      http.post('/api/storage-scan-files/:id/skip', ({ params }) => {
+      http.put('/api/storage-scan-files/:id/skip', ({ params }) => {
         skipped.push(String(params.id))
         files = files.filter((file) => file.id !== params.id)
         return HttpResponse.json({ ...scanFile(String(params.id), 'x'), status: 'skipped' })

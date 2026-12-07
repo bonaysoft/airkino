@@ -47,11 +47,11 @@ export function registerPlaybackRoutes(routes: Hono<LibraryEnv>) {
     }
   })
 
-  routes.get('/me/player-preferences', async (c) => {
+  routes.get('/account/player-preferences', async (c) => {
     c.header('Cache-Control', 'private, no-store')
     return c.json(await getPlayerPreferences(c.get('deps'), c.get('principal').userId))
   })
-  routes.put('/me/player-preferences', zValidator('json', preferencesSchema), async (c) =>
+  routes.put('/account/player-preferences', zValidator('json', preferencesSchema), async (c) =>
     c.json(await setPlayerPreferences(c.get('deps'), c.get('principal').userId, c.req.valid('json'))),
   )
 }

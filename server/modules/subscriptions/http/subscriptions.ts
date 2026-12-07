@@ -1,6 +1,6 @@
 import { zValidator } from '@hono/zod-validator'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
-import { problem } from '@server/kernel/http'
+import { problem, requireMergePatch } from '@server/kernel/http'
 import { BookProviderError, MusicProviderError } from '@server/modules/metadata'
 import {
   AUTHOR_FOLLOW_FORMATS,
@@ -54,6 +54,8 @@ export function registerSubscriptionRoutes(routes: Hono<SubscriptionsEnv>) {
   )
 
   routes.patch('/subscriptions/:subjectKey', zValidator('param', params), zValidator('json', settings), async (c) => {
+    const unsupported = requireMergePatch(c)
+    if (unsupported) return unsupported
     try {
       const { subjectKey } = c.req.valid('param')
       return c.json(await changeSubscription(c.get('deps'), c.get('user').id, subjectKey, c.req.valid('json')))
@@ -71,7 +73,7 @@ export function registerSubscriptionRoutes(routes: Hono<SubscriptionsEnv>) {
     }
   })
 
-  routes.post('/subscriptions/:subjectKey/seen', zValidator('param', params), async (c) => {
+  routes.put('/subscriptions/:subjectKey/seen-marker', zValidator('param', params), async (c) => {
     try {
       await markSubscriptionSeen(c.get('deps'), c.get('user').id, c.req.valid('param').subjectKey)
       return c.body(null, 204)

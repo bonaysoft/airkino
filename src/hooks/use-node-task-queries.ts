@@ -31,7 +31,7 @@ export function useNodeTasks(filter: NodeTaskFilter) {
     initialPageParam: 1,
     getNextPageParam: (lastPage, pages) => {
       const loaded = pages.reduce((sum, page) => sum + page.items.length, 0)
-      return loaded < lastPage.total ? lastPage.page + 1 : undefined
+      return loaded < lastPage.pagination.totalItems ? lastPage.pagination.page + 1 : undefined
     },
     refetchInterval: (query) => (!isLiveConnected() && anyLive(query.state.data?.pages) ? POLL_MS : false),
     refetchOnWindowFocus: true,

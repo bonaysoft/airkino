@@ -194,7 +194,7 @@ describe('Admin › Notifications', () => {
     expect((await api(`/api/notifications/channels/${bot.id}/webhook-secret`, admin)).status).toBe(404)
     const member = await signIn('Mallory', 'user')
     expect((await api(`/api/notifications/channels/${hook.id}/webhook-secret`, member)).status).toBe(403)
-    expect((await api('/api/me/notification-channel/webhook-secret', member)).status).toBe(404)
+    expect((await api('/api/account/notification-channel/webhook-secret', member)).status).toBe(404)
     for (const id of [hook.id, bot.id]) await api(`/api/notifications/channels/${id}`, admin, { method: 'DELETE' })
   })
 
@@ -202,7 +202,7 @@ describe('Admin › Notifications', () => {
     const member = await signIn('Bob', 'user')
     expect((await api('/api/notifications/channels', member)).status).toBe(403)
     expect((await api('/api/notifications/routes', member)).status).toBe(403)
-    const own = await api('/api/me/notification-channel', member)
+    const own = await api('/api/account/notification-channel', member)
     expect(await own.json()).toEqual({
       channel: null,
       events: [...MEMBER_NOTIFICATION_EVENTS],
@@ -214,7 +214,7 @@ describe('Settings › Notifications', () => {
   it("sends a declined request, with the reason, to the requester's channel [spec: notifications/requester-declined]", async () => {
     const admin = await signIn('Admin', 'admin')
     const alice = await signIn('Alice', 'user')
-    const bound = await api('/api/me/notification-channel', alice, {
+    const bound = await api('/api/account/notification-channel', alice, {
       method: 'PUT',
       body: JSON.stringify({
         kind: 'ntfy',
@@ -250,20 +250,20 @@ describe('Settings › Notifications', () => {
         body: { topic: 'alice-airkino', title: '请求被拒绝', message: '《Sintel》的请求被拒绝了：画质不够好' },
       },
     ])
-    const after = (await (await api('/api/me/notification-channel', alice)).json()) as MemberNotificationSettings
+    const after = (await (await api('/api/account/notification-channel', alice)).json()) as MemberNotificationSettings
     expect(after.channel?.sentToday).toBe(1)
 
     captureFetch()
-    const tested = await api('/api/me/notification-channel/tests', alice, { method: 'POST' })
+    const tested = await api('/api/account/notification-channel/tests', alice, { method: 'POST' })
     expect(await tested.json()).toEqual({ ok: true, error: null })
-    const invalid = await api('/api/me/notification-channel', alice, {
+    const invalid = await api('/api/account/notification-channel', alice, {
       method: 'PUT',
       body: JSON.stringify({ kind: 'email', config: { email: 'nope' }, language: 'zh', events: [] }),
     })
     expect(invalid.status).toBe(400)
-    expect((await api('/api/me/notification-channel', alice, { method: 'DELETE' })).status).toBe(204)
+    expect((await api('/api/account/notification-channel', alice, { method: 'DELETE' })).status).toBe(204)
     expect(
-      ((await (await api('/api/me/notification-channel', alice)).json()) as MemberNotificationSettings).channel,
+      ((await (await api('/api/account/notification-channel', alice)).json()) as MemberNotificationSettings).channel,
     ).toBe(null)
   })
 })

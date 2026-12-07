@@ -1,5 +1,5 @@
 import type { Subscription, SubscriptionInput, SubscriptionSubject } from '@shared/types/subscriptions'
-import { apiRequest } from './client'
+import { apiRequest, mergePatch } from './client'
 
 const path = (subjectKey: string) => `/api/subscriptions/${encodeURIComponent(subjectKey)}`
 
@@ -24,12 +24,9 @@ export function unfollowSubject(subjectKey: string): Promise<void> {
 }
 
 export function markSubscriptionSeen(subjectKey: string): Promise<void> {
-  return apiRequest(`${path(subjectKey)}/seen`, 'Failed to clear the new works.', { method: 'POST' })
+  return apiRequest(`${path(subjectKey)}/seen-marker`, 'Failed to clear the new works.', { method: 'PUT' })
 }
 
 export function changeSubscription(subjectKey: string, input: SubscriptionInput) {
-  return apiRequest<Subscription>(path(subjectKey), 'Failed to change the follow.', {
-    method: 'PATCH',
-    body: JSON.stringify(input),
-  })
+  return apiRequest<Subscription>(path(subjectKey), 'Failed to change the follow.', mergePatch(input))
 }

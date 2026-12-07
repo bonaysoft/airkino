@@ -102,7 +102,7 @@ describe('collections', () => {
     const requested: string[] = []
     const availability = new Map<string, TitleAvailability>()
     server.use(
-      http.get('/api/collections/tmdb/726871', () => HttpResponse.json(DUNE_SERIES)),
+      http.get('/api/tmdb-collections/726871', () => HttpResponse.json(DUNE_SERIES)),
       http.get('/api/availability', ({ request }) => {
         const keys = new URL(request.url).searchParams.get('mediaKeys')?.split(',') ?? []
         return HttpResponse.json({ items: keys.map((key) => availability.get(key) ?? noAvailability(key)) })

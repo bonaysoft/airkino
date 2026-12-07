@@ -4,6 +4,7 @@ import type { Env } from '@server/env'
 import worker from '@server/worker'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type FakeNetease, fakeNetease } from './netease-fake'
+import { onePage } from './pagination'
 import { sessionCookie, sessionInsert } from './sessions'
 
 type Session = { userId: string; cookie: string }
@@ -84,7 +85,7 @@ describe('music profile links', () => {
     ]) {
       const response = await find(member, q)
       expect(response.status, q).toBe(200)
-      expect(await response.json()).toEqual({ items: [me] })
+      expect(await response.json()).toEqual({ items: [me], pagination: onePage(1) })
     }
     const searched = (await (await find(member, 'Listener')).json()) as { items: Array<{ profileId: string }> }
     expect(searched.items.map((item) => item.profileId)).toEqual(['32953014', '2'])

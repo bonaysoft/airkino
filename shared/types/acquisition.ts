@@ -451,9 +451,7 @@ export type DownloadTaskGroup = 'active' | 'queued' | 'completed' | 'failed'
 
 export interface AdminDownloadTaskPage {
   items: AdminDownloadTask[]
-  total: number
-  page: number
-  pageSize: number
+  pagination: { page: number; pageSize: number; totalItems: number; totalPages: number }
   counts: Record<'all' | DownloadTaskGroup, number>
 }
 

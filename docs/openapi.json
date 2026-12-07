@@ -187,7 +187,7 @@
           }
         ],
         "responses": {
-          "202": {
+          "201": {
             "description": "Successful response",
             "headers": {
               "Request-Id": {
@@ -195,6 +195,9 @@
               },
               "Link": {
                 "$ref": "#/components/headers/Link"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
               }
             },
             "content": {
@@ -5105,7 +5108,7 @@
     },
     "/library/items/{mediaKey}": {
       "put": {
-        "operationId": "putLibraryResource",
+        "operationId": "replaceLibraryResource",
         "summary": "Create or replace a library resource",
         "tags": [
           "library"
@@ -5130,6 +5133,9 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "responses": {
@@ -5222,24 +5228,20 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "responses": {
-          "200": {
-            "description": "Successful response",
+          "204": {
+            "description": "Resource deleted",
             "headers": {
               "Request-Id": {
                 "$ref": "#/components/headers/RequestId"
               },
               "Link": {
                 "$ref": "#/components/headers/Link"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DeletedLibraryResource"
-                }
               }
             }
           },
@@ -5466,21 +5468,14 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Successful response",
+          "204": {
+            "description": "Resource deleted",
             "headers": {
               "Request-Id": {
                 "$ref": "#/components/headers/RequestId"
               },
               "Link": {
                 "$ref": "#/components/headers/Link"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DeletedId"
-                }
               }
             }
           },
@@ -5522,7 +5517,7 @@
     },
     "/library/music/collections/{id}/automatic-requests": {
       "put": {
-        "operationId": "putMusicCollectionAutomaticRequests",
+        "operationId": "replaceMusicCollectionAutomaticRequests",
         "summary": "Turn on a playlist's automatic requests",
         "tags": [
           "library"
@@ -5642,21 +5637,14 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Successful response",
+          "204": {
+            "description": "Resource deleted",
             "headers": {
               "Request-Id": {
                 "$ref": "#/components/headers/RequestId"
               },
               "Link": {
                 "$ref": "#/components/headers/Link"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MusicAutomaticRequestsUpdate"
-                }
               }
             }
           },
@@ -5773,7 +5761,7 @@
     },
     "/library/music/favorites/tracks/{mediaKey}": {
       "put": {
-        "operationId": "putFavoriteMusicTrack",
+        "operationId": "replaceFavoriteMusicTrack",
         "summary": "Create a favorite track membership",
         "tags": [
           "library"
@@ -5798,6 +5786,9 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "responses": {
@@ -5883,6 +5874,9 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "responses": {
@@ -6615,6 +6609,9 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "responses": {
@@ -6707,6 +6704,9 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "responses": {
@@ -6787,7 +6787,7 @@
           }
         ],
         "responses": {
-          "202": {
+          "201": {
             "description": "Successful response",
             "headers": {
               "Request-Id": {
@@ -6795,6 +6795,9 @@
               },
               "Link": {
                 "$ref": "#/components/headers/Link"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
               }
             },
             "content": {
@@ -6868,6 +6871,9 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "responses": {
@@ -6960,6 +6966,9 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "responses": {
@@ -7271,7 +7280,7 @@
     },
     "/connectors/{id}/playlist-selection": {
       "put": {
-        "operationId": "putConnectorPlaylistSelection",
+        "operationId": "replaceConnectorPlaylistSelection",
         "summary": "Replace the selected-playlist policy",
         "tags": [
           "connectors"
@@ -7721,6 +7730,9 @@
               },
               "Link": {
                 "$ref": "#/components/headers/Link"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -7793,6 +7805,9 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "responses": {
@@ -7886,6 +7901,9 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "responses": {
@@ -8288,6 +8306,9 @@
               },
               "Link": {
                 "$ref": "#/components/headers/Link"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -8360,6 +8381,9 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "responses": {
@@ -8453,6 +8477,9 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "responses": {
@@ -8768,7 +8795,7 @@
     },
     "/music-source-sign-ins/{id}/challenge-response": {
       "put": {
-        "operationId": "putMusicSourceChallengeResponse",
+        "operationId": "replaceMusicSourceChallengeResponse",
         "summary": "Replace a music source sign-in challenge response",
         "tags": [
           "configuration"
@@ -9041,7 +9068,7 @@
         "x-airkino-local-role": "admin"
       },
       "put": {
-        "operationId": "putFulfilmentRules",
+        "operationId": "replaceFulfilmentRules",
         "summary": "Replace the fulfilment rules",
         "tags": [
           "configuration"
@@ -9216,7 +9243,7 @@
     },
     "/request-policies/{userId}": {
       "put": {
-        "operationId": "putRequestPolicy",
+        "operationId": "replaceRequestPolicy",
         "summary": "Replace a member's approval policy",
         "tags": [
           "configuration"
@@ -9241,6 +9268,9 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "responses": {
@@ -9477,7 +9507,7 @@
         }
       }
     },
-    "/collections/tmdb/{tmdbCollectionId}": {
+    "/tmdb-collections/{tmdbCollectionId}": {
       "get": {
         "operationId": "getTmdbCollection",
         "summary": "Get a TMDB film series with what the library holds of it",
@@ -9795,7 +9825,7 @@
         }
       }
     },
-    "/music-library/page-state/{mediaKey}": {
+    "/music-library/page-states/{mediaKey}": {
       "get": {
         "operationId": "getMusicPageState",
         "summary": "Get a member’s music detail page state",
@@ -10075,7 +10105,7 @@
     },
     "/book-library/books/{mediaKey}/progress/{format}": {
       "put": {
-        "operationId": "putBookProgress",
+        "operationId": "replaceBookProgress",
         "summary": "Save where you are in one format of a book",
         "tags": [
           "library"
@@ -10109,6 +10139,9 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "responses": {
@@ -10391,6 +10424,9 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "responses": {
@@ -10492,6 +10528,9 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "responses": {
@@ -10948,7 +10987,7 @@
     },
     "/playlists/{playlistId}/entries": {
       "post": {
-        "operationId": "addPlaylistEntries",
+        "operationId": "createPlaylistEntries",
         "summary": "Add titles at the end of a playlist",
         "tags": [
           "library"
@@ -11045,7 +11084,7 @@
     },
     "/playlists/{playlistId}/entries/{entryId}": {
       "patch": {
-        "operationId": "movePlaylistEntry",
+        "operationId": "updatePlaylistEntry",
         "summary": "Move an entry of a playlist",
         "tags": [
           "library"
@@ -11079,6 +11118,9 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "responses": {
@@ -11146,7 +11188,7 @@
         }
       },
       "delete": {
-        "operationId": "removePlaylistEntry",
+        "operationId": "deletePlaylistEntry",
         "summary": "Remove an entry from a playlist",
         "tags": [
           "library"
@@ -11180,6 +11222,9 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "responses": {
@@ -11344,6 +11389,9 @@
               },
               "Link": {
                 "$ref": "#/components/headers/Link"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -11416,6 +11464,9 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "responses": {
@@ -11484,7 +11535,7 @@
         }
       },
       "delete": {
-        "operationId": "removeMember",
+        "operationId": "deleteMember",
         "summary": "Remove a member; their data is deleted 30 days later",
         "tags": [
           "configuration"
@@ -11509,6 +11560,9 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "responses": {
@@ -11761,6 +11815,9 @@
               },
               "Link": {
                 "$ref": "#/components/headers/Link"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -11833,6 +11890,9 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "responses": {
@@ -11926,6 +11986,9 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "responses": {
@@ -12165,6 +12228,9 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "responses": {
@@ -12235,7 +12301,7 @@
     },
     "/metadata/samples/{provider}": {
       "get": {
-        "operationId": "readMetadataSample",
+        "operationId": "getMetadataSample",
         "summary": "Read a sample through a metadata provider",
         "tags": [
           "configuration"
@@ -12480,7 +12546,7 @@
     },
     "/metadata/refreshes": {
       "post": {
-        "operationId": "refreshMetadata",
+        "operationId": "createMetadataRefresh",
         "summary": "Refresh library metadata now",
         "tags": [
           "configuration"
@@ -12499,7 +12565,7 @@
           }
         ],
         "responses": {
-          "202": {
+          "201": {
             "description": "Successful response",
             "headers": {
               "Request-Id": {
@@ -12507,6 +12573,9 @@
               },
               "Link": {
                 "$ref": "#/components/headers/Link"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
               }
             },
             "content": {
@@ -12820,6 +12889,9 @@
                 "opensubtitles"
               ]
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "responses": {
@@ -13063,7 +13135,7 @@
     },
     "/metadata/subtitles/searches": {
       "post": {
-        "operationId": "searchMissingSubtitles",
+        "operationId": "createSubtitleSearch",
         "summary": "Look again for every missing Chinese subtitle",
         "tags": [
           "configuration"
@@ -13082,7 +13154,7 @@
           }
         ],
         "responses": {
-          "202": {
+          "201": {
             "description": "Successful response",
             "headers": {
               "Request-Id": {
@@ -13090,6 +13162,9 @@
               },
               "Link": {
                 "$ref": "#/components/headers/Link"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
               }
             },
             "content": {
@@ -13337,6 +13412,9 @@
               },
               "Link": {
                 "$ref": "#/components/headers/Link"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -13408,6 +13486,9 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "responses": {
@@ -13501,6 +13582,9 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "responses": {
@@ -13703,6 +13787,14 @@
         "responses": {
           "200": {
             "description": "One newline-delimited JSON object per selected group, in completion order. Each line has items and a first-page count, or a failure marker for that group. Both all and pick return each selected group’s first page.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
             "content": {
               "application/x-ndjson": {
                 "schema": {
@@ -14482,8 +14574,16 @@
           },
           "410": {
             "description": "Local download expired or invalid",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -14655,8 +14755,16 @@
           },
           "404": {
             "description": "Source has no file content",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -14665,8 +14773,16 @@
           },
           "410": {
             "description": "Source expired or invalid",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -14678,8 +14794,16 @@
           },
           "502": {
             "description": "Source file unavailable",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -16092,6 +16216,9 @@
               },
               "Link": {
                 "$ref": "#/components/headers/Link"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
               }
             },
             "content": {
@@ -16138,9 +16265,9 @@
         }
       }
     },
-    "/play/{ticket}": {
+    "/play-addresses/{ticket}": {
       "get": {
-        "operationId": "playAddress",
+        "operationId": "getPlayAddress",
         "summary": "Play a play address",
         "description": "The signed ticket in the path is the credential: no cookie or token is needed. Redirects to a short-lived link from the storage, or carries the bytes with HTTP Range support.",
         "tags": [
@@ -16246,9 +16373,9 @@
         }
       }
     },
-    "/play/{ticket}/{fileName}": {
+    "/play-addresses/{ticket}/{fileName}": {
       "get": {
-        "operationId": "playNamedAddress",
+        "operationId": "getNamedPlayAddress",
         "summary": "Play a play address (the file name ends the path for players)",
         "description": "The signed ticket in the path is the credential: no cookie or token is needed. Redirects to a short-lived link from the storage, or carries the bytes with HTTP Range support.",
         "tags": [
@@ -16418,17 +16545,17 @@
             }
           },
           {
-            "name": "sort",
+            "name": "orderBy",
             "in": "query",
             "required": false,
             "schema": {
               "type": "string",
               "enum": [
-                "added",
-                "rating",
-                "title"
+                "addedAt desc",
+                "rating desc,addedAt desc",
+                "title asc,addedAt desc"
               ],
-              "default": "added"
+              "default": "addedAt desc"
             }
           }
         ],
@@ -16898,6 +17025,9 @@
               },
               "Link": {
                 "$ref": "#/components/headers/Link"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -16944,7 +17074,7 @@
         }
       },
       "put": {
-        "operationId": "reportMoviePlayback",
+        "operationId": "replaceMoviePlayback",
         "summary": "Report where the web player is in a film",
         "description": "Past nine tenths of its length the title counts as watched, as in Jellyfin, and the library marks it watched. A title the server does not catalogue yet keeps no progress.",
         "tags": [
@@ -16970,6 +17100,9 @@
               "type": "integer",
               "minimum": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "requestBody": {
@@ -17179,6 +17312,9 @@
               },
               "Link": {
                 "$ref": "#/components/headers/Link"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -17225,7 +17361,7 @@
         }
       },
       "put": {
-        "operationId": "reportEpisodePlayback",
+        "operationId": "replaceEpisodePlayback",
         "summary": "Report where the web player is in a episode",
         "description": "Past nine tenths of its length the title counts as watched, as in Jellyfin, and the library marks it watched. A title the server does not catalogue yet keeps no progress.",
         "tags": [
@@ -17269,6 +17405,9 @@
               "type": "integer",
               "minimum": 0
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "requestBody": {
@@ -17505,7 +17644,7 @@
         }
       }
     },
-    "/me/player-preferences": {
+    "/account/player-preferences": {
       "get": {
         "operationId": "getPlayerPreferences",
         "summary": "Your default player for Play on title pages",
@@ -17580,7 +17719,7 @@
         }
       },
       "put": {
-        "operationId": "setPlayerPreferences",
+        "operationId": "replacePlayerPreferences",
         "summary": "Choose your default player",
         "tags": [
           "playback"
@@ -17663,7 +17802,7 @@
         }
       }
     },
-    "/me/metadata-preferences": {
+    "/account/metadata-preferences": {
       "get": {
         "operationId": "getMemberMetadataPreferences",
         "summary": "Your own display language for titles",
@@ -17738,7 +17877,7 @@
         }
       },
       "put": {
-        "operationId": "setMemberMetadataPreferences",
+        "operationId": "replaceMemberMetadataPreferences",
         "summary": "Choose your own display language for titles",
         "tags": [
           "configuration"
@@ -17821,7 +17960,7 @@
         }
       }
     },
-    "/me/interface-language": {
+    "/account/interface-language": {
       "get": {
         "operationId": "getInterfaceLanguage",
         "summary": "The interface language chosen for your account",
@@ -17896,7 +18035,7 @@
         }
       },
       "put": {
-        "operationId": "setInterfaceLanguage",
+        "operationId": "replaceInterfaceLanguage",
         "summary": "Choose the interface language for your account, on every device",
         "tags": [
           "configuration"
@@ -18169,6 +18308,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "requestBody": {
@@ -18261,6 +18403,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "responses": {
@@ -18322,7 +18467,7 @@
           }
         ],
         "x-airkino-local-role": "admin",
-        "operationId": "testNotificationChannel",
+        "operationId": "createNotificationChannelTest",
         "summary": "Send a test notification through a channel (administrators)",
         "parameters": [
           {
@@ -18341,7 +18486,7 @@
           }
         ],
         "responses": {
-          "200": {
+          "201": {
             "description": "Successful response",
             "headers": {
               "Request-Id": {
@@ -18349,6 +18494,9 @@
               },
               "Link": {
                 "$ref": "#/components/headers/Link"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
               }
             },
             "content": {
@@ -18566,7 +18714,7 @@
           }
         ],
         "x-airkino-local-role": "admin",
-        "operationId": "setNotificationRoute",
+        "operationId": "replaceNotificationRoute",
         "summary": "Turn one event on or off for a channel or for the requester (administrators)",
         "parameters": [
           {
@@ -18608,6 +18756,9 @@
               "type": "string",
               "description": "A channel id, or \"requester\"."
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "requestBody": {
@@ -18675,7 +18826,7 @@
         }
       }
     },
-    "/me/notification-channel": {
+    "/account/notification-channel": {
       "get": {
         "tags": [
           "configuration"
@@ -18758,7 +18909,7 @@
             "accountSession": []
           }
         ],
-        "operationId": "setMemberNotificationChannel",
+        "operationId": "replaceMemberNotificationChannel",
         "summary": "Bind your own notification channel and choose its events",
         "parameters": [
           {
@@ -18899,7 +19050,7 @@
         }
       }
     },
-    "/me/notification-channel/tests": {
+    "/account/notification-channel/tests": {
       "post": {
         "tags": [
           "configuration"
@@ -18909,7 +19060,7 @@
             "accountSession": []
           }
         ],
-        "operationId": "testMemberNotificationChannel",
+        "operationId": "createMemberNotificationChannelTest",
         "summary": "Send a test notification to your own channel",
         "parameters": [
           {
@@ -18920,7 +19071,7 @@
           }
         ],
         "responses": {
-          "200": {
+          "201": {
             "description": "Successful response",
             "headers": {
               "Request-Id": {
@@ -18928,6 +19079,9 @@
               },
               "Link": {
                 "$ref": "#/components/headers/Link"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
               }
             },
             "content": {
@@ -18974,7 +19128,7 @@
         }
       }
     },
-    "/me/notification-channel/webhook-secret": {
+    "/account/notification-channel/webhook-secret": {
       "get": {
         "tags": [
           "configuration"
@@ -19049,7 +19203,7 @@
         }
       }
     },
-    "/me/inbox/messages": {
+    "/account/inbox/messages": {
       "get": {
         "tags": [
           "configuration"
@@ -19157,7 +19311,7 @@
         }
       }
     },
-    "/me/inbox/messages/{messageId}": {
+    "/account/inbox/messages/{messageId}": {
       "patch": {
         "tags": [
           "configuration"
@@ -19167,7 +19321,7 @@
             "accountSession": []
           }
         ],
-        "operationId": "markInboxMessageRead",
+        "operationId": "updateInboxMessage",
         "summary": "Mark one of your messages read, with merge-patch",
         "parameters": [
           {
@@ -19183,6 +19337,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "requestBody": {
@@ -19243,8 +19400,8 @@
         }
       }
     },
-    "/me/inbox/reads": {
-      "post": {
+    "/account/inbox/read-marker": {
+      "put": {
         "tags": [
           "configuration"
         ],
@@ -19253,7 +19410,7 @@
             "accountSession": []
           }
         ],
-        "operationId": "markInboxRead",
+        "operationId": "replaceInboxReadMarker",
         "summary": "Mark every message in your inbox read",
         "parameters": [
           {
@@ -19428,6 +19585,9 @@
               "minLength": 1,
               "maxLength": 300
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "requestBody": {
@@ -19522,12 +19682,15 @@
               "minLength": 1,
               "maxLength": 300
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "requestBody": {
           "required": true,
           "content": {
-            "application/json": {
+            "application/merge-patch+json": {
               "schema": {
                 "$ref": "#/components/schemas/SubscriptionInput"
               }
@@ -19616,6 +19779,9 @@
               "minLength": 1,
               "maxLength": 300
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "responses": {
@@ -19666,8 +19832,8 @@
         }
       }
     },
-    "/subscriptions/{subjectKey}/seen": {
-      "post": {
+    "/subscriptions/{subjectKey}/seen-marker": {
+      "put": {
         "tags": [
           "subscriptions"
         ],
@@ -19676,7 +19842,7 @@
             "accountSession": []
           }
         ],
-        "operationId": "markSubscriptionSeen",
+        "operationId": "replaceSubscriptionSeenMarker",
         "summary": "Clear a follow's new works once you have looked at them",
         "parameters": [
           {
@@ -19857,6 +20023,9 @@
               },
               "Link": {
                 "$ref": "#/components/headers/Link"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
               }
             },
             "content": {
@@ -20100,6 +20269,9 @@
               },
               "Link": {
                 "$ref": "#/components/headers/Link"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
               }
             },
             "content": {
@@ -20233,7 +20405,7 @@
     },
     "/live": {
       "get": {
-        "operationId": "connectLive",
+        "operationId": "getLiveConnection",
         "summary": "Open the browser’s WebSocket for pushed changes",
         "description": "The signed-in browser’s one connection. The server pushes JSON frames: `download.progress` carries a download’s new byte counts and speeds; `download.changed`, `request.changed`, `storage-scan.changed`, `downloader.changed` and `inbox.changed` say what to read again through the API (`storage-scan.changed` and `downloader.changed` reach administrators only). The browser sends only the text `ping`, answered with `pong`.",
         "tags": [
@@ -20254,10 +20426,26 @@
         ],
         "responses": {
           "101": {
-            "description": "WebSocket session upgraded"
+            "description": "WebSocket session upgraded",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            }
           },
           "200": {
-            "description": "WebSocket upgrade established"
+            "description": "WebSocket upgrade established",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            }
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -20484,7 +20672,7 @@
       }
     },
     "/storage-scan-files/{fileId}/match": {
-      "post": {
+      "put": {
         "tags": [
           "storage-scans"
         ],
@@ -20494,7 +20682,7 @@
           }
         ],
         "x-airkino-local-role": "admin",
-        "operationId": "matchScanFile",
+        "operationId": "replaceStorageScanFileMatch",
         "summary": "Match an unidentified file to a TMDB title, adding it to the library (administrators)",
         "parameters": [
           {
@@ -20579,7 +20767,7 @@
       }
     },
     "/storage-scan-files/{fileId}/skip": {
-      "post": {
+      "put": {
         "tags": [
           "storage-scans"
         ],
@@ -20589,7 +20777,7 @@
           }
         ],
         "x-airkino-local-role": "admin",
-        "operationId": "skipScanFile",
+        "operationId": "replaceStorageScanFileSkip",
         "summary": "Skip an unidentified file; later scans do not offer it again (administrators)",
         "parameters": [
           {
@@ -21105,6 +21293,9 @@
               },
               "Link": {
                 "$ref": "#/components/headers/Link"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
               }
             },
             "content": {
@@ -21606,7 +21797,7 @@
           }
         ],
         "responses": {
-          "202": {
+          "201": {
             "description": "Search started",
             "headers": {
               "Request-Id": {
@@ -21614,6 +21805,9 @@
               },
               "Link": {
                 "$ref": "#/components/headers/Link"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
               }
             },
             "content": {
@@ -22350,6 +22544,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "responses": {
@@ -22490,7 +22687,7 @@
     },
     "/storages/zpan/authorize": {
       "get": {
-        "operationId": "startZpanAuthorization",
+        "operationId": "getZpanAuthorization",
         "summary": "Start authorizing Airkino in a ZPan",
         "description": "Opened in a popup by the storage form. Registers Airkino with the ZPan as an OAuth client, then redirects to its consent page, where the user picks one workspace (authorization code flow with PKCE).",
         "tags": [
@@ -22599,7 +22796,7 @@
     },
     "/storages/zpan/callback": {
       "get": {
-        "operationId": "completeZpanAuthorization",
+        "operationId": "getZpanAuthorizationCallback",
         "summary": "Finish authorizing Airkino in a ZPan",
         "description": "The OAuth redirect URI. Redeems the code and hands the sealed authorization to the storage form.",
         "tags": [
@@ -22746,6 +22943,9 @@
               },
               "Link": {
                 "$ref": "#/components/headers/Link"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
               }
             },
             "content": {
@@ -23014,7 +23214,7 @@
           }
         ],
         "responses": {
-          "200": {
+          "201": {
             "description": "Successful response",
             "headers": {
               "Request-Id": {
@@ -23028,6 +23228,9 @@
                   "type": "string",
                   "format": "uri"
                 }
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
               }
             },
             "content": {
@@ -23120,6 +23323,9 @@
               },
               "Link": {
                 "$ref": "#/components/headers/Link"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
               }
             },
             "content": {
@@ -23557,7 +23763,7 @@
         }
       },
       "put": {
-        "operationId": "setDownloaderOrder",
+        "operationId": "replaceDownloaderOrder",
         "summary": "Change the order automatic downloads try the downloaders in",
         "tags": [
           "configuration"
@@ -23691,10 +23897,26 @@
         ],
         "responses": {
           "101": {
-            "description": "WebSocket session upgraded"
+            "description": "WebSocket session upgraded",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            }
           },
           "200": {
-            "description": "WebSocket upgrade established"
+            "description": "WebSocket upgrade established",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            }
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -23752,7 +23974,7 @@
     },
     "/downloads/{downloadId}/manifest": {
       "put": {
-        "operationId": "putDownloadManifest",
+        "operationId": "replaceDownloadManifest",
         "summary": "Report the files of a download and open an upload session for each one Airkino archives",
         "description": "Airkino keeps the media files, lays each out at its storage path and opens its upload session. Reporting the same files again returns the sessions already open.",
         "tags": [
@@ -24001,6 +24223,9 @@
               },
               "Link": {
                 "$ref": "#/components/headers/Link"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
               }
             },
             "content": {
@@ -24352,6 +24577,9 @@
               "type": "integer",
               "minimum": 0
             }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
           }
         ],
         "requestBody": {
@@ -24917,6 +25145,16 @@
           "minLength": 1
         }
       },
+      "ConditionalIfMatch": {
+        "name": "If-Match",
+        "in": "header",
+        "required": false,
+        "description": "The ETag of the representation the change was made from, as a GET of the same URI returns it. When sent to a resource the caller can read there, the change applies only while that GET still returns this ETag, and otherwise answers 412.",
+        "schema": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
       "IdempotencyKey": {
         "name": "Idempotency-Key",
         "in": "header",
@@ -24987,6 +25225,7 @@
         }
       },
       "ETag": {
+        "description": "The version of the representation, sent back in If-Match to change it; sent with Cache-Control no-transform.",
         "schema": {
           "type": "string"
         }
@@ -24997,6 +25236,14 @@
           "type": "string"
         },
         "example": "no-transform"
+      },
+      "Challenge": {
+        "description": "The challenge of the scheme the operation requires: `Session` for an account session, which signing in to Airkino sets as a cookie; `Bearer` for an upload, agent, or app token; `DPoP` for a download node.",
+        "schema": {
+          "type": "string",
+          "minLength": 1
+        },
+        "example": "Session realm=\"airkino\""
       },
       "WwwAuthenticate": {
         "description": "DPoP challenge naming the proof algorithm a download node must sign with.",
@@ -25034,6 +25281,9 @@
           },
           "Link": {
             "$ref": "#/components/headers/Link"
+          },
+          "WWW-Authenticate": {
+            "$ref": "#/components/headers/Challenge"
           }
         },
         "content": {
@@ -26307,10 +26557,40 @@
               ],
               "additionalProperties": false
             }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
+            }
           }
         },
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "additionalProperties": false
       },
@@ -26421,10 +26701,6 @@
           },
           "instance": {
             "type": "string"
-          },
-          "code": {
-            "type": "string",
-            "description": "Machine-readable error code, when the operation defines one."
           },
           "errors": {
             "type": "array",
@@ -26749,7 +27025,8 @@
       "SeriesSeasonCollection": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
@@ -26757,19 +27034,78 @@
             "items": {
               "$ref": "#/components/schemas/SeriesSeasonSummary"
             }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
+            }
           }
         }
       },
       "SeriesEpisodeCollection": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SeriesEpisode"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -26850,7 +27186,8 @@
       "PersonSummaryCollection": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
@@ -26858,19 +27195,78 @@
             "items": {
               "$ref": "#/components/schemas/PersonSummary"
             }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
+            }
           }
         }
       },
       "PersonCreditCollection": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PersonCredit"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -27067,13 +27463,43 @@
       "BookEditionCollection": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/BookEdition"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -27531,7 +27957,8 @@
       "AlbumDiscCollection": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
@@ -27539,13 +27966,43 @@
             "items": {
               "$ref": "#/components/schemas/MusicMedium"
             }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
+            }
           }
         }
       },
       "AlbumTrackCollection": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
@@ -27553,13 +28010,43 @@
             "items": {
               "$ref": "#/components/schemas/MusicTrack"
             }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
+            }
           }
         }
       },
       "MusicArtistSearchCollection": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
@@ -27571,6 +28058,35 @@
           "degraded": {
             "type": "boolean",
             "description": "Some optional upstream search or artwork data could not be read."
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
+            }
           }
         }
       },
@@ -27624,7 +28140,8 @@
       "SongSearchCollection": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
@@ -27636,6 +28153,35 @@
           "degraded": {
             "type": "boolean",
             "description": "Some optional upstream search or artwork data could not be read."
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
+            }
           }
         }
       },
@@ -28356,13 +28902,43 @@
       "ChartCollection": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Chart"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -28748,13 +29324,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MediaGenre"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -28854,13 +29460,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MediaWatchLink"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -30195,13 +30831,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/LibraryState"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -30387,13 +31053,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CalendarEntry"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         },
@@ -30527,28 +31223,6 @@
                 "type": "integer"
               }
             }
-          }
-        }
-      },
-      "DeletedLibraryResource": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "mediaKey",
-          "kind"
-        ],
-        "properties": {
-          "mediaKey": {
-            "type": "string"
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "movie",
-              "tv",
-              "music",
-              "book"
-            ]
           }
         }
       },
@@ -30938,13 +31612,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MusicCollection"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -31049,18 +31753,6 @@
           }
         }
       },
-      "DeletedId": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "id"
-        ],
-        "properties": {
-          "id": {
-            "type": "string"
-          }
-        }
-      },
       "ConnectorProvider": {
         "type": "object",
         "additionalProperties": false,
@@ -31096,13 +31788,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ConnectorProvider"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -31323,13 +32045,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Connector"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -31423,13 +32175,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MusicProfile"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -31796,13 +32578,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ImportList"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -32594,13 +33406,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MetadataAddon"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -33071,13 +33913,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SubtitleSource"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -33375,13 +34247,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/IndexerActivity"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -33864,13 +34766,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MemberSummary"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -34068,13 +35000,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CollectionSummary"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -34224,13 +35186,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PlaylistSummary"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -34321,13 +35313,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/LibraryAlbum"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -34375,13 +35397,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/LibraryArtist"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -34516,13 +35568,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/LibraryTrack"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -34689,7 +35771,8 @@
       "LibraryBookCollection": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
@@ -34708,6 +35791,35 @@
                 "type": "null"
               }
             ]
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
+            }
           }
         }
       },
@@ -34779,13 +35891,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/BookAnnotation"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -35391,13 +36533,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Indexer"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -35489,13 +36661,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MusicSource"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -35538,13 +36740,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MusicSourcePlatform"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -35922,13 +37154,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MediaSource"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -36770,13 +38032,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Downloader"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -36785,13 +38077,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Downloader"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         },
@@ -38175,13 +39497,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ExternalSubtitle"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -38301,13 +39653,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/NotificationChannel"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -38618,7 +40000,7 @@
         "required": [
           "items",
           "unreadCount",
-          "nextCursor"
+          "pagination"
         ],
         "properties": {
           "items": {
@@ -38631,12 +40013,27 @@
             "type": "integer",
             "minimum": 0
           },
-          "nextCursor": {
-            "type": [
-              "string",
-              "null"
+          "pagination": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "pageSize",
+              "nextCursor"
             ],
-            "description": "Pass as `before` to read the next, older page."
+            "description": "The inbox pages by cursor, not by page number, because new messages arrive at its top and would shift numbered pages.",
+            "properties": {
+              "pageSize": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "nextCursor": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Pass as `before` to read the next, older page."
+              }
+            }
           }
         }
       },
@@ -39010,13 +40407,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/RecentLibraryTitle"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -39117,13 +40544,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ContinueWatchingItem"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -39133,7 +40590,8 @@
         "additionalProperties": false,
         "required": [
           "items",
-          "genres"
+          "genres",
+          "pagination"
         ],
         "properties": {
           "items": {
@@ -39148,6 +40606,35 @@
               "type": "string"
             },
             "description": "The genres of the titles of the chosen kind, for a genre filter."
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
+            }
           }
         }
       },
@@ -39333,13 +40820,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/TitleAvailability"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -39526,13 +41043,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/DownloadFile"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -39623,13 +41170,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AppPassword"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -39731,13 +41308,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Subscription"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -40155,13 +41762,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/StorageScanFile"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -40199,13 +41836,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/StorageScanFileCandidate"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }
@@ -40468,9 +42135,7 @@
         "additionalProperties": false,
         "required": [
           "items",
-          "total",
-          "page",
-          "pageSize",
+          "pagination",
           "counts"
         ],
         "properties": {
@@ -40480,17 +42145,28 @@
               "$ref": "#/components/schemas/AdminDownloadTask"
             }
           },
-          "total": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "page": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "pageSize": {
-            "type": "integer",
-            "minimum": 1
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "properties": {
+              "page": {
+                "type": "integer"
+              },
+              "pageSize": {
+                "type": "integer"
+              },
+              "totalItems": {
+                "type": "integer"
+              },
+              "totalPages": {
+                "type": "integer"
+              }
+            }
           },
           "counts": {
             "type": "object",
@@ -41439,13 +43115,43 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "pagination"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/RequestRelease"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "description": "This collection is returned whole, as its one page.",
+            "properties": {
+              "page": {
+                "type": "integer",
+                "const": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number of items, all on this page."
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "const": 1
+              }
             }
           }
         }

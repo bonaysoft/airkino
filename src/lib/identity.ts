@@ -90,8 +90,8 @@ async function postAuth(path: string, body: unknown): Promise<Response> {
     body: JSON.stringify(body),
   })
   if (!response.ok) {
-    const problem = (await response.json().catch(() => ({}))) as { type?: string; code?: string }
-    throw new AuthRequestError(response.status, problem.code ?? problem.type?.split('/').pop())
+    const problem = (await response.json().catch(() => ({}))) as { type?: string }
+    throw new AuthRequestError(response.status, problem.type?.split('/').pop())
   }
   return response
 }

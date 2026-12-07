@@ -173,7 +173,8 @@ export function registerRequestRoutes(routes: Hono<RequestsEnv>) {
   routes.post('/requests/:requestId/searches', zValidator('param', requestParamsSchema), async (c) => {
     try {
       const item = await retryFulfilment(c.get('deps'), c.env, actor(c), c.req.valid('param').requestId)
-      return c.json(requestRepresentation(c, item, true), 202)
+      c.header('Location', requestHref(c, item.id))
+      return c.json(requestRepresentation(c, item, true), 201)
     } catch (error) {
       return requestError(c, error)
     }

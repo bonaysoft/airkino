@@ -256,6 +256,16 @@ export type LibraryTitleKind = (typeof LIBRARY_TITLE_KINDS)[number]
 
 export const LIBRARY_TITLE_SORTS = ['added', 'rating', 'title'] as const
 export type LibraryTitleSort = (typeof LIBRARY_TITLE_SORTS)[number]
+export const LIBRARY_TITLE_ORDER_BY = {
+  added: 'addedAt desc',
+  rating: 'rating desc,addedAt desc',
+  title: 'title asc,addedAt desc',
+} as const satisfies Record<LibraryTitleSort, string>
+export type LibraryTitleOrderBy = (typeof LIBRARY_TITLE_ORDER_BY)[LibraryTitleSort]
+export const LIBRARY_TITLE_ORDERS = Object.values(LIBRARY_TITLE_ORDER_BY) as [
+  LibraryTitleOrderBy,
+  ...LibraryTitleOrderBy[],
+]
 
 export interface LibraryTitle {
   mediaKey: string

@@ -186,8 +186,8 @@ describe('Settings › Notifications', () => {
       http.get('/api/app-passwords', () => HttpResponse.json({ items: [] })),
       http.get('/auth/passkey/list-user-passkeys', () => HttpResponse.json([])),
       http.get('/auth/list-sessions', () => HttpResponse.json([])),
-      http.get('/api/me/notification-channel', () => HttpResponse.json(mine)),
-      http.put('/api/me/notification-channel', async ({ request }) => {
+      http.get('/api/account/notification-channel', () => HttpResponse.json(mine)),
+      http.put('/api/account/notification-channel', async ({ request }) => {
         const body = (await request.json()) as {
           kind: NotificationChannel['kind']
           config: NotificationChannel['config']
@@ -208,8 +208,8 @@ describe('Settings › Notifications', () => {
         }
         return HttpResponse.json(mine)
       }),
-      http.post('/api/me/notification-channel/tests', () => HttpResponse.json({ ok: true, error: null })),
-      http.delete('/api/me/notification-channel', () => {
+      http.post('/api/account/notification-channel/tests', () => HttpResponse.json({ ok: true, error: null })),
+      http.delete('/api/account/notification-channel', () => {
         mine = { ...mine, channel: null }
         return new HttpResponse(null, { status: 204 })
       }),

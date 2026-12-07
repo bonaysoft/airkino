@@ -56,6 +56,8 @@ export function registerImportListRoutes(routes: Hono<SubscriptionsEnv>) {
   })
 
   routes.post('/import-lists/:id/syncs', zValidator('param', idParamsSchema), async (c) => {
-    return c.json(await requestImportListSync(c.get('deps'), c.get('user').id, c.req.valid('param').id), 202)
+    const list = await requestImportListSync(c.get('deps'), c.get('user').id, c.req.valid('param').id)
+    c.header('Location', new URL('/api/import-lists', c.req.url).toString())
+    return c.json(list, 201)
   })
 }
