@@ -134,3 +134,10 @@ Feature: Requests
     When an administrator removes that member
     Then their open requests are withdrawn at once
     And another member can request that film or season without waiting 30 days
+
+  @requests/shared-status @web
+  Scenario: A work requested by another member shows its request status without claiming it as yours
+    Given a member has a pending request for a film and for season 1 of a series
+    When another member requests that film again, opens its page, or opens season 3 of that series
+    Then the refusal and the waiting hint say the work is already requested and waiting, without claiming the request was theirs
+    And season 3 shows its own state rather than season 1's waiting status, while season 1 shows waiting for approval

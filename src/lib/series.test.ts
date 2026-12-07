@@ -14,6 +14,8 @@ import {
   openSeasonRequest,
   orderedSeasons,
   seasonSummary,
+  selectedSeason,
+  seriesSeasonAction,
   seriesStart,
   watchEpisodePath,
 } from './series'
@@ -85,6 +87,39 @@ describe('series helpers', () => {
     expect(openSeasonRequest(availability, 2)).toBeNull()
     expect(openSeasonRequest(availability, 3)).toBeNull()
     expect(openSeasonRequest(undefined, 1)).toBeNull()
+  })
+
+  it('picks the selected season and resolves its own primary request state', () => {
+    const seasons = [season(0, '2020-01-01'), season(1, '2022-02-18'), season(2, '2025-01-17'), season(3, '2026-01-17')]
+    expect(selectedSeason([], null, undefined)).toBeNull()
+    expect(selectedSeason(seasons, '3', undefined)?.seasonNumber).toBe(3)
+    expect(
+      selectedSeason(seasons, null, title({ seasons: [{ seasonNumber: 2, episodeCount: 3 }] }))?.seasonNumber,
+    ).toBe(2)
+    expect(selectedSeason(seasons, '99', undefined)?.seasonNumber).toBe(1)
+
+    const requested = title({
+      state: 'requested',
+      requests: [
+        { id: 'r-1', status: 'pending', seasonNumber: 1, rejectionReason: null },
+        { id: 'r-2', status: 'approved', seasonNumber: 2, rejectionReason: null },
+      ],
+    })
+    expect(seriesSeasonAction(undefined, 1)).toEqual({ kind: 'get' })
+    expect(seriesSeasonAction(requested, 1)).toEqual({ kind: 'awaitingApproval' })
+    expect(seriesSeasonAction(requested, 2)).toEqual({ kind: 'awaitingRelease' })
+    expect(seriesSeasonAction(requested, 3)).toEqual({ kind: 'get' })
+    expect(
+      seriesSeasonAction(
+        title({ state: 'downloading' }),
+        1,
+        seasonAvailability({ state: 'downloading', downloads: [download('dl-1', 0.4)] }),
+      ),
+    ).toEqual({ kind: 'arriving', progress: 0.4 })
+    expect(seriesSeasonAction(title({ state: 'downloading' }), 3, seasonAvailability({ state: 'none' }))).toEqual({
+      kind: 'get',
+    })
+    expect(seriesSeasonAction(requested, null)).toEqual({ kind: 'awaitingApproval' })
   })
 
   it('gives every episode its own state [spec: series/episode-states]', () => {
