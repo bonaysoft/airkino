@@ -34,12 +34,8 @@ jobs:
   # parts run as parallel jobs and the slowest one sets the time.
   static:
     runs-on: ubuntu-latest
-    env:
-      COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - uses: pnpm/action-setup@v4
 
@@ -49,13 +45,6 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
-
-      - uses: astral-sh/setup-uv@v10.4.2
-
-      - name: bstack-lint
-        run: uvx --from "git+https://github.com/saltbo/bstack@${BSTACK_COMMIT}#subdirectory=lint" bstack-lint --base "$COVERAGE_DIFF_BASE"
-        env:
-          BSTACK_COMMIT: 47e9a7fefaa3ad4e3712a3ed9a32cd7b23fbbd48
 
       - name: Lint
         run: pnpm lint
@@ -125,7 +114,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Coverage report
-        run: pnpm test:coverage --reporter=default --reporter=blob --outputFile.blob=reports/blob-unit.json
+        run: pnpm test:coverage --reporter=default --reporter=blob --outputFile.blob=reports/blob-unit.json --reporter=junit --outputFile.junit=reports/vitest-junit-unit.xml
 
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
@@ -135,17 +124,24 @@ jobs:
           overwrite: true
           retention-days: 1
 
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: junit-unit
+          path: reports/vitest-junit-unit.xml
+          overwrite: true
+          retention-days: 1
+
       - name: Changed architecture coverage threshold
         run: |
           node --test scripts/changed-coverage-lines.test.mjs
           pnpm exec tsx scripts/check-changed-unit-coverage.ts
 
-  # The vitest suite runs in shards; each uploads a blob report, and the
-  # inventory job merges them into the one report the quality inventory reads.
-  # The api project (a workerd isolate and the migrations per file) costs most,
-  # and vitest runs it before the others, so it is sharded on its own: shards
-  # over the whole suite got different shares of it, and the heaviest set the
-  # time.
+  # The vitest projects run as parallel jobs; each uploads a blob report, which
+  # the inventory job merges into the one report the quality inventory reads,
+  # and a JUnit report, which the slow-cases job reads. The api project keeps
+  # one workerd runtime per vitest worker and applies the migrations once per
+  # file, so it fits in one job.
   test:
     name: test (${{ matrix.name }})
     runs-on: ubuntu-latest
@@ -153,11 +149,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: api 1/5, blob: api-1, args: --project api --shard=1/5 }
-          - { name: api 2/5, blob: api-2, args: --project api --shard=2/5 }
-          - { name: api 3/5, blob: api-3, args: --project api --shard=3/5 }
-          - { name: api 4/5, blob: api-4, args: --project api --shard=4/5 }
-          - { name: api 5/5, blob: api-5, args: --project api --shard=5/5 }
+          - { name: api, blob: api, args: --project api }
           - { name: web 1/2, blob: web-1, args: --project web --shard=1/2 }
           - { name: web 2/2, blob: web-2, args: --project web --shard=2/2 }
           - { name: browser, blob: browser, args: --project browser, browser: true }
@@ -187,13 +179,21 @@ jobs:
         run: pnpm exec playwright install chromium
 
       - name: Test
-        run: pnpm exec vitest run ${{ matrix.args }} --reporter=default --reporter=blob --outputFile.blob=reports/blob-${{ matrix.blob }}.json
+        run: pnpm exec vitest run ${{ matrix.args }} --reporter=default --reporter=blob --outputFile.blob=reports/blob-${{ matrix.blob }}.json --reporter=junit --outputFile.junit=reports/vitest-junit-${{ matrix.blob }}.xml
 
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
           name: vitest-blob-${{ matrix.blob }}
           path: reports/blob-${{ matrix.blob }}.json
+          overwrite: true
+          retention-days: 1
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: junit-${{ matrix.blob }}
+          path: reports/vitest-junit-${{ matrix.blob }}.xml
           overwrite: true
           retention-days: 1
 
@@ -330,6 +330,14 @@ jobs:
         run: pnpm exec tsx scripts/verify-quality-inventory.ts --playwright-report=reports/playwright.json
 
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: junit-e2e
+          path: reports/e2e-junit.xml
+          overwrite: true
+          retention-days: 1
+
+      - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: playwright
@@ -337,12 +345,40 @@ jobs:
             test-results/
             reports/
 
+  # The pre-commit hook's bstack-lint, run where every suite's JUnit report is
+  # on disk, so it also reads which cases are slower than their layer allows.
+  # It needs no node_modules, so it starts as soon as the last suite ends.
+  slow-cases:
+    name: bstack-lint
+    needs: [test, coverage, e2e]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    env:
+      COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: junit-*
+          path: reports
+          merge-multiple: true
+
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - name: bstack-lint
+        run: uvx --from "git+https://github.com/saltbo/bstack@${BSTACK_COMMIT}#subdirectory=lint" bstack-lint --base "$COVERAGE_DIFF_BASE"
+        env:
+          BSTACK_COMMIT: 47e9a7fefaa3ad4e3712a3ed9a32cd7b23fbbd48
+
   # Time from the first job's start to the last job's end, so runner queueing
   # before the run does not count, but a job waiting on another does. A rerun
   # counts only the jobs it ran: the jobs it keeps from an earlier attempt are
   # listed with that attempt's times.
   budget:
-    needs: [static, typecheck, coverage, test, inventory, downloader, e2e]
+    needs: [static, typecheck, coverage, test, inventory, downloader, e2e, slow-cases]
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}

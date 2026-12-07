@@ -9,3 +9,8 @@ layers:
 pyramid:
   order: [[domain, usecase, api, e2e], [web, e2e]]
   anchored: [e2e]
+  # Vitest writes reports/vitest-junit*.xml (one per CI job) and Playwright reports/e2e-junit.xml.
+  # The limits come from a full local run on 2026-12-07: slowest case per layer domain 0.02s,
+  # usecase 0.14s (p99), api 1.35s, web 1.77s (p99) and e2e 31s.
+  reports: ["reports/vitest-junit*.xml", "reports/e2e-junit.xml"]
+  seconds: {domain: 0.1, usecase: 0.5, api: 2, web: 2, e2e: 40}

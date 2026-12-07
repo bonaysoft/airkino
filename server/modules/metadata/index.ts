@@ -11,6 +11,7 @@ export {
 } from './domain/calendar'
 export { patchStringMap } from './domain/connection-patch'
 export { matchRecording, matchSourceSong, pickAlbum } from './domain/music-match'
+export { resetMetadataCloudListings } from './gateways/metadata-cloud'
 export { metadataRoutes } from './http/sources'
 export {
   type AddonTarget,
@@ -32,6 +33,7 @@ export {
   type SubtitleSourceRecord,
   type TmdbTitleRef,
 } from './ports'
+export { resetTmdbGenreLists, resetTmdbTitleCoreMemo } from './providers/tmdb'
 export {
   ADDON_NAMES,
   addonRecords,
