@@ -274,8 +274,10 @@ export async function suspendDownload(deps: Deps, userId: string, id: string): P
     storageUploadBps: 0,
   })
   if (!updated) throw new StaleWriteError()
-  await deps.downloaderHub.pauseTask(updated.downloaderId, updated.id)
-  return updated
+  const { delivered } = await deps.downloaderHub.pauseTask(updated.downloaderId, updated.id)
+  if (delivered) return updated
+  const paused = await deps.downloadsRepo.update(userId, updated.id, updated.updatedAt, { status: 'paused' })
+  return paused ?? (await ownedDownload(deps, userId, id))
 }
 
 export async function resumeDownload(deps: Deps, env: Env, userId: string, id: string): Promise<DownloadRecord> {

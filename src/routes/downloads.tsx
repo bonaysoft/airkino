@@ -35,6 +35,7 @@ import {
   useRemoveDownload,
   useRetryDownload,
 } from '@/hooks/use-download-task-queries'
+import { useCancelNodeTask } from '@/hooks/use-node-task-queries'
 import { useBookDetails, useMusicAlbumDetails } from '@/hooks/use-resource-queries'
 import { getTmdbLanguage } from '@/i18n'
 import { getDownloadCatalogResource, getDownloadMedia } from '@/lib/download-resource'
@@ -207,6 +208,7 @@ function DownloadTaskCard({ task, onPlay }: { task: DownloadSummary; onPlay: () 
   const retry = useRetryDownload()
   const remove = useRemoveDownload()
   const pause = usePauseDownload()
+  const cancel = useCancelNodeTask()
   const paused = task.status === 'paused'
 
   function handlePause() {
@@ -226,6 +228,13 @@ function DownloadTaskCard({ task, onPlay }: { task: DownloadSummary; onPlay: () 
     retry.mutate(task.id, {
       onSuccess: () => toast.success(t('downloadRetried')),
       onError: (error) => toast.error(error instanceof Error ? error.message : t('downloadRetryFailed')),
+    })
+  }
+
+  function handleCancel() {
+    cancel.mutate(task.id, {
+      onSuccess: () => toast.success(t('nodeTaskCanceled')),
+      onError: (error) => toast.error(error instanceof Error ? error.message : t('nodeTaskActionFailed')),
     })
   }
 
@@ -279,7 +288,7 @@ function DownloadTaskCard({ task, onPlay }: { task: DownloadSummary; onPlay: () 
                 variant="secondary"
                 className="gap-1.5 rounded-full shadow-lg"
                 aria-label={t(paused ? 'resumeDownloadTitle' : 'pauseDownloadTitle', { title: displayTitle })}
-                disabled={pause.isPending}
+                disabled={pause.isPending || cancel.isPending}
                 onClick={handlePause}
               >
                 {pause.isPending ? (
@@ -290,6 +299,18 @@ function DownloadTaskCard({ task, onPlay }: { task: DownloadSummary; onPlay: () 
                   <Pause className="size-3.5" />
                 )}
                 {t(paused ? 'resumeDownload' : 'pauseDownload')}
+              </Button>
+            ) : null}
+            {paused && task.managementSupported ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                className="rounded-full shadow-lg"
+                disabled={pause.isPending || cancel.isPending}
+                onClick={handleCancel}
+              >
+                {t('nodeTaskCancel')}
               </Button>
             ) : null}
             {isPlayable(task) ? (

@@ -522,6 +522,22 @@ describe('routing, pause and resume', () => {
     ownSession.ws.close(1000, 'done')
   })
 
+  it('pauses a submitted download while its node is away [spec: downloads/tasks/pause-offline]', async () => {
+    const instance = await hostedInstance()
+    const own = await ownNode(instance)
+    const paused = await createDownload(instance, own.id)
+    expect((await setSuspension(instance, paused.id, 'PUT')).status).toBe(201)
+    expect(await readDownload(instance, paused.id)).toMatchObject({ status: 'paused', managementSupported: true })
+
+    const waiting = await createDownload(instance, own.id)
+    const session = await own.open()
+    await session.hub.next((message) => message.type === 'task.assign' && message.downloadId === waiting.id)
+    expect(session.hub.messages.some((message) => message.downloadId === paused.id)).toBe(false)
+    expect((await setSuspension(instance, paused.id, 'DELETE')).status).toBe(204)
+    await session.hub.next((message) => message.type === 'task.assign' && message.downloadId === paused.id)
+    session.ws.close(1000, 'done')
+  })
+
   it('pauses a self-hosted download keeping its data, resumes it with a fresh assignment, and cancels it past the pause limit', async () => {
     const instance = await hostedInstance()
     const own = await ownNode(instance)

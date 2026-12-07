@@ -116,6 +116,20 @@ Feature: Download tasks
     When the member resumes it
     Then it continues where it stopped
 
+  @downloads/tasks/pause-offline @api
+  Scenario: A member pauses a download while its node is away
+    Given a download waiting for its download node
+    When the member pauses it
+    Then it shows as paused and stays paused when the node returns
+    When the member resumes it
+    Then it starts on the node
+
+  @downloads/tasks/cancel-paused @web
+  Scenario: A member can cancel a paused download from Downloads
+    Given a paused download on the Downloads page
+    When the member cancels it
+    Then the download shows as cancelled
+
   @downloads/tasks/pause-limit @unit
   Scenario: A download paused too long is cancelled
     Given the instance's pause limit is 30 minutes

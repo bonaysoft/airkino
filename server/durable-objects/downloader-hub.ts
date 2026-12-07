@@ -201,6 +201,7 @@ export class DownloaderHub {
 
     if (request.method === 'POST' && url.pathname === '/pause') {
       const { downloadId } = (await request.json()) as { downloadId: string }
+      this.ctx.storage.sql.exec('DELETE FROM pending_assignments WHERE download_id = ?', downloadId)
       const sockets = await this.socketsFor(downloadId)
       const serialized = JSON.stringify({ type: 'task.pause', downloadId })
       for (const ws of sockets) ws.send(serialized)
@@ -357,7 +358,7 @@ export class DownloaderHub {
       nodeId = (await deps.downloadsRepo.findById(downloadId))?.downloaderNodeId ?? null
       this.nodes.set(downloadId, nodeId)
     }
-    return this.ctx.getWebSockets(nodeId ? nodeTag(nodeId) : AGENT_TAG)
+    return this.ctx.getWebSockets(nodeId ? nodeTag(nodeId) : AGENT_TAG).filter((ws) => ws.readyState === WebSocket.OPEN)
   }
 
   private readStatus(): DownloaderHubStatus {
