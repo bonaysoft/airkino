@@ -1,0 +1,7 @@
+- id: airkino/module-boundaries
+  level: error
+  source: adr:0025
+  always: true
+  message: An import crosses a boundary that .dependency-cruiser.cjs draws.
+  scope: {include: ["server/**", "shared/**", "src/**", ".dependency-cruiser.cjs", "tsconfig.depcruise.json", "package.json", "pnpm-lock.yaml"]}
+  check: {engine: command, run: "pnpm exec depcruise server/ shared/ src/ --config .dependency-cruiser.cjs"}

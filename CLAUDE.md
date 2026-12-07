@@ -13,8 +13,8 @@ taking `deps` first, typed in `usecases/deps.ts`), `repos/` (the only place driz
 schema are touched), `gateways/` and `providers/` (the only place `fetch` is called) and
 `http/` (Hono routes and zod validation, mounted from `http/routes.ts`).
 
-Each module names the modules it uses in `USES` (`.dependency-cruiser.cjs`, checked by
-`pnpm lint:arch`). A module calls down: it imports a module it uses through that module's
+Each module names the modules it uses in `USES` (`.dependency-cruiser.cjs`, which
+bstack-lint runs as `airkino/module-boundaries`). A module calls down: it imports a module it uses through that module's
 `index.ts`, which exports only what code outside the module imports, while files inside a
 module, its tests included, import each other directly. It
 tells a module it does not use by publishing up: `deps.events.publish` sends an event its
@@ -119,9 +119,9 @@ and `metadata-cloud.test.ts` when a provider has no row (spec
 ## Gates (all must pass; CI runs them)
 
 - `pnpm lint` — Biome.
-- `pnpm lint:arch` — dependency-cruiser architecture boundaries.
-- `bstack-lint` — the bstack handbook's rules over the branch's changes, run by the
-  pre-commit hook (the pinned command is in `.husky/pre-commit`) and by CI.
+- `bstack-lint` — the bstack handbook's rules and the project's in `spec/rules/`, the
+  architecture boundaries among them, over the branch's changes. The pre-commit hook runs
+  it (the pinned command is in `.husky/pre-commit`), and so does CI.
 - `pnpm typecheck` — tsc (server + web).
 - `pnpm test` — vitest `unit` (node) + `api` (workerd + real D1) projects.
 - `pnpm build` — vite/Workers build.

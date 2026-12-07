@@ -5,10 +5,6 @@ import { describe, expect, it } from 'vitest'
 
 const config = createRequire(import.meta.url)('../../.dependency-cruiser.cjs') as IConfiguration
 
-/**
- * The fixtures are a small server laid out like the real one, with one file per way of breaking
- * the module rules, so `pnpm lint:arch` is known to fail when the real server breaks one.
- */
 async function violations() {
   const result = await cruise(
     ['server'],

@@ -50,11 +50,15 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - name: bstack-lint
+        run: uvx --from "git+https://github.com/saltbo/bstack@${BSTACK_COMMIT}#subdirectory=lint" bstack-lint --base "$COVERAGE_DIFF_BASE"
+        env:
+          BSTACK_COMMIT: 47e9a7fefaa3ad4e3712a3ed9a32cd7b23fbbd48
+
       - name: Lint
         run: pnpm lint
-
-      - name: Architecture boundaries
-        run: pnpm lint:arch
 
       - name: OpenAPI contract lint
         run: pnpm openapi:lint
@@ -348,11 +352,11 @@ jobs:
             test-results/
             reports/
 
-  # The pre-commit hook's bstack-lint, run where every suite's JUnit report is
-  # on disk, so it also reads which cases are slower than their layer allows.
-  # It needs no node_modules, so it starts as soon as the last suite ends.
+  # The static job runs bstack-lint before any suite has written a JUnit
+  # report; this job runs its slow-case rule once every report is on disk. It
+  # needs no node_modules, so it starts as soon as the last suite ends.
   slow-cases:
-    name: bstack-lint
+    name: slow cases
     needs: [test, coverage, e2e]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
@@ -371,8 +375,8 @@ jobs:
 
       - uses: astral-sh/setup-uv@v10.4.2
 
-      - name: bstack-lint
-        run: uvx --from "git+https://github.com/saltbo/bstack@${BSTACK_COMMIT}#subdirectory=lint" bstack-lint --base "$COVERAGE_DIFF_BASE"
+      - name: Cases within their layer's time
+        run: uvx --from "git+https://github.com/saltbo/bstack@${BSTACK_COMMIT}#subdirectory=lint" bstack-lint --base "$COVERAGE_DIFF_BASE" --rule testing/case-within-its-time
         env:
           BSTACK_COMMIT: 47e9a7fefaa3ad4e3712a3ed9a32cd7b23fbbd48
 
