@@ -15,6 +15,7 @@ export function registerLiveRoutes(routes: Hono<PlatformEnv>) {
     headers.delete('Cookie')
     headers.delete('Authorization')
     headers.set('X-Airkino-Live-Audience', isAdministrator(c) ? 'admins' : 'members')
+    headers.set('X-Airkino-Live-Member', c.get('principal').userId)
     const stub = c.env.LIVE_HUB.get(c.env.LIVE_HUB.idFromName(LIVE_HUB_NAME))
     return stub.fetch(new Request('https://live-hub.internal/connect', { method: 'GET', headers }))
   })

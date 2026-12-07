@@ -37,7 +37,8 @@ export interface InboxInput {
 
 /**
  * Puts the notification in the inbox of each member it concerns: a member event in the member's,
- * an administrators' event in every administrator's. Tells open pages the inbox changed.
+ * an administrators' event in every administrator's. Tells their open pages, and no one else's,
+ * that their inbox changed.
  */
 export async function tellInbox(deps: InboxDeps, input: InboxInput, now = Date.now()): Promise<void> {
   const repo = deps.inboxRepo
@@ -49,13 +50,13 @@ export async function tellInbox(deps: InboxDeps, input: InboxInput, now = Date.n
       if (member.role === 'admin' && !recipients.has(member.id)) recipients.set(member.id, true)
     }
   }
-  let changed = false
+  const told: string[] = []
   for (const [userId, admin] of recipients) {
     if (input.groupKey) {
       const waiting = await repo.findUnreadGroup(userId, input.groupKey, now - NEW_EPISODE_WINDOW_MS)
       if (waiting) {
         await repo.updatePayload(waiting.id, mergeEpisodes(waiting.payload, input.payload), now)
-        changed = true
+        told.push(userId)
         continue
       }
     }
@@ -69,9 +70,12 @@ export async function tellInbox(deps: InboxDeps, input: InboxInput, now = Date.n
       readAt: null,
       createdAt: now,
     })
-    changed ||= added
+    if (added) told.push(userId)
   }
-  if (changed && deps.liveEvents) await publishLive(deps.liveEvents, { type: 'inbox.changed' }, 'members', now)
+  // Only the pages of whom it told read their inbox again.
+  if (told.length > 0 && deps.liveEvents) {
+    await publishLive(deps.liveEvents, { type: 'inbox.changed' }, { members: told }, now)
+  }
 }
 
 const PAGE_DEFAULT = 20

@@ -269,7 +269,8 @@ export type HostedAttach = (input: { downloaderId: string; joinCode?: string }) 
 export const LIVE_HUB_NAME = 'live'
 
 /** Who a live event goes to: every signed-in member, or administrators only. */
-export type LiveAudience = 'members' | 'admins'
+/** Every member's open pages, the administrators' only, or the pages of the members named. */
+export type LiveAudience = 'members' | 'admins' | { members: readonly string[] }
 
 /** Pushes events to the browsers connected to `GET /api/live`. */
 export interface LiveEventsGateway {
