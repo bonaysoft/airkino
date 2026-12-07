@@ -1,3 +1,4 @@
+import type { PageOf, PageWindow } from '@server/kernel/domain/page-window'
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { hashSecret } from '../domain/credentials'
 import type { AppPasswordClient, AppPasswordRecord, AppPasswordsRepo, MediaServerUser } from '../ports'
@@ -27,8 +28,12 @@ export async function createAppPassword(
   return { record, password }
 }
 
-export function listAppPasswords(deps: Deps, userId: string): Promise<AppPasswordRecord[]> {
-  return deps.appPasswordsRepo.listForUser(userId)
+export function listAppPasswords(deps: Deps, userId: string, window: PageWindow): Promise<PageOf<AppPasswordRecord>> {
+  return deps.appPasswordsRepo.listForUser(userId, window)
+}
+
+export function getAppPassword(deps: Deps, userId: string, id: string): Promise<AppPasswordRecord | null> {
+  return deps.appPasswordsRepo.getForUser(userId, id)
 }
 
 export function deleteAppPassword(deps: Deps, userId: string, id: string, now = Date.now()): Promise<boolean> {

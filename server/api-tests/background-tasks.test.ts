@@ -81,6 +81,13 @@ it('authorizes, deduplicates, and records manual task runs', async () => {
   const completed = await readTask()
   expect(completed?.run).toMatchObject({ id: run.id, status: 'succeeded', trigger: 'manual', failure: null })
   expect(completed?.runs).toEqual([completed?.run])
+  const runLocation = new URL(accepted?.headers.get('Location') as string).pathname
+  expect(runLocation).toBe(`${runPath}/${run.id}`)
+  const readRun = await api(runLocation, admin)
+  expect(readRun.status).toBe(200)
+  expect(backgroundTaskRunSchema.parse(await readRun.json())).toEqual(completed?.run)
+  expect((await api(runLocation, member)).status).toBe(403)
+  expect((await api(`${path}/search-subtitles/runs/${run.id}`, admin)).status).toBe(404)
   expect(completed?.schedules.map(({ intervalMinutes }) => intervalMinutes)).toEqual([30])
 
   expect((await api(runPath, admin, 'POST')).status).toBe(201)

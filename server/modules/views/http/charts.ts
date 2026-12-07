@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
-import { problem, readerOf, setPageLinks } from '@server/kernel/http'
+import { boundedCollection, problem, readerOf, setPageLinks } from '@server/kernel/http'
 import {
   BookProviderError,
   isAirMetaAvailable,
@@ -48,7 +48,7 @@ export function registerChartRoutes(routes: Hono<ViewsEnv>) {
       .filter(({ source }) => source === 'tmdb' || available)
       .filter(({ source }) => !isMusicChartSource(source) || musicChartSourceAvailable(deps, source))
       .map((chart) => representation(c, chart))
-    return c.json({ items })
+    return c.json(boundedCollection(items))
   })
   routes.get('/charts/:chartId', async (c) => {
     const chart = chartDefinitions.find(({ id }) => id === c.req.param('chartId'))

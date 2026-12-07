@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "59327bfd-3f2a-47b2-a770-56c1e6eb238c",
-  "prevId": "f6391156-348c-4a77-8f70-94db72b92cb8",
+  "id": "3dd3f1c0-5526-46af-b79e-71d35d040da9",
+  "prevId": "59327bfd-3f2a-47b2-a770-56c1e6eb238c",
   "tables": {
     "accounts": {
       "name": "accounts",
@@ -3871,7 +3871,7 @@
       "checkConstraints": {
         "jobs_kind_check": {
           "name": "jobs_kind_check",
-          "value": "\"jobs\".\"kind\" IN ('background_task', 'subscription_check', 'storage_scan', 'event_delivery')"
+          "value": "\"jobs\".\"kind\" IN ('background_task', 'subscription_check', 'storage_scan', 'event_delivery', 'notification_test', 'license_sync', 'license_claim')"
         },
         "jobs_status_check": {
           "name": "jobs_status_check",

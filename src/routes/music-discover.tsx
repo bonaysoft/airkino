@@ -25,7 +25,7 @@ import { ClearFilters, EmptyList, FilterBar, FilterMenu, Segments } from '@/comp
 import { Rail } from '@/components/title/poster'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useLibraryAlbums } from '@/hooks/use-music-queries'
+import { useAllLibraryAlbums } from '@/hooks/use-music-queries'
 import { useMusicChart } from '@/hooks/use-resource-queries'
 import { ApiError, type MusicChartId } from '@/lib/api'
 import { usePlayAlbum } from '@/routes/music'
@@ -401,7 +401,7 @@ interface HeldAlbums {
 }
 
 function useHeldAlbums(): HeldAlbums {
-  const library = useLibraryAlbums()
+  const library = useAllLibraryAlbums()
   const play = usePlayAlbum()
   const albums = library.data ?? []
   return {

@@ -1,22 +1,27 @@
-import type { MusicCollectionSummary, PlaylistSummary } from '@shared/types/shelf'
+import {
+  type MusicCollectionSummary,
+  PLAYLIST_KINDS,
+  type PlaylistOrder,
+  type PlaylistSummary,
+} from '@shared/types/shelf'
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { AdminBar } from '@/components/admin/admin-ui'
 import { NewPlaylistDialog, PlaylistCountLine, PlaylistThumb } from '@/components/collections/playlist-dialogs'
+import { LoadMore } from '@/components/load-more'
 import { EmptyList, FilterBar, FilterMenu, Segments } from '@/components/title/films-chrome'
 import { Skeleton } from '@/components/ui/skeleton'
 import { usePlaylists } from '@/hooks/use-collection-queries'
 import { useImportedPlaylists } from '@/hooks/use-music-queries'
 
-const FILTERS = ['all', 'video', 'music'] as const
-type PlaylistFilter = (typeof FILTERS)[number]
+const FILTERS = PLAYLIST_KINDS
 const SORTS = ['updated', 'name'] as const
-
-function matches(playlist: PlaylistSummary, filter: PlaylistFilter): boolean {
-  if (filter === 'all') return true
-  return filter === 'music' ? playlist.audioCount > 0 : playlist.audioCount === 0
+const ORDER_BY: Record<(typeof SORTS)[number], PlaylistOrder> = { updated: 'updatedAt desc', name: 'name asc' }
+const ORDERS: Record<(typeof SORTS)[number], (a: PlaylistSummary, b: PlaylistSummary) => number> = {
+  updated: (a, b) => b.updatedAt.localeCompare(a.updatedAt),
+  name: (a, b) => a.name.localeCompare(b.name),
 }
 
 export function PlaylistsPage() {
@@ -25,17 +30,16 @@ export function PlaylistsPage() {
   const [params, setParams] = useSearchParams()
   const filter = pick(params.get('kind'), FILTERS, 'all')
   const sort = pick(params.get('sort'), SORTS, 'updated')
-  const playlists = usePlaylists()
+  const playlists = usePlaylists({ kind: filter, orderBy: ORDER_BY[sort] })
   const synced = useImportedPlaylists()
   const [creating, setCreating] = useState(false)
   const syncedIds = new Set((synced.data ?? []).map((collection) => collection.id))
-  const all = [
+  const syncedItems = filter === 'video' ? [] : (synced.data ?? []).map(syncedPlaylist).sort(ORDERS[sort])
+  const mirrored = (playlists.data?.items ?? []).filter((playlist) => syncedIds.has(playlist.id)).length
+  const items: ListedPlaylist[] = [
+    ...syncedItems,
     ...(playlists.data?.items ?? []).filter((playlist) => !syncedIds.has(playlist.id)),
-    ...(synced.data ?? []).map(syncedPlaylist),
   ]
-  const items = all
-    .filter((playlist) => matches(playlist, filter))
-    .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name) : b.updatedAt.localeCompare(a.updatedAt)))
 
   function update(key: string, value: string, fallback: string) {
     setParams(
@@ -59,7 +63,10 @@ export function PlaylistsPage() {
           options={FILTERS.map((value) => ({
             value,
             label: t(value === 'all' ? 'playlistsAll' : value === 'video' ? 'playlistsVideo' : 'playlistsMusic'),
-            count: playlists.data ? all.filter((playlist) => matches(playlist, value)).length : undefined,
+            count:
+              playlists.data && value === filter
+                ? playlists.data.totalItems - mirrored + syncedItems.length
+                : undefined,
           }))}
           onChange={(value) => update('kind', value, 'all')}
         />
@@ -98,6 +105,7 @@ export function PlaylistsPage() {
             : items.map((playlist) => <PlaylistCard key={playlist.id} playlist={playlist} />)}
         </section>
       ) : null}
+      <LoadMore list={playlists} className="-mt-8 mb-14" />
       {!playlists.error && !playlists.isPending && items.length === 0 ? (
         <EmptyList>{t('playlistsEmpty')}</EmptyList>
       ) : null}

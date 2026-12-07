@@ -1,3 +1,4 @@
+import type { PageOf, PageWindow } from '@server/kernel/domain/page-window'
 import type { TmdbTitleRef } from '@server/modules/metadata'
 import type { ConnectorAuthChallenge } from '@shared/types/acquisition'
 import type {
@@ -69,6 +70,11 @@ export type SubscriptionPatch = Partial<
 
 export interface SubscriptionsRepo {
   listForUser(userId: string, sources?: readonly SubscriptionSource[]): Promise<SubscriptionRecord[]>
+  pageForUser(
+    userId: string,
+    sources: readonly SubscriptionSource[],
+    window: PageWindow,
+  ): Promise<PageOf<SubscriptionRecord>>
   get(id: string): Promise<SubscriptionRecord | null>
   find(userId: string, source: SubscriptionSource, sourceKey: string): Promise<SubscriptionRecord | null>
   listLive(source: SubscriptionSource, limit: number): Promise<SubscriptionRecord[]>

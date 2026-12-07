@@ -211,8 +211,16 @@ describe('following', () => {
     await followSubject(deps, 'alice', ARTIST, {}, 'en', NOW)
     await followSubject(deps, 'alice', SERIES, {}, 'en', NOW + 1)
     await followSubject(deps, 'bob', AUTHOR, {}, 'en', NOW)
-    expect((await listSubscriptions(deps, 'alice')).map((follow) => follow.title)).toEqual(['Severance', 'Radiohead'])
-    expect((await listSubscriptions(deps, 'alice', 'artist')).map((follow) => follow.subjectKey)).toEqual([ARTIST])
+    expect(
+      (await listSubscriptions(deps, 'alice', undefined, { limit: 100, offset: 0 })).items.map(
+        (follow) => follow.title,
+      ),
+    ).toEqual(['Severance', 'Radiohead'])
+    expect(
+      (await listSubscriptions(deps, 'alice', 'artist', { limit: 100, offset: 0 })).items.map(
+        (follow) => follow.subjectKey,
+      ),
+    ).toEqual([ARTIST])
     await expect(getSubscription(deps, 'alice', SERIES)).resolves.toMatchObject({ subject: 'series' })
     await expect(getSubscription(deps, 'alice', AUTHOR)).resolves.toBeNull()
     await expect(getSubscription(deps, 'alice', 'tmdb:movie:1')).resolves.toBeNull()

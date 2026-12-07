@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -532,18 +534,18 @@ func (u *Uploader) fetchPartGrants(
 	uploadID string,
 	partNumbers []int,
 ) ([]protocol.UploadPartGrant, error) {
-	endpoint := strings.TrimRight(req.UploadBaseURL, "/") + "/" + uploadID + "/part-grants"
-	body, err := json.Marshal(protocol.PartGrantsRequest{PartNumbers: partNumbers})
-	if err != nil {
-		return nil, err
+	numbers := make([]string, len(partNumbers))
+	for i, partNumber := range partNumbers {
+		numbers[i] = strconv.Itoa(partNumber)
 	}
+	endpoint := strings.TrimRight(req.UploadBaseURL, "/") + "/" + uploadID + "/part-grants?" +
+		url.Values{"partNumbers": {strings.Join(numbers, ",")}}.Encode()
 
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return nil, err
 	}
 	httpReq.Header.Set("Authorization", "Bearer "+req.UploadToken)
-	httpReq.Header.Set("Content-Type", "application/json")
 
 	resp, err := u.http.Do(httpReq)
 	if err != nil {

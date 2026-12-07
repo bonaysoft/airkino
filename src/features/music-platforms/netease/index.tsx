@@ -217,7 +217,7 @@ function PlaylistSelection({
   const [selectedPlaylistIds, setSelectedPlaylistIds] = useState<Set<string> | null>(null)
   const playlists = useQuery({
     queryKey: queryKeys.connectors.playlists(connector.id),
-    queryFn: async () => (await listConnectorPlaylists(connector.id)).items,
+    queryFn: () => listConnectorPlaylists(connector.id),
     refetchInterval: (query) => (query.state.data?.length ? false : 3000),
   })
   const save = useMutation({

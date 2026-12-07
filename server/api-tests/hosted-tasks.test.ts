@@ -74,7 +74,7 @@ async function hostedInstance() {
   const sync = async () => {
     const response = await apiFetch('/api/license/syncs', { method: 'POST', cookie: admin.cookie })
     expect(response.status).toBe(201)
-    return (await response.json()) as { instanceId: string }
+    return ((await response.json()) as { license: { instanceId: string } }).license
   }
   const { instanceId } = await sync()
   cloud.connect(instanceId, ACCOUNT)

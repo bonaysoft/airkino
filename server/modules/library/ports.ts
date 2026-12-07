@@ -3,6 +3,7 @@ import type {
   BookFormat,
   MediaFileMediaType,
   MediaFileQuality,
+  MusicLibraryAlbumSort,
   StorageScanCollectionType,
   StorageScanFileGuess,
   StorageScanFileMatch,
@@ -209,6 +210,19 @@ export interface MusicLibraryRepo {
   findAlbum(albumKey: string): Promise<MusicLibraryAlbumRecord | null>
   getFile(id: string): Promise<MusicLibraryTrackRow | null>
   listTracks(albumKey?: string, recordingKey?: string): Promise<MusicLibraryTrackRow[]>
+  pageTracks(input: {
+    genre?: string
+    recordingKeys?: readonly string[]
+    limit: number
+    offset: number
+  }): Promise<{ rows: MusicLibraryTrackRow[]; total: number }>
+  pageAlbums(input: {
+    genre?: string
+    sort: MusicLibraryAlbumSort
+    limit: number
+    offset: number
+  }): Promise<{ rows: MusicLibraryTrackRow[]; total: number }>
+  albumGenres(): Promise<string[]>
   updateAlbumCover(itemId: string, coverUrl: string | null): Promise<void>
 }
 
@@ -307,7 +321,13 @@ export interface StorageScanFileRecord {
 export interface UnidentifiedFilesRepo {
   record(record: StorageScanFileRecord): Promise<boolean>
   get(id: string): Promise<StorageScanFileRecord | null>
-  list(input: { status: StorageScanFileStatus; storageId?: string; limit: number }): Promise<StorageScanFileRecord[]>
+  list(input: {
+    status: StorageScanFileStatus
+    storageId?: string
+    limit: number
+    offset: number
+  }): Promise<{ items: StorageScanFileRecord[]; total: number }>
+  countByStorage(status: StorageScanFileStatus): Promise<Record<string, number>>
   resolve(
     id: string,
     patch: { status: 'matched' | 'skipped'; match: StorageScanFileMatch | null; updatedAt: number },

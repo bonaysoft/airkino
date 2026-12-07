@@ -1,7 +1,7 @@
 import { jfMediaFiles, jfMediaItems, storages } from '@server/db/schema'
 import { buildMusicBrainzArtistKey, buildMusicBrainzMediaKey, parseMusicBrainzMediaKey } from '@shared/media-key'
 import { MediaCatalog } from '@tftt/airfin-core'
-import { and, asc, desc, eq, inArray, isNull, type SQL } from 'drizzle-orm'
+import { and, asc, countDistinct, desc, eq, inArray, isNotNull, isNull, type SQL, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import { PROVIDERS } from '../domain/item-keys'
 import type { AlbumTrack } from '../domain/music-file'
@@ -75,8 +75,60 @@ async function albums(db: Db, ids: readonly string[]): Promise<Map<string, Music
   return out
 }
 
-async function trackFiles(db: Db, filter: SQL | undefined): Promise<MusicLibraryTrackRow[]> {
-  const rows = await db
+const enabledStorage = and(
+  eq(storages.id, jfMediaFiles.storageId),
+  eq(storages.isEnabled, true),
+  isNull(storages.deletedAt),
+)
+
+function heldTrack(filter: SQL | undefined) {
+  return and(
+    isNull(jfMediaFiles.deletedAt),
+    liveItem,
+    eq(jfMediaItems.type, 'Audio'),
+    isNull(albumItem.deletedAt),
+    isNotNull(externalIdOf(albumItem.id, PROVIDERS.musicbrainzReleaseGroup)),
+    filter,
+  )
+}
+
+function albumGenreIs(genre: string | undefined) {
+  return genre
+    ? sql`exists (select 1 from json_each(${albumItem.details}, '$.genres') where json_each.value = ${genre})`
+    : undefined
+}
+
+function recordingsIn(recordingKeys: readonly string[] | undefined) {
+  if (!recordingKeys) return undefined
+  const mbids = recordingKeys.flatMap((key) => parseMusicBrainzMediaKey(key)?.mbid ?? [])
+  return inArray(externalIdOf(jfMediaItems.id, PROVIDERS.musicbrainzRecording), mbids.length ? mbids : [''])
+}
+
+function heldFrom(db: Db) {
+  return db
+    .select({ total: countDistinct(jfMediaFiles.id) })
+    .from(jfMediaFiles)
+    .innerJoin(jfMediaItems, eq(jfMediaItems.id, jfMediaFiles.itemId))
+    .innerJoin(albumItem, eq(albumItem.id, jfMediaItems.parentId))
+    .innerJoin(storages, enabledStorage)
+}
+
+const ALBUM_ORDER = {
+  added: () => [desc(albumItem.addedAt), asc(albumItem.id)],
+  title: () => [sql`${albumItem.title} collate nocase`, asc(albumItem.id)],
+  artist: () => [
+    sql`coalesce(${artistItem.title}, json_extract(${albumItem.details}, '$.creators[0]'), '') collate nocase`,
+    sql`coalesce(${albumItem.year}, 0)`,
+    asc(albumItem.id),
+  ],
+} as const
+
+async function trackFiles(
+  db: Db,
+  filter: SQL | undefined,
+  window?: { limit: number; offset: number },
+): Promise<MusicLibraryTrackRow[]> {
+  const query = db
     .select({
       file: jfMediaFiles,
       albumId: albumItem.id,
@@ -89,26 +141,17 @@ async function trackFiles(db: Db, filter: SQL | undefined): Promise<MusicLibrary
     .from(jfMediaFiles)
     .innerJoin(jfMediaItems, eq(jfMediaItems.id, jfMediaFiles.itemId))
     .innerJoin(albumItem, eq(albumItem.id, jfMediaItems.parentId))
-    .innerJoin(
-      storages,
-      and(eq(storages.id, jfMediaFiles.storageId), eq(storages.isEnabled, true), isNull(storages.deletedAt)),
-    )
-    .where(
-      and(
-        isNull(jfMediaFiles.deletedAt),
-        liveItem,
-        eq(jfMediaItems.type, 'Audio'),
-        isNull(albumItem.deletedAt),
-        filter,
-      ),
-    )
+    .innerJoin(storages, enabledStorage)
+    .where(heldTrack(filter))
     .orderBy(
       desc(albumItem.addedAt),
       asc(albumItem.id),
       asc(jfMediaItems.parentIndexNumber),
       asc(jfMediaItems.indexNumber),
       asc(jfMediaFiles.fileName),
+      asc(jfMediaFiles.id),
     )
+  const rows = window ? await query.limit(window.limit).offset(window.offset) : await query
   const byId = await albums(
     db,
     rows.map((row) => row.albumId),
@@ -165,6 +208,62 @@ export function createMusicLibraryRepo(db: Db): MusicLibraryRepo {
         filter = and(filter, eq(externalIdOf(jfMediaItems.id, PROVIDERS.musicbrainzRecording), mbid))
       }
       return trackFiles(db, filter)
+    },
+
+    async pageTracks(input) {
+      const filter = and(albumGenreIs(input.genre), recordingsIn(input.recordingKeys))
+      const [rows, [{ total } = { total: 0 }]] = await Promise.all([
+        trackFiles(db, filter, input),
+        heldFrom(db).where(heldTrack(filter)),
+      ])
+      return { rows, total }
+    },
+
+    async pageAlbums(input) {
+      const where = heldTrack(albumGenreIs(input.genre))
+      const [page, [{ total } = { total: 0 }]] = await Promise.all([
+        db
+          .select({ id: albumItem.id })
+          .from(jfMediaFiles)
+          .innerJoin(jfMediaItems, eq(jfMediaItems.id, jfMediaFiles.itemId))
+          .innerJoin(albumItem, eq(albumItem.id, jfMediaItems.parentId))
+          .leftJoin(artistItem, eq(artistItem.id, albumItem.parentId))
+          .innerJoin(storages, enabledStorage)
+          .where(where)
+          .groupBy(albumItem.id)
+          .orderBy(...ALBUM_ORDER[input.sort]())
+          .limit(input.limit)
+          .offset(input.offset),
+        db
+          .select({ total: countDistinct(albumItem.id) })
+          .from(jfMediaFiles)
+          .innerJoin(jfMediaItems, eq(jfMediaItems.id, jfMediaFiles.itemId))
+          .innerJoin(albumItem, eq(albumItem.id, jfMediaItems.parentId))
+          .innerJoin(storages, enabledStorage)
+          .where(where),
+      ])
+      const ids = page.map((row) => row.id)
+      const rows = ids.length ? await trackFiles(db, inArray(albumItem.id, ids)) : []
+      const position = new Map(ids.map((id, index) => [id, index]))
+      rows.sort((a, b) => (position.get(a.album.itemId) ?? 0) - (position.get(b.album.itemId) ?? 0))
+      return { rows, total }
+    },
+
+    async albumGenres() {
+      const held = db
+        .selectDistinct({ id: albumItem.id })
+        .from(jfMediaFiles)
+        .innerJoin(jfMediaItems, eq(jfMediaItems.id, jfMediaFiles.itemId))
+        .innerJoin(albumItem, eq(albumItem.id, jfMediaItems.parentId))
+        .innerJoin(storages, enabledStorage)
+        .where(heldTrack(undefined))
+      const rows = await db.all<{ genre: unknown }>(
+        sql`select distinct "genre"."value" as "genre" from ${jfMediaItems}, json_each(${jfMediaItems.details}, '$.genres') as "genre" where ${jfMediaItems.id} in (${held})`,
+      )
+      return rows
+        .map((row) => row.genre)
+        .filter((genre): genre is string => typeof genre === 'string')
+        .sort((a, b) => a.localeCompare(b))
     },
 
     async updateAlbumCover(itemId, coverUrl) {

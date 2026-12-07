@@ -2,6 +2,8 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { server } from '@/test/msw'
+import { paged } from '@/test/paged'
+import { pageOf } from '@/test/pages'
 import { renderApp } from '@/test/render-app'
 
 const emptyStorages = { items: [], pagination: { page: 1, pageSize: 50, totalItems: 0, totalPages: 0 } }
@@ -29,7 +31,7 @@ describe('personal settings', () => {
         HttpResponse.json({ storages: [], library: { movies: 0, series: 0, episodes: 0 } }),
       ),
       http.get('/api/storage-scans', () => HttpResponse.json(emptyStorages)),
-      http.get('/api/storage-scan-files', () => HttpResponse.json({ items: [] })),
+      http.get('/api/storage-scan-files', () => HttpResponse.json(paged({ items: [] }))),
     )
     const legacy = renderApp('/storages')
     expect(await screen.findByRole('heading', { level: 2, name: 'Storages' })).toBeInTheDocument()
@@ -88,7 +90,7 @@ describe('Settings › Account', () => {
         signedOut = true
         return HttpResponse.json({ success: true })
       }),
-      http.get('/api/app-passwords', () => HttpResponse.json({ items: [] })),
+      http.get('/api/app-passwords', () => HttpResponse.json(pageOf([]))),
     )
     const member = {
       user: {
@@ -211,7 +213,7 @@ describe('Settings › Players', () => {
     server.use(
       http.get('/api/connectors', () => HttpResponse.json({ items: [] })),
       http.get('/api/stremio-addon', () => HttpResponse.json(stremioLink('first'))),
-      http.get('/api/app-passwords', () => HttpResponse.json({ items: passwords })),
+      http.get('/api/app-passwords', () => HttpResponse.json(pageOf(passwords))),
       http.post('/api/app-passwords', async ({ request }) => {
         created = await request.json()
         passwords.push({ id: 'ap-2', name: 'MacBook · IINA', createdAt: new Date().toISOString(), lastUsedAt: '' })
@@ -351,14 +353,14 @@ describe('Settings › Imports', () => {
     let traktChecks = 0
     serveAccount()
     server.use(
-      http.get('/api/app-passwords', () => HttpResponse.json({ items: [] })),
+      http.get('/api/app-passwords', () => HttpResponse.json(pageOf([]))),
       http.get('/api/account/player-preferences', () => HttpResponse.json({ defaultPlayer: 'web' })),
       http.get('/api/stremio-addon', () => HttpResponse.json(stremioLink('first'))),
       http.get('/api/connectors', () => HttpResponse.json({ items: [douban] })),
       http.get('/api/connectors/providers', () =>
         HttpResponse.json({ items: [{ kind: 'trakt', authModes: ['device'], capabilities: ['library.import'] }] }),
       ),
-      http.get('/api/import-lists', () => HttpResponse.json({ items: [list] })),
+      http.get('/api/import-lists', () => HttpResponse.json(pageOf([list]))),
       http.patch('/api/connectors/douban-1', async ({ request }) => {
         patches.push(await request.json())
         return HttpResponse.json({ ...douban, requestPolicy: 'request' })
@@ -494,12 +496,12 @@ describe('Settings › Imports', () => {
     let connectors: unknown[] = []
     serveAccount()
     server.use(
-      http.get('/api/app-passwords', () => HttpResponse.json({ items: [] })),
+      http.get('/api/app-passwords', () => HttpResponse.json(pageOf([]))),
       http.get('/api/account/player-preferences', () => HttpResponse.json({ defaultPlayer: 'web' })),
       http.get('/api/stremio-addon', () => HttpResponse.json(stremioLink('first'))),
       http.get('/api/connectors', () => HttpResponse.json({ items: connectors })),
       http.get('/api/connectors/providers', () => HttpResponse.json({ items: [] })),
-      http.get('/api/import-lists', () => HttpResponse.json({ items: [] })),
+      http.get('/api/import-lists', () => HttpResponse.json(pageOf([]))),
       http.get('/api/music-profiles', ({ request }) => {
         const url = new URL(request.url)
         expect(url.searchParams.get('platform')).toBe('netease')
@@ -518,7 +520,7 @@ describe('Settings › Imports', () => {
         return HttpResponse.json(netease, { status: 201 })
       }),
       http.get('/api/connectors/netease-1/playlists', () =>
-        HttpResponse.json({ items: [playlist('playlist-1', 'Morning'), playlist('playlist-2', 'Evening')] }),
+        HttpResponse.json(pageOf([playlist('playlist-1', 'Morning'), playlist('playlist-2', 'Evening')])),
       ),
       http.put('/api/connectors/netease-1/playlist-selection', async ({ request }) => {
         selections.push(await request.json())
@@ -574,12 +576,12 @@ describe('Settings › Imports', () => {
   it('tells a member the library syncs no more lists, without any Pro prompt', async () => {
     serveAccount()
     server.use(
-      http.get('/api/app-passwords', () => HttpResponse.json({ items: [] })),
+      http.get('/api/app-passwords', () => HttpResponse.json(pageOf([]))),
       http.get('/api/account/player-preferences', () => HttpResponse.json({ defaultPlayer: 'web' })),
       http.get('/api/stremio-addon', () => HttpResponse.json(stremioLink('first'))),
       http.get('/api/connectors', () => HttpResponse.json({ items: [] })),
       http.get('/api/connectors/providers', () => HttpResponse.json({ items: [] })),
-      http.get('/api/import-lists', () => HttpResponse.json({ items: [] })),
+      http.get('/api/import-lists', () => HttpResponse.json(pageOf([]))),
       http.post('/api/import-lists', () =>
         HttpResponse.json(
           { type: 'https://airkino.test/problems/pro-required', status: 403, limit: 'listLinks', max: 1 },
@@ -603,12 +605,12 @@ describe('Settings › Imports', () => {
   it('says when the instance has no Trakt app', async () => {
     serveAccount()
     server.use(
-      http.get('/api/app-passwords', () => HttpResponse.json({ items: [] })),
+      http.get('/api/app-passwords', () => HttpResponse.json(pageOf([]))),
       http.get('/api/account/player-preferences', () => HttpResponse.json({ defaultPlayer: 'web' })),
       http.get('/api/stremio-addon', () => HttpResponse.json(stremioLink('first'))),
       http.get('/api/connectors', () => HttpResponse.json({ items: [] })),
       http.get('/api/connectors/providers', () => HttpResponse.json({ items: [] })),
-      http.get('/api/import-lists', () => HttpResponse.json({ items: [] })),
+      http.get('/api/import-lists', () => HttpResponse.json(pageOf([]))),
     )
     renderApp('/settings#imports', { role: 'user' })
     expect(await screen.findByText(/The administrator has not set up a Trakt app/)).toBeInTheDocument()

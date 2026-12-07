@@ -30,8 +30,9 @@ function fakeRepo() {
     async create(record, secretHash) {
       passwords.set(record.id, { record, secretHash, deleted: false })
     },
-    async listForUser(userId) {
-      return [...passwords.values()].filter((p) => p.record.userId === userId && !p.deleted).map((p) => p.record)
+    async listForUser(userId, window) {
+      const owned = [...passwords.values()].filter((p) => p.record.userId === userId && !p.deleted).map((p) => p.record)
+      return { items: owned.slice(window.offset, window.offset + window.limit), total: owned.length }
     },
     async delete(userId, id) {
       const entry = passwords.get(id)
@@ -74,7 +75,7 @@ describe('app passwords', () => {
     expect(password).toMatch(/^[a-z]{4}(?:-[a-z]{4}){4}$/u)
     expect(record).toMatchObject({ userId: alice.id, name: 'TV', lastUsedAt: null, createdAt: 1_000 })
     expect(passwords.get(record.id)?.secretHash).not.toContain(password)
-    expect(await listAppPasswords(deps, alice.id)).toEqual([record])
+    expect(await listAppPasswords(deps, alice.id, { limit: 20, offset: 0 })).toEqual({ items: [record], total: 1 })
   })
 
   it('signs a client in by name and password, in any casing and without dashes', async () => {
@@ -85,7 +86,7 @@ describe('app passwords', () => {
     expect(result?.user).toEqual(alice)
     expect(result?.accessToken).toMatch(/^[0-9a-f]{64}$/u)
     expect(await resolveAppPasswordSession(deps, result?.accessToken ?? '')).toEqual(alice)
-    expect((await listAppPasswords(deps, alice.id))[0].lastUsedAt).toBe(2_000)
+    expect((await listAppPasswords(deps, alice.id, { limit: 20, offset: 0 })).items[0].lastUsedAt).toBe(2_000)
   })
 
   it('refuses another name, a wrong password, and a revoked password', async () => {

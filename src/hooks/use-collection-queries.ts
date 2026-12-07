@@ -1,5 +1,6 @@
 import type { PlaylistDetails, PlaylistTitle } from '@shared/types/shelf'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { PlaylistListFilter } from '@/lib/api'
 import {
   addPlaylistTitles,
   createPlaylist,
@@ -10,12 +11,21 @@ import {
   listCollections,
   listPlaylists,
   movePlaylistEntry,
+  nextPage,
+  pagedItems,
   removePlaylistEntry,
 } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 
 export function useCollections(enabled = true) {
-  return useQuery({ queryKey: queryKeys.collections.root, queryFn: listCollections, enabled })
+  return useInfiniteQuery({
+    queryKey: queryKeys.collections.root,
+    queryFn: ({ pageParam }) => listCollections(pageParam),
+    initialPageParam: 1,
+    getNextPageParam: nextPage,
+    select: pagedItems,
+    enabled,
+  })
 }
 
 export function useCollection(key: { id: string } | { tmdbId: number }, language: string) {
@@ -27,8 +37,14 @@ export function useCollection(key: { id: string } | { tmdbId: number }, language
   })
 }
 
-export function usePlaylists() {
-  return useQuery({ queryKey: queryKeys.playlists.list, queryFn: listPlaylists })
+export function usePlaylists(filter: PlaylistListFilter = { kind: 'all', orderBy: 'updatedAt desc' }) {
+  return useInfiniteQuery({
+    queryKey: [...queryKeys.playlists.list, filter.kind, filter.orderBy],
+    queryFn: ({ pageParam }) => listPlaylists(pageParam, filter),
+    initialPageParam: 1,
+    getNextPageParam: nextPage,
+    select: pagedItems,
+  })
 }
 
 export function usePlaylist(id: string) {

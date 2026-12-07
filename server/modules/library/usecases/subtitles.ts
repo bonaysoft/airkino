@@ -2,7 +2,7 @@ import { readBoundedBody } from '@server/kernel/bounded-body'
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { ResourceConflictError } from '@server/kernel/errors'
 import type { SubtitleSourceCredentials, SubtitleSourceRecord } from '@server/modules/metadata'
-import { assertProFeature, isPro } from '@server/modules/platform'
+import { assertProFeature, isPro, type QueuedBackgroundTask, queueBackgroundTask } from '@server/modules/platform'
 import type {
   SubtitleCoverage,
   SubtitleMissingItem,
@@ -204,8 +204,9 @@ export async function listMissingSubtitles(
   }
 }
 
-export async function searchMissingSubtitlesAgain(deps: LibraryDeps, now = Date.now()): Promise<{ queued: number }> {
-  return { queued: await deps.fetchedSubtitlesRepo.requeueMissing(now) }
+export async function searchMissingSubtitlesAgain(deps: LibraryDeps, now = Date.now()): Promise<QueuedBackgroundTask> {
+  await deps.fetchedSubtitlesRepo.requeueMissing(now)
+  return queueBackgroundTask(deps, 'search-subtitles', now)
 }
 
 interface EnabledSource {

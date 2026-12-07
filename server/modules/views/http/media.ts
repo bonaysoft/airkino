@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
-import { problem, readerOf } from '@server/kernel/http'
+import { boundedCollection, problem, readerOf } from '@server/kernel/http'
 import { resolveSourceTarget } from '@server/modules/metadata'
 import type { Hono } from 'hono'
 import { z } from 'zod'
@@ -121,15 +121,17 @@ export function registerMediaRoutes(routes: Hono<ViewsEnv>) {
   routes.get('/genres', zValidator('query', genreQuerySchema), async (c) => {
     const { mediaType, language } = c.req.valid('query')
     const genres = await listMediaGenres(c.get('deps'), mediaType === 'movie' ? 'movie' : 'tv', readerOf(c, language))
-    return c.json({ items: genres })
+    return c.json(boundedCollection(genres))
   })
 
   routes.get('/people', zValidator('query', peopleQuerySchema), async (c) => {
     const { q, language } = c.req.valid('query')
     const people = await searchPeople(c.get('deps'), q, readerOf(c, language))
-    return c.json({
-      items: people.map((person) => ({ ...person, links: { self: catalogHref(c, `/people/${person.id}`) } })),
-    })
+    return c.json(
+      boundedCollection(
+        people.map((person) => ({ ...person, links: { self: catalogHref(c, `/people/${person.id}`) } })),
+      ),
+    )
   })
 
   routes.get(
@@ -164,9 +166,11 @@ export function registerMediaRoutes(routes: Hono<ViewsEnv>) {
       const { id } = c.req.valid('param')
       const { language } = c.req.valid('query')
       const { credits } = await getPersonCredits(c.get('deps'), id, readerOf(c, language))
-      return c.json({
-        items: credits.map((credit) => ({ kind: credit.kind, role: credit.role, media: catalogItem(c, credit.media) })),
-      })
+      return c.json(
+        boundedCollection(
+          credits.map((credit) => ({ kind: credit.kind, role: credit.role, media: catalogItem(c, credit.media) })),
+        ),
+      )
     },
   )
 
@@ -178,7 +182,7 @@ export function registerMediaRoutes(routes: Hono<ViewsEnv>) {
       const { id } = c.req.valid('param')
       const { watchRegion } = c.req.valid('query')
       const clickouts = await getWatchClickouts(c.get('deps'), 'movie', id, watchRegion)
-      return c.json({ items: Object.entries(clickouts).map(([provider, href]) => ({ provider, href })) })
+      return c.json(boundedCollection(Object.entries(clickouts).map(([provider, href]) => ({ provider, href }))))
     },
   )
 
@@ -190,7 +194,7 @@ export function registerMediaRoutes(routes: Hono<ViewsEnv>) {
       const { id } = c.req.valid('param')
       const { watchRegion } = c.req.valid('query')
       const clickouts = await getWatchClickouts(c.get('deps'), 'tv', id, watchRegion)
-      return c.json({ items: Object.entries(clickouts).map(([provider, href]) => ({ provider, href })) })
+      return c.json(boundedCollection(Object.entries(clickouts).map(([provider, href]) => ({ provider, href }))))
     },
   )
 
@@ -237,12 +241,14 @@ export function registerMediaRoutes(routes: Hono<ViewsEnv>) {
     async (c) => {
       const id = c.req.valid('param').id
       const seasons = await listSeriesSeasons(c.get('deps'), id, readerOf(c, c.req.valid('query').language))
-      return c.json({
-        items: seasons.map((season) => ({
-          ...season,
-          links: { self: catalogHref(c, `/series/${id}/seasons/${season.seasonNumber}`) },
-        })),
-      })
+      return c.json(
+        boundedCollection(
+          seasons.map((season) => ({
+            ...season,
+            links: { self: catalogHref(c, `/series/${id}/seasons/${season.seasonNumber}`) },
+          })),
+        ),
+      )
     },
   )
 
@@ -253,12 +259,14 @@ export function registerMediaRoutes(routes: Hono<ViewsEnv>) {
     async (c) => {
       const { id, seasonNumber } = c.req.valid('param')
       const season = await getSeasonDetails(c.get('deps'), id, seasonNumber, readerOf(c, c.req.valid('query').language))
-      return c.json({
-        items: season.episodes.map((episode) => ({
-          ...episode,
-          links: { self: catalogHref(c, `/series/${id}/seasons/${seasonNumber}/episodes/${episode.episodeNumber}`) },
-        })),
-      })
+      return c.json(
+        boundedCollection(
+          season.episodes.map((episode) => ({
+            ...episode,
+            links: { self: catalogHref(c, `/series/${id}/seasons/${seasonNumber}/episodes/${episode.episodeNumber}`) },
+          })),
+        ),
+      )
     },
   )
 

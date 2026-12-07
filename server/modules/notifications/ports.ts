@@ -1,3 +1,4 @@
+import type { PageWindow } from '@server/kernel/domain/page-window'
 import type {
   MemberNotificationEvent,
   NotificationChannelConfig,
@@ -74,7 +75,8 @@ export interface InboxRepo {
   add(record: InboxMessageRecord): Promise<boolean>
   findUnreadGroup(userId: string, groupKey: string, since: number): Promise<InboxMessageRecord | null>
   updatePayload(id: string, payload: NotificationPayload, now: number): Promise<void>
-  list(userId: string, before: string | null, limit: number): Promise<InboxMessageRecord[]>
+  list(userId: string, window: PageWindow): Promise<InboxMessageRecord[]>
+  count(userId: string): Promise<number>
   countUnread(userId: string): Promise<number>
   markRead(userId: string, id: string, now: number): Promise<boolean>
   markAllRead(userId: string, now: number): Promise<void>

@@ -3,9 +3,8 @@ import { Hono } from 'hono'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import { describe, expect, it, vi } from 'vitest'
 import type { RequestEnv } from './http'
-import { problem, setPageLinks } from './http'
+import { boundedCollection, pageQuery, pageResponse, pageSlice, problem, setPageLinks } from './http'
 import {
-  collectionEnvelopeMiddleware,
   conditionalRequestMiddleware,
   logRequestFailure,
   normalizeProblemMiddleware,
@@ -200,30 +199,35 @@ describe('HTTP protocol helpers', () => {
     expect(await (await app.request('/auth/coded', {}, env)).json()).toMatchObject({ code: 'BANNED_USER' })
   })
 
-  it('returns a collection whole as its one page, and leaves a paged one and a single resource alone', async () => {
+  it('pages a collection with one profile, built once, and answers a bounded one whole', async () => {
     const app = new Hono<RequestEnv>()
-    app.use('*', collectionEnvelopeMiddleware)
-    app.get('/whole', (c) => c.json({ items: ['a', 'b'], degraded: false }))
-    app.get('/empty', (c) => c.json({ items: [] }))
-    app.get('/paged', (c) =>
-      c.json({ items: ['a'], pagination: { page: 2, pageSize: 1, totalItems: 3, totalPages: 3 } }),
-    )
-    app.get('/single', (c) => c.json({ id: 'x' }))
-    app.put('/order', (c) => c.json({ items: ['b', 'a'] }, 200))
+    const all = ['a', 'b', 'c', 'd', 'e']
+    app.get('/letters', (c) => {
+      const query = pageQuery({ pageSize: 2, maxPageSize: 3 }).parse(c.req.query())
+      return pageResponse(c, query, pageSlice(all, query), all.length)
+    })
+    app.get('/channels', (c) => c.json(boundedCollection(['x'])))
+    app.get('/none', (c) => c.json(boundedCollection([])))
 
-    expect(await (await app.request('/whole')).json()).toEqual({
+    const first = await app.request('/letters', undefined, env)
+    expect(await first.json()).toEqual({
       items: ['a', 'b'],
-      degraded: false,
-      pagination: { page: 1, pageSize: 2, totalItems: 2, totalPages: 1 },
+      pagination: { page: 1, pageSize: 2, totalItems: 5, totalPages: 3 },
     })
-    expect(await (await app.request('/empty')).json()).toEqual({
+    expect(first.headers.get('link')).toContain('page=2&pageSize=2>; rel="next"')
+    expect(first.headers.get('link')).toContain('page=3&pageSize=2>; rel="last"')
+    expect(first.headers.get('link')).not.toContain('rel="prev"')
+    const last = await app.request('/letters?page=3', undefined, env)
+    expect(await last.json()).toMatchObject({ items: ['e'], pagination: { page: 3 } })
+    expect(last.headers.get('link')).not.toContain('rel="next"')
+    expect(() => pageQuery({ maxPageSize: 3 }).parse({ pageSize: '4' })).toThrow()
+    expect(await (await app.request('/channels', undefined, env)).json()).toEqual({
+      items: ['x'],
+      pagination: { page: 1, pageSize: 1, totalItems: 1, totalPages: 1 },
+    })
+    expect(await (await app.request('/none', undefined, env)).json()).toEqual({
       items: [],
-      pagination: { page: 1, pageSize: 0, totalItems: 0, totalPages: 1 },
-    })
-    expect(await (await app.request('/paged')).json()).toMatchObject({ pagination: { page: 2, totalPages: 3 } })
-    expect(await (await app.request('/single')).json()).toEqual({ id: 'x' })
-    expect(await (await app.request('/order', { method: 'PUT' })).json()).toMatchObject({
-      pagination: { totalItems: 2 },
+      pagination: { page: 1, pageSize: 0, totalItems: 0, totalPages: 0 },
     })
   })
 
@@ -271,6 +275,11 @@ describe('HTTP protocol helpers', () => {
     expect((await patch('*')).status).toBe(200)
     expect((await patch()).status).toBe(200)
     expect(writes).toEqual([`after ${etag}`, 'after *', 'after none'])
-    expect((await app.request('/hidden/1', { method: 'PUT', headers: { 'If-Match': '"old"' } }, env)).status).toBe(403)
+    expect((await app.request('/hidden/1', { method: 'PUT', headers: { 'If-Match': '"old"' } }, env)).status).toBe(412)
+    expect((await app.request('/hidden/1', { method: 'PUT', headers: { 'If-Match': '*' } }, env)).status).toBe(412)
+    expect((await app.request('/hidden/1', { method: 'PUT' }, env)).status).toBe(403)
+    const absent = await app.request('/things', { method: 'DELETE', headers: { 'If-Match': '*' } }, env)
+    expect(absent.status).toBe(412)
+    expect(writes).toHaveLength(3)
   })
 })

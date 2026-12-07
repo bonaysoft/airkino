@@ -8,7 +8,7 @@ import type {
   MusicProfileConnectorInput,
   MusicProfileSummary,
 } from '@shared/types/subscriptions'
-import { apiRequest, mergePatch } from './client'
+import { apiEveryPage, apiPage, apiRequest, mergePatch } from './client'
 
 export async function listConnectors() {
   return apiRequest<{ items: ConnectorSummary[] }>('/api/connectors', 'Failed to load connectors.')
@@ -62,12 +62,18 @@ export async function linkMusicProfile(input: MusicProfileConnectorInput) {
   })
 }
 
-export async function listConnectorPlaylists(id: string) {
-  return apiRequest<{ items: MusicCollectionSummary[] }>(
-    `/api/connectors/${id}/playlists`,
-    'Failed to load connector playlists.',
+export function listConnectorPlaylists(id: string): Promise<MusicCollectionSummary[]> {
+  return apiEveryPage((page) =>
+    apiPage<MusicCollectionSummary>(
+      `/api/connectors/${id}/playlists`,
+      page,
+      'Failed to load connector playlists.',
+      CONNECTOR_PLAYLISTS_PAGE_SIZE,
+    ),
   )
 }
+
+const CONNECTOR_PLAYLISTS_PAGE_SIZE = 100
 
 export async function saveConnectorPlaylistSelection(id: string, selectedPlaylistIds: string[]) {
   return apiRequest<{ selectedPlaylistIds: string[]; links: { syncJob: string } }>(

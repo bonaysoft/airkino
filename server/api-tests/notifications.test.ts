@@ -28,6 +28,10 @@ function api(path: string, session: Session, init: RequestInit & { contentType?:
   return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), testEnv)
 }
 
+function locationPath(response: Response) {
+  return new URL(response.headers.get('Location') as string).pathname
+}
+
 async function signIn(name: string, role: 'user' | 'admin'): Promise<Session> {
   const userId = crypto.randomUUID()
   const token = crypto.randomUUID()
@@ -69,11 +73,20 @@ describe('Admin › Notifications', () => {
     })
     expect(created.status).toBe(201)
     const channel = (await created.json()) as NotificationChannel
-    expect(created.headers.get('location')).toBe(`/api/notifications/channels/${channel.id}`)
+    expect(created.headers.get('location')).toBe(`https://airkino.test/api/notifications/channels/${channel.id}`)
+    const read = await api(locationPath(created), admin)
+    expect(read.status).toBe(200)
+    expect(await read.json()).toEqual(channel)
 
     const calls = captureFetch()
     const tested = await api(`/api/notifications/channels/${channel.id}/tests`, admin, { method: 'POST' })
-    expect(await tested.json()).toEqual({ ok: true, error: null })
+    expect(tested.status).toBe(201)
+    const test = (await tested.json()) as { id: string }
+    expect(test).toEqual({ id: expect.any(String), ok: true, error: null, sentAt: expect.any(String) })
+    expect(locationPath(tested)).toBe(`/api/notifications/channels/${channel.id}/tests/${test.id}`)
+    const readTest = await api(locationPath(tested), admin)
+    expect(readTest.status).toBe(200)
+    expect(await readTest.json()).toEqual(test)
     expect(calls).toEqual([
       {
         url: 'https://api.telegram.org/bot1:abc/sendMessage',
@@ -86,7 +99,8 @@ describe('Admin › Notifications', () => {
 
     captureFetch(() => Response.json({ ok: false, description: 'Unauthorized' }, { status: 401 }))
     const refused = await api(`/api/notifications/channels/${channel.id}/tests`, admin, { method: 'POST' })
-    expect(await refused.json()).toEqual({ ok: false, error: 'Telegram answered HTTP 401: Unauthorized' })
+    expect(await refused.json()).toMatchObject({ ok: false, error: 'Telegram answered HTTP 401: Unauthorized' })
+    expect(await (await api(locationPath(refused), admin)).json()).toMatchObject({ ok: false })
 
     const incomplete = await api('/api/notifications/channels', admin, {
       method: 'POST',
@@ -255,7 +269,14 @@ describe('Settings › Notifications', () => {
 
     captureFetch()
     const tested = await api('/api/account/notification-channel/tests', alice, { method: 'POST' })
-    expect(await tested.json()).toEqual({ ok: true, error: null })
+    expect(tested.status).toBe(201)
+    const test = (await tested.json()) as { id: string }
+    expect(test).toMatchObject({ ok: true, error: null })
+    expect(locationPath(tested)).toBe(`/api/account/notification-channel/tests/${test.id}`)
+    const readTest = await api(locationPath(tested), alice)
+    expect(readTest.status).toBe(200)
+    expect(await readTest.json()).toEqual(test)
+    expect((await api(locationPath(tested), admin)).status).toBe(404)
     const invalid = await api('/api/account/notification-channel', alice, {
       method: 'PUT',
       body: JSON.stringify({ kind: 'email', config: { email: 'nope' }, language: 'zh', events: [] }),

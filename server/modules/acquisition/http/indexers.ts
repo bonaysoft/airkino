@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
-import { idParamsSchema, requireMergePatch } from '@server/kernel/http'
+import { boundedCollection, idParamsSchema, requireMergePatch } from '@server/kernel/http'
 import { INDEXER_KINDS, INDEXER_MEDIA_KINDS } from '@shared/types/acquisition'
 import type { Hono } from 'hono'
 import { z } from 'zod'
@@ -35,12 +35,12 @@ const indexerPatchSchema = indexerSchema
 export function registerIndexerRoutes(routes: Hono<AcquisitionEnv>) {
   routes.get('/indexers', async (c) => {
     const items = await listIndexers(c.get('deps'))
-    return c.json({ items })
+    return c.json(boundedCollection(items))
   })
 
   routes.get('/indexer-activity', async (c) => {
     c.header('Cache-Control', 'private, no-store')
-    return c.json({ items: await listIndexerActivity(c.get('deps'), Date.now()) })
+    return c.json(boundedCollection(await listIndexerActivity(c.get('deps'), Date.now())))
   })
 
   routes.get('/indexers/:id', zValidator('param', idParamsSchema), async (c) => {
@@ -52,7 +52,7 @@ export function registerIndexerRoutes(routes: Hono<AcquisitionEnv>) {
 
   routes.post('/indexers', zValidator('json', indexerSchema), async (c) => {
     const item = await createIndexer(c.get('deps'), c.req.valid('json'))
-    c.header('Location', `/api/indexers/${item.id}`)
+    c.header('Location', new URL(`/api/indexers/${item.id}`, c.req.url).toString())
     return c.json(item, 201)
   })
 

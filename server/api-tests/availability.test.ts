@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { issueTorrentResourceRef } from '@server/modules/acquisition/usecases/download-resource-ref'
-import type { LibraryTitles, PlayAddress } from '@shared/types/library'
+import type { LibraryTitles, LibraryTitlesPage, PlayAddress } from '@shared/types/library'
 import type { SeasonAvailability, TitleAvailability } from '@shared/types/views'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { describeTitle, fileVideo } from './library-fixtures'
@@ -118,6 +118,10 @@ async function configureInstance() {
   })
   expect(storageRes.status).toBe(201)
   const storage = (await storageRes.json()) as { id: string }
+  expect(storageRes.headers.get('Location')).toBe(`https://airkino.test/api/storages/${storage.id}`)
+  const readStorage = await apiFetch(`/api/storages/${storage.id}`, { cookie: admin.cookie })
+  expect(readStorage.status).toBe(200)
+  expect(await readStorage.json()).toMatchObject({ id: storage.id, name: 'Media S3' })
   const downloaderRes = await apiFetch('/api/downloaders', {
     method: 'POST',
     cookie: admin.cookie,
@@ -436,7 +440,7 @@ describe('availability', () => {
     const res = await apiFetch('/api/library/titles', { cookie: member.cookie })
     expect(res.status).toBe(200)
     expect(res.headers.get('Cache-Control')).toBe('private, no-store, no-transform')
-    const all = (await res.json()) as LibraryTitles
+    const all = (await res.json()) as LibraryTitlesPage
     expect(all.items.map((item) => [item.mediaKey, item.anime, item.media?.title ?? null])).toEqual([
       ['tmdb:tv:1429', true, 'Attack on Titan'],
       ['tmdb:movie:550', false, 'Fight Club'],
@@ -468,6 +472,14 @@ describe('availability', () => {
       await apiFetch('/api/library/titles?genre=Drama', { cookie: member.cookie })
     ).json()) as LibraryTitles
     expect(drama.items.map((item) => item.mediaKey)).toEqual(['tmdb:movie:550'])
+    const second = await apiFetch('/api/library/titles?page=2&pageSize=2', { cookie: member.cookie })
+    expect(await second.json()).toEqual({
+      items: [expect.objectContaining({ mediaKey: 'tmdb:movie:603' })],
+      genres: ['Action', 'Animation', 'Drama'],
+      pagination: { page: 2, pageSize: 2, totalItems: 3, totalPages: 2 },
+    })
+    expect(second.headers.get('Link')).toContain('page=1&pageSize=2>; rel="first"')
+    expect((await apiFetch('/api/library/titles?pageSize=101', { cookie: member.cookie })).status).toBe(422)
 
     expect((await apiFetch('/api/library/titles?kind=music', { cookie: member.cookie })).status).toBe(422)
     expect((await apiFetch('/api/library/titles')).status).toBe(401)

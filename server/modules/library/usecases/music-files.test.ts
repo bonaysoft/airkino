@@ -120,6 +120,15 @@ function fakeDeps(rows: MusicLibraryTrackRow[] = []) {
         (row) => (!albumKey || row.album.albumKey === albumKey) && (!recordingKey || row.recordingKey === recordingKey),
       )
     },
+    async pageTracks({ limit, offset }) {
+      return { rows: rows.slice(offset, offset + limit), total: rows.length }
+    },
+    async pageAlbums({ limit, offset }) {
+      const all = [...new Set(rows.map((row) => row.album.itemId))]
+      const keys = all.slice(offset, offset + limit)
+      return { rows: rows.filter((row) => keys.includes(row.album.itemId)), total: all.length }
+    },
+    albumGenres: async () => [...new Set(rows.flatMap((row) => row.album.genres))].sort(),
     updateAlbumCover: async () => {},
   }
   return { deps: { musicLibraryRepo: repo } as unknown as Deps }

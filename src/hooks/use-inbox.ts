@@ -1,7 +1,7 @@
 import type { NotificationLanguage } from '@shared/types/notifications'
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { listInboxMessages, markInboxMessageRead, markInboxRead } from '@/lib/api'
+import { listInboxMessages, markInboxMessageRead, markInboxRead, nextPage } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 
 export function inboxLanguage(language: string): NotificationLanguage {
@@ -13,9 +13,9 @@ export function useInbox() {
   const language = inboxLanguage(i18n.language)
   return useInfiniteQuery({
     queryKey: [...queryKeys.inbox, language],
-    queryFn: ({ pageParam }) => listInboxMessages({ before: pageParam, language }),
-    initialPageParam: null as string | null,
-    getNextPageParam: (page) => page.pagination.nextCursor,
+    queryFn: ({ pageParam }) => listInboxMessages({ page: pageParam, language }),
+    initialPageParam: 1,
+    getNextPageParam: nextPage,
     refetchOnWindowFocus: true,
   })
 }

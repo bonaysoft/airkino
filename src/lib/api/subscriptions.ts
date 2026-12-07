@@ -1,15 +1,19 @@
 import type { Subscription, SubscriptionInput, SubscriptionSubject } from '@shared/types/subscriptions'
-import { apiRequest, mergePatch } from './client'
+import { ApiError, apiPage, apiRequest, mergePatch } from './client'
 
 const path = (subjectKey: string) => `/api/subscriptions/${encodeURIComponent(subjectKey)}`
 
-export async function listSubscriptions(subject: SubscriptionSubject) {
-  return (
-    await apiRequest<{ items: Subscription[] }>(
-      `/api/subscriptions?subject=${subject}`,
-      'Failed to load what you follow.',
-    )
-  ).items
+export function listSubscriptions(subject: SubscriptionSubject, page: number) {
+  return apiPage<Subscription>(`/api/subscriptions?subject=${subject}`, page, 'Failed to load what you follow.')
+}
+
+export async function getSubscription(subjectKey: string): Promise<Subscription | null> {
+  try {
+    return await apiRequest<Subscription>(path(subjectKey), 'Failed to load the follow.')
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null
+    throw error
+  }
 }
 
 export function followSubject(subjectKey: string, input: SubscriptionInput = {}) {

@@ -11,6 +11,7 @@ import {
   listStremioStreams,
   openCachedFile,
   openLiveStream,
+  readStremioToken,
   resetStremioToken,
   StreamQueuedError,
   StremioFileNotFoundError,
@@ -112,10 +113,22 @@ export function registerStremioSettingsRoutes(routes: Hono<ViewsEnv>) {
   })
 
   routes.post('/stremio-addon/tokens', async (c) => {
-    const token = await resetStremioToken(c.get('deps'), credentialsSecret(c), c.get('principal').userId)
+    const { id, token } = await resetStremioToken(c.get('deps'), credentialsSecret(c), c.get('principal').userId)
     c.header('Cache-Control', 'private, no-store')
-    c.header('Location', new URL('/api/stremio-addon', c.req.url).toString())
+    c.header('Location', new URL(`/api/stremio-addon/tokens/${id}`, c.req.url).toString())
     return c.json(install(c, token), 201)
+  })
+
+  routes.get('/stremio-addon/tokens/:tokenId', async (c) => {
+    const token = await readStremioToken(
+      c.get('deps'),
+      credentialsSecret(c),
+      c.get('principal').userId,
+      c.req.param('tokenId'),
+    )
+    if (!token) return problem(c, 404, 'not-found', 'This Stremio token is not the current one')
+    c.header('Cache-Control', 'private, no-store')
+    return c.json(install(c, token))
   })
 }
 

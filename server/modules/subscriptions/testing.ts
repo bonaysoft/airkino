@@ -50,6 +50,12 @@ export function createMemorySubscriptionsRepo(admins: ReadonlySet<string> = new 
         .sort((a, b) => b.createdAt - a.createdAt)
         .map(copy)
     },
+    async pageForUser(userId, sources, window) {
+      const owned = rows
+        .filter((row) => row.userId === userId && sources.includes(row.source))
+        .sort((a, b) => b.createdAt - a.createdAt)
+      return { items: owned.slice(window.offset, window.offset + window.limit).map(copy), total: owned.length }
+    },
     async get(id) {
       const found = rows.find((row) => row.id === id)
       return found ? copy(found) : null

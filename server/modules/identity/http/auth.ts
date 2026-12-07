@@ -44,6 +44,7 @@ authRoutes.post('/auth/setup', zValidator('json', setupSchema), async (c) => {
   const cookies = await setUpFirstAdministrator(c.get('deps').accounts, c.req.valid('json'), c.req.raw.headers)
   if (!cookies) return problem(c, 409, 'already-set-up', 'This instance already has an administrator')
   for (const cookie of cookies.getSetCookie()) c.header('Set-Cookie', cookie, { append: true })
+  c.header('Location', new URL('/auth/session', c.req.url).toString())
   return c.json({ ok: true }, 201)
 })
 

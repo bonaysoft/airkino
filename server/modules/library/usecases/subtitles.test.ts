@@ -1,6 +1,10 @@
 import { ResourceConflictError } from '@server/kernel/errors'
 import type { SubtitleSourceRecord } from '@server/modules/metadata'
-import { createMemorySiteSettingsRepo } from '@server/modules/platform/testing'
+import {
+  createMemoryJobQueue,
+  createMemoryJobsRepo,
+  createMemorySiteSettingsRepo,
+} from '@server/modules/platform/testing'
 import { createSecretSealer } from '@server/modules/platform/usecases/secret-sealer'
 import { createSiteSettings } from '@server/modules/platform/usecases/site-settings'
 import { registrationWith } from '@server/test-support/site-settings'
@@ -124,6 +128,8 @@ async function setup(
     translate: vi.fn(async (_config: unknown, lines: readonly string[]) => lines.map((line) => `译${line}`)),
   }
   const deps = {
+    jobsRepo: createMemoryJobsRepo(),
+    jobQueue: createMemoryJobQueue(),
     subtitlesRepo: {
       listForFile: vi.fn(async () =>
         (options.stored ?? []).map((item, index) => ({
@@ -285,7 +291,11 @@ describe('subtitle search', () => {
       ['file-1', new Date(NOW + DAY).toISOString(), 'https://image.tmdb.org/t/p/w92/p.jpg'],
       ['file-2', new Date(NOW).toISOString(), null],
     ])
-    await expect(searchMissingSubtitlesAgain(deps, NOW)).resolves.toEqual({ queued: 3 })
+    await expect(searchMissingSubtitlesAgain(deps, NOW)).resolves.toMatchObject({
+      kind: 'accepted',
+      run: { status: 'queued', trigger: 'manual' },
+    })
+    expect(deps.fetchedSubtitlesRepo.requeueMissing).toHaveBeenCalledWith(NOW)
   })
 
   it('rests a source out of quota until it comes back', async () => {

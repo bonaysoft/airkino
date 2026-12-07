@@ -13,6 +13,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { server } from '@/test/msw'
+import { pageOf } from '@/test/pages'
 import { noAvailability, renderApp } from '@/test/render-app'
 
 const SEVERANCE = 95396
@@ -469,7 +470,11 @@ function serveSeries(
     http.get('/api/availability', () =>
       HttpResponse.json({ items: [typeof availability === 'function' ? availability() : availability] }),
     ),
-    http.get('/api/subscriptions', () => HttpResponse.json({ items: follows })),
+    http.get('/api/subscriptions', () => HttpResponse.json(pageOf(follows))),
+    http.get('/api/subscriptions/:key', ({ params }) => {
+      const follow = follows.find((item) => item.subjectKey === decodeURIComponent(String(params.key)))
+      return follow ? HttpResponse.json(follow) : HttpResponse.json({ title: 'Not followed' }, { status: 404 })
+    }),
     http.put('/api/subscriptions/:key', async ({ request, params }) => {
       const subjectKey = decodeURIComponent(String(params.key))
       const body = (await request.json()) as Partial<Subscription>

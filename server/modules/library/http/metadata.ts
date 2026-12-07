@@ -1,6 +1,6 @@
 import { zValidator } from '@hono/zod-validator'
 import { requireMergePatch } from '@server/kernel/http'
-import { credentialsSecret } from '@server/modules/storage'
+import { backgroundTaskRunCreated } from '@server/modules/platform'
 import { METADATA_SAMPLE_PROVIDERS } from '@shared/types/library'
 import { METADATA_LANGUAGES, METADATA_REFRESH_INTERVALS } from '@shared/types/metadata'
 import type { Hono } from 'hono'
@@ -56,8 +56,6 @@ export function registerMetadataRoutes(routes: Hono<LibraryEnv>) {
   })
 
   routes.post('/metadata/refreshes', async (c) => {
-    const preferences = await requestMetadataRefresh(c.get('deps'), credentialsSecret(c))
-    c.header('Location', new URL('/api/metadata/preferences', c.req.url).toString())
-    return c.json(preferences, 201)
+    return backgroundTaskRunCreated(c, 'refresh-library-metadata', await requestMetadataRefresh(c.get('deps')))
   })
 }

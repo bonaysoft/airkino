@@ -16,6 +16,7 @@ import {
   syncDueImportLists,
   syncEnabledConnectors,
 } from '@server/modules/subscriptions'
+import { RECORDED_JOB_KINDS } from '@shared/jobs'
 import { type AppDeps, createDeps, storageCredentialsSecret } from './composition'
 import type { Env } from './env'
 import { purgeRemovedMembers } from './modules/identity'
@@ -56,7 +57,7 @@ const actions: Record<BackgroundTaskStep, (context: ActionContext) => Promise<un
   'purge-expired-release-searches': ({ deps }) => deps.releaseSearchesRepo.purgeExpired(Date.now(), 1_000),
   'purge-finished-jobs': ({ deps }) =>
     deps.jobsRepo.purgeFinished(
-      ['background_task', 'subscription_check', 'event_delivery'],
+      ['background_task', 'subscription_check', 'event_delivery', ...RECORDED_JOB_KINDS],
       Date.now() - JOB_HISTORY_MS,
     ),
   'purge-expired-leases': ({ deps }) => deps.leases.purgeExpired(Date.now()),

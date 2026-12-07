@@ -76,6 +76,7 @@ const hosted = downloader({
 })
 
 const joinCode: DownloaderJoinCode = {
+  id: '01900000-0000-7000-8000-0000000000aa',
   joinCode: 'akj_new_join_code_value',
   instanceUrl: 'https://airkino.example.com',
   expiresAt: '2026-12-01T00:00:00.000Z',
@@ -326,12 +327,19 @@ describe('Admin › Downloads › Nodes', () => {
     server.use(
       http.post('/api/license/syncs', () => {
         synced = true
-        return HttpResponse.json({
-          manageUrl: 'https://cloud.test/instances',
-          instanceId: 'ins_1',
-          services: [],
-          syncedAt: new Date().toISOString(),
-        })
+        return HttpResponse.json(
+          {
+            id: crypto.randomUUID(),
+            syncedAt: new Date().toISOString(),
+            license: {
+              manageUrl: 'https://cloud.test/instances',
+              instanceId: 'ins_1',
+              services: [],
+              syncedAt: new Date().toISOString(),
+            },
+          },
+          { status: 201 },
+        )
       }),
     )
     renderApp('/admin/downloaders')

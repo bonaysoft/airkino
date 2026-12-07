@@ -22,3 +22,5 @@ export function moveEntry<T>(entries: readonly T[], from: number, to: number): T
   next.splice(Math.max(0, Math.min(to, next.length)), 0, moved as T)
   return next
 }
+
+export const AUDIO_ITEM_TYPES = ['Audio', 'MusicAlbum', 'AudioBook'] as const

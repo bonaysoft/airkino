@@ -5,6 +5,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { server } from '@/test/msw'
+import { paged } from '@/test/paged'
 import { renderApp } from '@/test/render-app'
 import { readsChinese } from './books-discover'
 
@@ -79,7 +80,7 @@ function serveLists() {
         library: [held],
       }),
     ),
-    http.get('/api/book-library/books', () => HttpResponse.json({ items: [held] })),
+    http.get('/api/book-library/books', () => HttpResponse.json(paged({ items: [held] }))),
     http.get('/api/charts/:chart/entries', ({ params, request }) => {
       const url = new URL(request.url)
       asked.push(url)

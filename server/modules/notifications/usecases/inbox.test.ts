@@ -66,7 +66,7 @@ describe('the inbox', () => {
       )
     }
     expect(context.inboxRepo.rows).toHaveLength(1)
-    const page = await listInbox(context, 'alice', { language: 'en' })
+    const page = await listInbox(context, 'alice', { limit: 20, offset: 0 }, 'en')
     expect(page.items).toEqual([
       expect.objectContaining({
         title: 'New episodes',

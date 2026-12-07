@@ -72,6 +72,58 @@ export async function enqueueJob<Payload>(
   return { job: held as Job<Payload>, created: false }
 }
 
+export interface FinishedJob<Payload, Result> {
+  id?: string
+  kind: JobKind
+  payload: Payload
+  status: 'succeeded' | 'failed'
+  result?: Result
+  error?: string
+  requestedByUserId?: string | null
+}
+
+export async function recordFinishedJob<Payload, Result>(
+  deps: Pick<JobsDeps, 'jobsRepo'>,
+  input: FinishedJob<Payload, Result>,
+  now = Date.now(),
+): Promise<Job<Payload, never, Result>> {
+  const job: Job<Payload, never, Result> = {
+    id: input.id ?? generateUuidV7(now),
+    kind: input.kind,
+    dedupeKey: null,
+    payload: input.payload,
+    progress: null,
+    status: input.status,
+    attempts: 1,
+    runAfter: now,
+    leaseOwner: null,
+    leaseExpiresAt: null,
+    result: input.result ?? null,
+    error: input.error ?? null,
+    requestedByUserId: input.requestedByUserId ?? null,
+    startedAt: now,
+    finishedAt: now,
+    createdAt: now,
+    updatedAt: now,
+  }
+  if (!(await deps.jobsRepo.insert(job as Job))) throw new Error(`The ${input.kind} record was not stored.`)
+  return job
+}
+
+export async function readJob<Payload, Result>(
+  deps: Pick<JobsDeps, 'jobsRepo'>,
+  kind: JobKind,
+  id: string,
+): Promise<Job<Payload, unknown, Result> | null> {
+  const job = await deps.jobsRepo.get(id)
+  return job?.kind === kind ? (job as Job<Payload, unknown, Result>) : null
+}
+
+export const recordedJobHandler: JobHandler = async () => ({
+  status: 'failed',
+  error: 'A recorded job is finished when it is stored and is never run.',
+})
+
 export async function latestJob(deps: Pick<JobsDeps, 'jobsRepo'>, kind: JobKind, dedupeKey: string) {
   const [job] = await deps.jobsRepo.listRecentByKeys(kind, [dedupeKey], 1)
   return job ?? null

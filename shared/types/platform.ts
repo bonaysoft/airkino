@@ -54,7 +54,14 @@ export interface CloudServiceGrant {
   limits: Record<string, number>
 }
 
+export interface LicenseSync {
+  id: string
+  syncedAt: string
+  license: InstanceLicense
+}
+
 export interface InstanceClaim {
+  id: string
   userCode: string
   verificationUri: string
   verificationUriComplete: string

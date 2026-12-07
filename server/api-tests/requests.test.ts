@@ -44,7 +44,7 @@ function api(path: string, session: Session, init: RequestInit = {}, runEnv: typ
 async function signIn(name: string, role: 'user' | 'admin'): Promise<Session> {
   const userId = crypto.randomUUID()
   const token = crypto.randomUUID()
-  const now = new Date().toISOString()
+  const _now = new Date().toISOString()
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO users (id, name, role, disabled, created_at, updated_at)
@@ -280,6 +280,18 @@ describe('requests API', () => {
       ['doubanbook:author:4561353', 'author', 'auto', 'all', 'ebook'],
       ['openlibrary:author:OL31353A', 'author', 'auto', 'new', 'both'],
     ])
+    const second = await api('/api/subscriptions?subject=author&page=2&pageSize=1', alice)
+    expect(second.headers.get('Link')).toContain('page=1&pageSize=1>; rel="prev"')
+    expect(second.headers.get('Link')).not.toContain('rel="next"')
+    expect(await second.json()).toMatchObject({
+      items: [expect.objectContaining({ subject: 'author' })],
+      pagination: { page: 2, pageSize: 1, totalItems: 2, totalPages: 2 },
+    })
+    expect(await (await api('/api/subscriptions/doubanbook:author:4561353', alice)).json()).toMatchObject({
+      subjectKey: 'doubanbook:author:4561353',
+      scope: 'all',
+    })
+    expect((await api('/api/subscriptions/doubanbook:author:4561353', bob)).status).toBe(404)
     expect((await api('/api/subscriptions/openlibrary:author:OL31353A', alice, { method: 'DELETE' })).status).toBe(204)
     expect((await authors()).map((item) => item.subjectKey)).toEqual(['doubanbook:author:4561353'])
     const bobs = (await (await api('/api/subscriptions?subject=author', bob)).json()) as { items: unknown[] }
@@ -714,6 +726,12 @@ describe('requests API', () => {
       Date.now(),
     )
     expect(await (await api(`/api/requests/${asked.id}`, admin)).json()).toMatchObject({ fulfilmentDetail: null })
+    const searched = await api(`/api/requests/${asked.id}/fulfilment`, alice, { method: 'DELETE' })
+    expect(searched.status).toBe(204)
+    expect(await (await api(`/api/requests/${asked.id}`, alice)).json()).toMatchObject({
+      status: 'approved',
+      fulfilmentMessage: null,
+    })
   })
 
   it('a release an administrator picks starts the download for the requester, who can cancel it [spec: requests/manual-pick, requests/cancel]', async () => {

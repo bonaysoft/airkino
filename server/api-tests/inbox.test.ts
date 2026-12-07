@@ -161,10 +161,13 @@ describe('The inbox', () => {
     const first = await inbox(alice)
     expect(first.items).toHaveLength(20)
     expect(first.unreadCount).toBe(25)
-    const next = await api(`/api/account/inbox/messages?language=en&before=${first.pagination.nextCursor}`, alice)
+    expect(first.pagination).toEqual({ page: 1, pageSize: 20, totalItems: 25, totalPages: 2 })
+    const next = await api('/api/account/inbox/messages?language=en&page=2&pageSize=20', alice)
+    expect(next.headers.get('Link')).toContain('page=1&pageSize=20>; rel="prev"')
+    expect(next.headers.get('Link')).not.toContain('rel="next"')
     const second = (await next.json()) as InboxPage
     expect(second.items.map((message) => message.text.split(' ')[0])).toEqual(['T4', 'T3', 'T2', 'T1', 'T0'])
-    expect(second.pagination.nextCursor).toBe(null)
+    expect(second.pagination).toEqual({ page: 2, pageSize: 20, totalItems: 25, totalPages: 2 })
   })
 
   it('keeps 90 days and at most 500 messages', async () => {

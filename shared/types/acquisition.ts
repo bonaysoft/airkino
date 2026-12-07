@@ -290,9 +290,18 @@ export interface DownloaderNode {
 }
 
 export interface DownloaderJoinCode {
+  id: string
   joinCode: string
   instanceUrl: string
   expiresAt: string
+}
+
+export interface DownloaderJoinCodeStatus {
+  id: string
+  downloaderId: string
+  expiresAt: string
+  usedAt: string | null
+  revokedAt: string | null
 }
 
 export interface NodePublicKey {
@@ -314,6 +323,7 @@ export type DownloaderJoinInput =
 
 export interface DownloaderJoinResult {
   downloaderId: string
+  links: { node: string }
   sessionUrl: string
   nodeKeyThumbprint: string
 }

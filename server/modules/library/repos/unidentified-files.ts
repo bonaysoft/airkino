@@ -1,7 +1,7 @@
 import { storages, storageUnidentifiedFiles } from '@server/db/schema'
 import type { StorageScanFileMatch } from '@shared/types/library'
 import type { StorageScanFileMedia } from '@shared/types/storage'
-import { and, asc, eq, isNull } from 'drizzle-orm'
+import { and, asc, count, eq, isNull } from 'drizzle-orm'
 import type { StorageScanFileRecord, UnidentifiedFilesRepo } from '../ports'
 import type { Db } from './jf'
 
@@ -65,20 +65,33 @@ export function createUnidentifiedFilesRepo(db: Db): UnidentifiedFilesRepo {
     },
 
     async list(input) {
+      const where = and(
+        eq(storageUnidentifiedFiles.status, input.status),
+        live,
+        input.storageId ? eq(storageUnidentifiedFiles.storageId, input.storageId) : undefined,
+      )
+      const [rows, [{ total } = { total: 0 }]] = await Promise.all([
+        db
+          .select({ file: storageUnidentifiedFiles })
+          .from(storageUnidentifiedFiles)
+          .innerJoin(storages, liveStorage)
+          .where(where)
+          .orderBy(asc(storageUnidentifiedFiles.createdAt), asc(storageUnidentifiedFiles.id))
+          .limit(input.limit)
+          .offset(input.offset),
+        db.select({ total: count() }).from(storageUnidentifiedFiles).innerJoin(storages, liveStorage).where(where),
+      ])
+      return { items: rows.map((row) => toRecord(row.file)), total }
+    },
+
+    async countByStorage(status) {
       const rows = await db
-        .select({ file: storageUnidentifiedFiles })
+        .select({ storageId: storageUnidentifiedFiles.storageId, total: count() })
         .from(storageUnidentifiedFiles)
         .innerJoin(storages, liveStorage)
-        .where(
-          and(
-            eq(storageUnidentifiedFiles.status, input.status),
-            live,
-            input.storageId ? eq(storageUnidentifiedFiles.storageId, input.storageId) : undefined,
-          ),
-        )
-        .orderBy(asc(storageUnidentifiedFiles.createdAt), asc(storageUnidentifiedFiles.id))
-        .limit(input.limit)
-      return rows.map((row) => toRecord(row.file))
+        .where(and(eq(storageUnidentifiedFiles.status, status), live))
+        .groupBy(storageUnidentifiedFiles.storageId)
+      return Object.fromEntries(rows.map((row) => [row.storageId, row.total]))
     },
 
     async resolve(id, patch) {

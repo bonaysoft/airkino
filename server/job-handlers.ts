@@ -1,4 +1,4 @@
-import { backgroundTaskHandler, eventDeliveryHandler } from '@server/modules/platform'
+import { backgroundTaskHandler, eventDeliveryHandler, recordedJobHandler } from '@server/modules/platform'
 import { runConnectorSyncJob, runImportListSyncJob } from '@server/modules/subscriptions'
 import { backgroundTaskAction } from './background-task-actions'
 import { type AppDeps, eventSubscribers, storageCredentialsSecret } from './composition'
@@ -27,6 +27,9 @@ export function jobHandlers(env: Env, deps: AppDeps, trace?: TraceContext): JobH
       eventSubscribers(deps, () => storageCredentialsSecret(env)),
       cooldown,
     ),
+    notification_test: recordedJobHandler,
+    license_sync: recordedJobHandler,
+    license_claim: recordedJobHandler,
   }
 }
 

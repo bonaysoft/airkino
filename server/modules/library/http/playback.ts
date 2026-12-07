@@ -1,6 +1,6 @@
 import { zValidator } from '@hono/zod-validator'
 import { ResourceNotFoundError } from '@server/kernel/errors'
-import { problem } from '@server/kernel/http'
+import { boundedCollection, problem } from '@server/kernel/http'
 import { credentialsSecret } from '@server/modules/storage'
 import { PLAYER_KINDS } from '@shared/types/library'
 import type { Hono } from 'hono'
@@ -30,7 +30,7 @@ export function registerPlaybackRoutes(routes: Hono<LibraryEnv>) {
         (subtitleId) => `${api}/subtitles/${encodeURIComponent(subtitleId)}/vtt`,
       )
       c.header('Cache-Control', 'private, no-store')
-      return c.json({ items })
+      return c.json(boundedCollection(items))
     } catch (error) {
       if (error instanceof ResourceNotFoundError) return problem(c, 404, 'not-found', error.message)
       throw error

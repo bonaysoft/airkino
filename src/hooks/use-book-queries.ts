@@ -1,3 +1,4 @@
+import type { BookLibraryFilter } from '@shared/book-library'
 import type { BookFormat, LibraryBook, LibraryBookDetails, LibraryBookFile } from '@shared/types/library'
 import type {
   BookAnnotation,
@@ -6,7 +7,7 @@ import type {
   BookProgressInput,
   LibraryStateItem,
 } from '@shared/types/shelf'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { type AudiobookChapter, type AudiobookSession, useMusicPlayer } from '@/contexts/music-player'
 import {
@@ -14,9 +15,11 @@ import {
   deleteBookAnnotation,
   getBookPageState,
   getLibraryBook,
+  listAllLibraryBooks,
   listBookAnnotations,
   listLibraryBooks,
   listLibraryBooksByAuthor,
+  nextPage,
   saveBookProgress,
   updateBookAnnotation,
 } from '@/lib/api'
@@ -24,8 +27,18 @@ import { pollUnlessLive } from '@/lib/live'
 import { type FileChapter, httpRangeReader, readM4bChapters } from '@/lib/m4b-chapters'
 import { queryKeys } from '@/lib/query-keys'
 
-export function useLibraryBooks() {
-  return useQuery({ queryKey: queryKeys.books.drive.books, queryFn: listLibraryBooks })
+export function useLibraryBooks(filter: BookLibraryFilter) {
+  return useInfiniteQuery({
+    queryKey: [...queryKeys.books.drive.books, 'page', filter],
+    queryFn: ({ pageParam }) => listLibraryBooks({ ...filter, page: pageParam }),
+    initialPageParam: 1,
+    getNextPageParam: nextPage,
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function useAllLibraryBooks() {
+  return useQuery({ queryKey: [...queryKeys.books.drive.books, 'all'], queryFn: listAllLibraryBooks })
 }
 
 export function useLibraryBooksByAuthor(authorId: string) {

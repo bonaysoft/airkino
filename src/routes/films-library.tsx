@@ -8,6 +8,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { CollectionCard } from '@/components/collections/collection-card'
+import { LoadMore } from '@/components/load-more'
 import {
   EmptyList,
   FilmsHeader,
@@ -38,7 +39,9 @@ export function FilmsLibraryPage() {
     !showCollections,
   )
   const collections = useCollections(showCollections)
-  const items = titles.data?.items ?? []
+  const pages = titles.data?.pages ?? []
+  const items = pages.flatMap((page) => page.items)
+  const totalTitles = pages[0]?.pagination.totalItems ?? 0
 
   function update(key: string, value: string, fallback: string) {
     setParams(
@@ -65,7 +68,7 @@ export function FilmsLibraryPage() {
     { value: 'rating', label: t('filmsSortRating') },
     { value: 'title', label: t('filmsSortTitle') },
   ]
-  const genres = titles.data?.genres ?? []
+  const genres = pages[0]?.genres ?? []
 
   const kindSegments = (
     <Segments
@@ -81,7 +84,7 @@ export function FilmsLibraryPage() {
     return (
       <>
         <FilmsHeader tab="library" />
-        <FilterBar count={collections.data ? t('collectionsCount', { count: list.length }) : null}>
+        <FilterBar count={collections.data ? t('collectionsCount', { count: collections.data.totalItems }) : null}>
           {kindSegments}
         </FilterBar>
         {collections.isPending ? <PosterGridSkeleton /> : null}
@@ -94,6 +97,7 @@ export function FilmsLibraryPage() {
             ))}
           </PosterGrid>
         ) : null}
+        <LoadMore list={collections} />
       </>
     )
   }
@@ -105,7 +109,7 @@ export function FilmsLibraryPage() {
   return (
     <>
       <FilmsHeader tab="library" />
-      <FilterBar count={titles.data ? t('filmsCount', { count: items.length }) : null}>
+      <FilterBar count={titles.data ? t('filmsCount', { count: totalTitles }) : null}>
         {kindSegments}
         <FilterMenu
           label={t('filmsGenre')}
@@ -142,6 +146,7 @@ export function FilmsLibraryPage() {
           ))}
         </PosterGrid>
       ) : null}
+      <LoadMore list={titles} className="mt-6 mb-10" />
     </>
   )
 }

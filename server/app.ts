@@ -11,7 +11,6 @@ import { COMMUNITY_LIMITS, PRO_REQUIRED_PROBLEM } from '@shared/editions'
 import { type Context, Hono, type MiddlewareHandler } from 'hono'
 import { type AppDeps, createDeps } from './composition'
 import {
-  collectionEnvelopeMiddleware,
   conditionalRequestMiddleware,
   logRequestFailure,
   normalizeProblemMiddleware,
@@ -114,7 +113,6 @@ app.route('/', signInBackdropRoutes)
 app.route('/', authRoutes)
 
 const routes = new Hono<AppEnv>()
-routes.use('*', collectionEnvelopeMiddleware)
 routes.use(
   '*',
   conditionalRequestMiddleware((c, request) => {

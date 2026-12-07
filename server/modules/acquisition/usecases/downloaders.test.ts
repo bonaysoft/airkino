@@ -465,6 +465,7 @@ describe('download node joins', () => {
       downloaderId: 'dl-1',
       sessionUrl: 'wss://airkino.test/api/downloaders/dl-1/session',
       nodeKeyThumbprint: 'thumb-a',
+      links: { node: 'https://airkino.test/api/downloaders/dl-1/nodes/thumb-a' },
     })
     expect(fake.record().node).toEqual({
       id: expect.any(String),
@@ -584,6 +585,7 @@ describe('download node joins', () => {
       downloaderId: 'dl-1',
       sessionUrl: 'wss://airkino.test/api/downloaders/dl-1/session',
       nodeKeyThumbprint: 'thumb-a',
+      links: { node: 'https://airkino.test/api/downloaders/dl-1/nodes/thumb-a' },
     })
     expect(fake.record().node).toMatchObject({ keyThumbprint: 'thumb-a', nodeName: 'nas' })
     expect(fake.record().config.credentials).toEqual({ keep: 'v' })

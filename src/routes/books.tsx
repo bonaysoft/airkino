@@ -1,7 +1,7 @@
 import { bookAuthorIdFromKey } from '@shared/book-address'
+import { BOOK_LIBRARY_FORMATS, BOOK_LIBRARY_SORTS, BOOK_READING_STATES } from '@shared/book-library'
 import type { BookFormat, LibraryBook } from '@shared/types/library'
 import type { LibraryStateItem } from '@shared/types/shelf'
-import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import {
@@ -14,6 +14,7 @@ import {
 } from '@/components/books/book-format'
 import { BookPoster, BooksHeader, booksTabPaths } from '@/components/books/books-chrome'
 import { FollowedGrid } from '@/components/follows/followed-grid'
+import { LoadMore } from '@/components/load-more'
 import {
   EmptyList,
   FilterBar,
@@ -26,12 +27,10 @@ import { useLibrary } from '@/contexts/library'
 import { useLibraryBooks } from '@/hooks/use-book-queries'
 import { useSubscriptions } from '@/hooks/use-subscription-queries'
 
-const FORMAT_FILTERS = ['all', 'ebook', 'audiobook'] as const
-const STATE_FILTERS = ['reading', 'finished', 'unread'] as const
-const SORTS = ['added', 'recent', 'title', 'author'] as const
+const FORMAT_FILTERS = BOOK_LIBRARY_FORMATS
+const STATE_FILTERS = BOOK_READING_STATES
+const SORTS = BOOK_LIBRARY_SORTS
 const SAVED_VIEWS = ['books', 'authors'] as const
-type BookSort = (typeof SORTS)[number]
-type StateFilter = (typeof STATE_FILTERS)[number]
 
 export function BooksLibraryPage() {
   const { t } = useTranslation()
@@ -40,24 +39,11 @@ export function BooksLibraryPage() {
   const state = pick(params.get('state'), [...STATE_FILTERS, ''] as const, '')
   const subject = params.get('subject') ?? ''
   const sort = pick(params.get('sort'), SORTS, 'added')
-  const books = useLibraryBooks()
-  const all = books.data ?? []
-
-  const subjects = useMemo(
-    () => [...new Set(all.flatMap((book) => book.subjects))].sort((a, b) => a.localeCompare(b)),
-    [all],
-  )
-  const items = sortBooks(
-    all.filter(
-      (book) =>
-        (format === 'all' || book.formats.includes(format)) &&
-        (!subject || book.subjects.includes(subject)) &&
-        (!state || readingState(book, format) === state),
-    ),
-    sort,
-  )
-  const count = (value: (typeof FORMAT_FILTERS)[number]) =>
-    value === 'all' ? all.length : all.filter((book) => book.formats.includes(value)).length
+  const books = useLibraryBooks({ format, state: state || undefined, subject: subject || undefined, sort })
+  const first = books.data?.pages[0]
+  const items = books.data?.pages.flatMap((page) => page.items) ?? []
+  const subjects = first?.subjects ?? []
+  const count = (value: (typeof FORMAT_FILTERS)[number]) => first?.formatCounts[value] ?? 0
 
   function update(key: string, value: string, fallback: string) {
     setParams(
@@ -71,19 +57,19 @@ export function BooksLibraryPage() {
     )
   }
 
-  const empty = books.data && books.data.length === 0
+  const empty = first && first.formatCounts.all === 0
   if (empty) return <Navigate to={booksTabPaths.discover} replace />
   return (
     <>
       <BooksHeader tab="library" />
-      <FilterBar count={books.data ? t('bookCount', { count: items.length }) : null}>
+      <FilterBar count={first ? t('bookCount', { count: first.pagination.totalItems }) : null}>
         <Segments
           label={t('bookFormat')}
           value={format}
           options={FORMAT_FILTERS.map((value) => ({
             value,
             label: value === 'all' ? t('all') : t(value),
-            count: books.data ? count(value) : undefined,
+            count: first ? count(value) : undefined,
           }))}
           onChange={(value) => update('format', value, 'all')}
         />
@@ -113,7 +99,7 @@ export function BooksLibraryPage() {
       </FilterBar>
       {books.isPending ? <PosterGridSkeleton /> : null}
       {books.error ? <EmptyList>{t('bookLibraryFailed')}</EmptyList> : null}
-      {books.data && items.length === 0 ? <EmptyList>{t('bookFilteredEmpty')}</EmptyList> : null}
+      {first && items.length === 0 ? <EmptyList>{t('bookFilteredEmpty')}</EmptyList> : null}
       {items.length > 0 ? (
         <PosterGrid label={t('filmsTabLibrary')}>
           {items.map((book) => (
@@ -129,6 +115,7 @@ export function BooksLibraryPage() {
           ))}
         </PosterGrid>
       ) : null}
+      <LoadMore list={books} className="mt-6 mb-10" />
     </>
   )
 }
@@ -146,25 +133,6 @@ export function libraryLine(
   return `${formats} · ${t(format === 'audiobook' ? 'bookListenedPercent' : 'bookReadPercent', { percent })}`
 }
 
-function readingState(book: LibraryBook, format: (typeof FORMAT_FILTERS)[number]): StateFilter {
-  const formats = format === 'all' ? book.formats : [format]
-  if (formats.some((item) => isFinished(book, item))) return 'finished'
-  if (formats.some((item) => progressPercent(book, item) !== null)) return 'reading'
-  return 'unread'
-}
-
-function sortBooks(books: LibraryBook[], sort: BookSort): LibraryBook[] {
-  const copy = [...books]
-  if (sort === 'title') return copy.sort((a, b) => a.title.localeCompare(b.title))
-  if (sort === 'author') return copy.sort((a, b) => (a.authors[0] ?? '').localeCompare(b.authors[0] ?? ''))
-  if (sort === 'recent') {
-    const last = (book: LibraryBook) =>
-      book.progress.reduce((max, item) => (item.updatedAt > max ? item.updatedAt : max), '')
-    return copy.sort((a, b) => last(b).localeCompare(last(a)) || b.addedAt.localeCompare(a.addedAt))
-  }
-  return copy.sort((a, b) => b.addedAt.localeCompare(a.addedAt))
-}
-
 export function BooksSavedPage() {
   const { t } = useTranslation()
   const [params, setParams] = useSearchParams()
@@ -172,7 +140,7 @@ export function BooksSavedPage() {
   const { items, loading } = useLibrary()
   const saved = items.filter((item) => item.kind === 'book' && item.savedAt)
   const authors = useSubscriptions('author', view === 'authors')
-  const authorTotal = authors.data?.length
+  const authorTotal = authors.data?.totalItems
   const count =
     view === 'authors'
       ? authorTotal === undefined

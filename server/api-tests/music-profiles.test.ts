@@ -107,7 +107,10 @@ describe('music profile links', () => {
     })
     expect(linked.status).toBe(201)
     const connector = (await linked.json()) as { id: string }
-    expect(linked.headers.get('location')).toBe(`/api/connectors/${connector.id}`)
+    expect(linked.headers.get('location')).toBe(`https://airkino.test/api/connectors/${connector.id}`)
+    const read = await api(`/api/connectors/${connector.id}`, member)
+    expect(read.status).toBe(200)
+    expect(await read.json()).toEqual(connector)
     expect(connector).toMatchObject({
       kind: 'netease',
       externalAccountId: '32953014',

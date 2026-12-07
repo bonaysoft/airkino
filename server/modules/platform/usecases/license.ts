@@ -1,3 +1,4 @@
+import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import type { CloudRegistration, CloudRegistrationKey } from '@shared/settings'
 import {
   HOSTED_DOWNLOAD_SERVICE,
@@ -5,6 +6,7 @@ import {
   type HostedRefusal,
   type InstanceClaim,
   type InstanceLicense,
+  type LicenseSync,
 } from '@shared/types/platform'
 import { ConnectorCredentialsUnreadableError } from '../domain/connector-credentials'
 import {
@@ -14,10 +16,13 @@ import {
   CloudUnavailableError,
   type Events,
   type HostedAttach,
+  type Job,
+  type JobsRepo,
   type Licensing,
   type SiteSettings,
 } from '../ports'
 import { defineEvent } from './events'
+import { readJob, recordFinishedJob } from './jobs'
 
 export interface LicenseDeps {
   siteSettings: SiteSettings
@@ -102,17 +107,56 @@ function hostedFailureError({ reason, message }: HostedFailureRecord): Error {
   return new Error(message)
 }
 
-export async function startClaim(deps: LicenseDeps, now = Date.now()): Promise<InstanceClaim> {
+type RecordingDeps = LicenseDeps & { jobsRepo: JobsRepo }
+
+export async function createLicenseSync(deps: RecordingDeps, now = Date.now()): Promise<LicenseSync> {
+  const license = await syncLicense(deps, now)
+  const job = await recordFinishedJob<Record<string, never>, InstanceLicense>(
+    deps,
+    { kind: 'license_sync', payload: {}, status: 'succeeded', result: license },
+    now,
+  )
+  return toLicenseSync(job)
+}
+
+export async function getLicenseSync(deps: Pick<RecordingDeps, 'jobsRepo'>, id: string): Promise<LicenseSync | null> {
+  const job = await readJob<Record<string, never>, InstanceLicense>(deps, 'license_sync', id)
+  return job ? toLicenseSync(job) : null
+}
+
+function toLicenseSync(job: Job<unknown, unknown, InstanceLicense>): LicenseSync {
+  return {
+    id: job.id,
+    syncedAt: new Date(job.finishedAt ?? job.createdAt).toISOString(),
+    license: job.result as InstanceLicense,
+  }
+}
+
+export async function getClaim(
+  deps: Pick<RecordingDeps, 'jobsRepo'>,
+  id: string,
+  now = Date.now(),
+): Promise<InstanceClaim | null> {
+  const job = await readJob<Record<string, never>, InstanceClaim>(deps, 'license_claim', id)
+  const claim = job?.result
+  return claim && Date.parse(claim.expiresAt) > now ? claim : null
+}
+
+export async function startClaim(deps: RecordingDeps, now = Date.now()): Promise<InstanceClaim> {
   const { licensing } = deps
   const { registration, key } = await registeredKey(deps, licensing.cloud, now)
   try {
-    const claim = await withRegistration(deps, licensing, key, registration, now, () => licensing.cloud.claim(key))
-    return {
-      userCode: claim.userCode,
-      verificationUri: claim.verificationUri,
-      verificationUriComplete: claim.verificationUriComplete,
-      expiresAt: new Date(now + claim.expiresIn * 1000).toISOString(),
+    const started = await withRegistration(deps, licensing, key, registration, now, () => licensing.cloud.claim(key))
+    const id = generateUuidV7(now)
+    const claim: InstanceClaim = {
+      id,
+      userCode: started.userCode,
+      verificationUri: started.verificationUri,
+      verificationUriComplete: started.verificationUriComplete,
+      expiresAt: new Date(now + started.expiresIn * 1000).toISOString(),
     }
+    await recordFinishedJob(deps, { id, kind: 'license_claim', payload: {}, status: 'succeeded', result: claim }, now)
+    return claim
   } catch (error) {
     if (error instanceof CloudRefusedError && error.reason === 'instance-claimed') {
       await syncLicense(deps, now).catch(() => undefined)

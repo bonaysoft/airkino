@@ -9,6 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { localChartCountry } from '@/routes/music-discover'
 import { globalSearchHandler } from '@/test/global-search'
 import { server } from '@/test/msw'
+import { paged } from '@/test/paged'
+import { pageOf } from '@/test/pages'
 import { renderApp } from '@/test/render-app'
 
 const OK = 'b1392450-e666-3926-a536-22c65f834433'
@@ -208,19 +210,26 @@ function serveLibrary(likedSongs: MusicCollectionDetails['tracks'] = []) {
       }),
     ),
     http.get('/api/music-library/albums', () =>
-      HttpResponse.json({
-        items: [album(okKey, 'OK Computer'), album(kidAKey, 'Kid A', { releaseYear: '2000', genres: ['electronic'] })],
-      }),
+      HttpResponse.json(
+        paged({
+          items: [
+            album(okKey, 'OK Computer'),
+            album(kidAKey, 'Kid A', { releaseYear: '2000', genres: ['electronic'] }),
+          ],
+        }),
+      ),
     ),
     http.get('/api/music-library/artists', () =>
-      HttpResponse.json({
-        items: [
-          { artistKey: RADIOHEAD, name: 'Radiohead', albumCount: 2, trackCount: 4, coverUrl: null },
-        ] satisfies LibraryArtist[],
-      }),
+      HttpResponse.json(
+        paged({
+          items: [
+            { artistKey: RADIOHEAD, name: 'Radiohead', albumCount: 2, trackCount: 4, coverUrl: null },
+          ] satisfies LibraryArtist[],
+        }),
+      ),
     ),
     http.get('/api/music-library/tracks', () =>
-      HttpResponse.json({ items: [...okTracks, track('t3', kidAKey, 1, 'Everything In Its Right Place')] }),
+      HttpResponse.json(paged({ items: [...okTracks, track('t3', kidAKey, 1, 'Everything In Its Right Place')] })),
     ),
     http.get('/api/music-library/albums/:key', ({ params }) =>
       params.key === okKey
@@ -441,8 +450,9 @@ describe('Music', () => {
 
     await act(() => router.navigate('/music/saved?view=songs'))
     const saved = await screen.findByRole('region', { name: 'Songs' })
-    expect(await within(saved).findByText('Paranoid Android')).toBeInTheDocument()
-    fireEvent.click(await within(saved).findByRole('button', { name: 'Play Paranoid Android' }))
+    const play = await within(saved).findByRole('button', { name: 'Play Paranoid Android' })
+    expect(within(saved).getByText('Paranoid Android')).toBeInTheDocument()
+    fireEvent.click(play)
     const bar = await screen.findByRole('region', { name: 'Now playing' })
     expect(within(bar).getByText('Paranoid Android')).toBeInTheDocument()
   })
@@ -607,11 +617,13 @@ describe('Music', () => {
     const { router } = renderApp('/music/saved?view=playlists', { role: 'user' })
     server.use(
       http.get('/api/library/music/collections', ({ request }) =>
-        HttpResponse.json({
-          items: new URL(request.url).searchParams.has('kind')
-            ? []
-            : [collection({ id: 'np-1', title: '跑步歌单', trackCount: 30 })],
-        }),
+        HttpResponse.json(
+          paged({
+            items: new URL(request.url).searchParams.has('kind')
+              ? []
+              : [collection({ id: 'np-1', title: '跑步歌单', trackCount: 30 })],
+          }),
+        ),
       ),
     )
 
@@ -620,7 +632,7 @@ describe('Music', () => {
     expect(link).toHaveAttribute('href', '/library/music/playlists/np-1')
     expect(within(lists).getByText('30 songs · saltbo')).toBeInTheDocument()
 
-    server.use(http.get('/api/playlists', () => HttpResponse.json({ items: [] })))
+    server.use(http.get('/api/playlists', () => HttpResponse.json(pageOf([]))))
     await act(() => router.navigate('/playlists?kind=music'))
     const mine = await screen.findByRole('region', { name: 'Playlists' })
     expect(await within(mine).findByRole('link', { name: /跑步歌单/ })).toHaveAttribute(
@@ -928,7 +940,7 @@ describe('Music', () => {
     server.use(
       http.get('/api/subscriptions', ({ request }) => {
         expect(new URL(request.url).searchParams.get('subject')).toBe('artist')
-        return HttpResponse.json({ items: follows })
+        return HttpResponse.json(pageOf(follows))
       }),
       http.delete('/api/subscriptions/:key', ({ params }) => {
         const key = decodeURIComponent(String(params.key))
@@ -956,8 +968,8 @@ describe('Music', () => {
 
   it('redirects to Discover when the music library is empty [spec: library/empty-opens-discover]', async () => {
     server.use(
-      http.get('/api/music-library/albums', () => HttpResponse.json({ items: [] })),
-      http.get('/api/library/music/collections', () => HttpResponse.json({ items: [] })),
+      http.get('/api/music-library/albums', () => HttpResponse.json(paged({ items: [] }))),
+      http.get('/api/library/music/collections', () => HttpResponse.json(paged({ items: [] }))),
       http.get('/api/catalog/music', () =>
         HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 24, totalItems: 0, totalPages: 0 } }),
       ),
@@ -1349,7 +1361,7 @@ describe('Music addresses', () => {
         }),
       ),
       http.get('/api/music-library/tracks', () =>
-        HttpResponse.json({ items: [{ ...okTracks[1], recordingKey: paranoidKey }] }),
+        HttpResponse.json(paged({ items: [{ ...okTracks[1], recordingKey: paranoidKey }] })),
       ),
       http.get('/api/catalog/albums/:key', () =>
         HttpResponse.json(

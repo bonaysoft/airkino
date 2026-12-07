@@ -9,6 +9,7 @@ import '@/i18n'
 import type { RequestHandler } from 'msw'
 import type { SessionUser } from '@/lib/identity'
 import { appRoutes } from '@/routes/router'
+import { paged } from '@/test/paged'
 
 type SessionBody = Record<string, unknown> | (() => Record<string, unknown>)
 
@@ -37,7 +38,7 @@ export function renderRoutes(
     )
   }
   if (!serves('/api/library/states')) {
-    server.use(http.get('/api/library/states', () => HttpResponse.json({ items: [] })))
+    server.use(http.get('/api/library/states', () => HttpResponse.json(paged({ items: [] }))))
   }
   if (!serves('/auth/backdrops')) {
     server.use(http.get('/auth/backdrops', () => HttpResponse.json({ items: [] })))
@@ -62,7 +63,7 @@ export function renderRoutes(
             },
       ),
     ),
-    http.get('/api/library/music/collections', () => HttpResponse.json({ items: [] })),
+    http.get('/api/library/music/collections', () => HttpResponse.json(paged({ items: [] }))),
   )
   if (!serves('/api/requests')) {
     server.use(
@@ -74,7 +75,11 @@ export function renderRoutes(
   if (!serves('/api/account/inbox/messages')) {
     server.use(
       http.get('/api/account/inbox/messages', () =>
-        HttpResponse.json({ items: [], unreadCount: 0, pagination: { pageSize: 20, nextCursor: null } }),
+        HttpResponse.json({
+          items: [],
+          unreadCount: 0,
+          pagination: { page: 1, pageSize: 20, totalItems: 0, totalPages: 0 },
+        }),
       ),
     )
   }

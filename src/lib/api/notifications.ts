@@ -7,7 +7,7 @@ import type {
   NotificationEvent,
   NotificationLanguage,
   NotificationRoutes,
-  NotificationTestResult,
+  NotificationTest,
   NotificationWebhookSecret,
 } from '@shared/types/notifications'
 import { apiRequest, jsonBody, mergePatch, query } from './client'
@@ -34,7 +34,7 @@ export async function deleteNotificationChannel(id: string) {
 }
 
 export async function testNotificationChannel(id: string) {
-  return apiRequest<NotificationTestResult>(`/api/notifications/channels/${id}/tests`, 'Failed to send a test.', {
+  return apiRequest<NotificationTest>(`/api/notifications/channels/${id}/tests`, 'Failed to send a test.', {
     method: 'POST',
   })
 }
@@ -66,7 +66,7 @@ export async function deleteMemberNotifications() {
 }
 
 export async function testMemberNotifications() {
-  return apiRequest<NotificationTestResult>('/api/account/notification-channel/tests', 'Failed to send a test.', {
+  return apiRequest<NotificationTest>('/api/account/notification-channel/tests', 'Failed to send a test.', {
     method: 'POST',
   })
 }
@@ -85,9 +85,9 @@ export async function getMemberNotificationWebhookSecret() {
   )
 }
 
-export async function listInboxMessages(input: { before?: string | null; language: NotificationLanguage }) {
+export async function listInboxMessages(input: { page: number; language: NotificationLanguage }) {
   return apiRequest<InboxPage>(
-    `/api/account/inbox/messages${query({ before: input.before ?? undefined, language: input.language })}`,
+    `/api/account/inbox/messages${query({ page: input.page, language: input.language })}`,
     'Failed to load your messages.',
   )
 }

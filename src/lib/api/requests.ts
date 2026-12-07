@@ -75,12 +75,10 @@ export function cancelRequest(id: string): Promise<void> {
   })
 }
 
-export function searchRequestNow(id: string) {
-  return apiRequest<RequestSummary>(
-    `/api/requests/${encodeURIComponent(id)}/searches`,
-    'Failed to search for the request.',
-    { method: 'POST' },
-  )
+export function searchRequestNow(id: string): Promise<void> {
+  return apiRequest(`/api/requests/${encodeURIComponent(id)}/fulfilment`, 'Failed to search for the request.', {
+    method: 'DELETE',
+  })
 }
 
 export async function listRequestReleases(id: string): Promise<RequestRelease[]> {

@@ -19,7 +19,7 @@ import {
   createMemorySiteSettingsRepo,
 } from '@server/modules/platform/testing'
 import type { EventDelivery } from '@server/modules/platform/usecases/events'
-import { getLicense, startClaim } from '@server/modules/platform/usecases/license'
+import { getClaim, getLicense, startClaim } from '@server/modules/platform/usecases/license'
 import { createSecretSealer } from '@server/modules/platform/usecases/secret-sealer'
 import { createSiteSettings } from '@server/modules/platform/usecases/site-settings'
 import type { CloudAccount, CloudLicense, CloudService } from '@shared/settings'
@@ -160,7 +160,7 @@ function setup(
     () => [on(licenseSynced, 'acquisition.follow-license', (synced) => followLicense(withEvents, synced, NOW))],
     () => NOW,
   )
-  const withEvents = { ...deps, events } as unknown as Deps
+  const withEvents = { ...deps, events, jobsRepo } as unknown as Deps & { jobsRepo: typeof jobsRepo }
   return {
     deps: withEvents,
     jobsRepo,
@@ -371,7 +371,9 @@ describe('license sync', () => {
 describe('claims (ADR 0011)', () => {
   it('registers first, then returns the cloud’s code, link and expiry', async () => {
     const t = setup()
-    expect(await startClaim(t.deps, NOW)).toEqual({
+    const claim = await startClaim(t.deps, NOW)
+    expect(claim).toEqual({
+      id: expect.any(String),
       userCode: 'WDJB-MJHT',
       verificationUri: 'https://cloud.test/claim',
       verificationUriComplete: 'https://cloud.test/claim?code=WDJB-MJHT',
@@ -379,6 +381,8 @@ describe('claims (ADR 0011)', () => {
     })
     expect(t.cloud.register).toHaveBeenCalledOnce()
     expect(t.cloud.claim).toHaveBeenCalledOnce()
+    await expect(getClaim(t.deps, claim.id, NOW)).resolves.toEqual(claim)
+    await expect(getClaim(t.deps, claim.id, Date.parse(claim.expiresAt))).resolves.toBeNull()
   })
 
   it('registers again and retries when the cloud no longer knows the key', async () => {

@@ -38,13 +38,18 @@ async function createDownloader(cookie: string): Promise<string> {
     body: JSON.stringify({ description: 'Node', kind: 'airkino_agent', credentials: {}, options: {}, enabled: true }),
   })
   expect(created.status).toBe(201)
-  return ((await created.json()) as { id: string }).id
+  const { id } = (await created.json()) as { id: string }
+  expect(created.headers.get('Location')).toBe(`${ORIGIN}/api/downloaders/${id}`)
+  expect((await apiFetch(`/api/downloaders/${id}`, { cookie })).status).toBe(200)
+  return id
 }
 
 async function issueJoinCode(cookie: string, downloaderId: string) {
   const issued = await apiFetch(`/api/downloaders/${downloaderId}/join-codes`, { method: 'POST', cookie })
   expect(issued.status).toBe(201)
-  return (await issued.json()) as { joinCode: string; instanceUrl: string; expiresAt: string }
+  const code = (await issued.json()) as { id: string; joinCode: string; instanceUrl: string; expiresAt: string }
+  expect(issued.headers.get('Location')).toBe(`${ORIGIN}/api/downloaders/${downloaderId}/join-codes/${code.id}`)
+  return code
 }
 
 async function join(key: NodeKey, joinCode: string, extra: { proofKey?: NodeKey } = {}) {
@@ -125,13 +130,31 @@ describe('download nodes', () => {
     expect(ttl).toBeGreaterThan(24 * 3_600_000 - 60_000)
     expect(ttl).toBeLessThanOrEqual(24 * 3_600_000)
 
+    const codePath = `/api/downloaders/${downloaderId}/join-codes/${code.id}`
+    const unused = await apiFetch(codePath, { cookie })
+    expect(unused.status).toBe(200)
+    expect(await unused.json()).toEqual({
+      id: code.id,
+      downloaderId,
+      expiresAt: code.expiresAt,
+      usedAt: null,
+      revokedAt: null,
+    })
+
     const joined = await join(key, code.joinCode)
     expect(joined.status).toBe(201)
+    const nodeUrl = `${ORIGIN}/api/downloaders/${downloaderId}/nodes/${key.thumbprint}`
     expect(await joined.json()).toEqual({
       downloaderId,
       sessionUrl: `wss://airkino.test/api/downloaders/${downloaderId}/session`,
       nodeKeyThumbprint: key.thumbprint,
+      links: { node: nodeUrl },
     })
+    expect(joined.headers.get('Location')).toBe(nodeUrl)
+    const node = await apiFetch(new URL(nodeUrl).pathname, { cookie })
+    expect(node.status).toBe(200)
+    expect(await node.json()).toMatchObject({ keyThumbprint: key.thumbprint, nodeName: 'nas', agentVersion: '0.3.0' })
+    expect(await (await apiFetch(codePath, { cookie })).json()).toMatchObject({ usedAt: expect.any(String) })
     const view = (await (await apiFetch(`/api/downloaders/${downloaderId}`, { cookie })).json()) as Record<
       string,
       unknown
@@ -322,6 +345,7 @@ describe('download nodes', () => {
       downloaderId,
       sessionUrl: `wss://airkino.test/api/downloaders/${downloaderId}/session`,
       nodeKeyThumbprint: key.thumbprint,
+      links: { node: `${ORIGIN}/api/downloaders/${downloaderId}/nodes/${key.thumbprint}` },
     })
 
     const keyed = await openSession(downloaderId, await proof(key, 'GET', sessionUrl(downloaderId)))

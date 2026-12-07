@@ -1,3 +1,4 @@
+import type { PageOf, PageWindow } from '@server/kernel/domain/page-window'
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { ResourceNotFoundError } from '@server/kernel/errors'
 import {
@@ -62,9 +63,11 @@ async function toSubscriptions(deps: Deps, records: SubscriptionRecord[]): Promi
 export async function listSubscriptions(
   deps: Deps,
   userId: string,
-  subject?: SubscriptionSubject,
-): Promise<Subscription[]> {
-  return toSubscriptions(deps, await deps.subscriptionsRepo.listForUser(userId, subject ? [subject] : SUBJECTS))
+  subject: SubscriptionSubject | undefined,
+  window: PageWindow,
+): Promise<PageOf<Subscription>> {
+  const page = await deps.subscriptionsRepo.pageForUser(userId, subject ? [subject] : SUBJECTS, window)
+  return { items: await toSubscriptions(deps, page.items), total: page.total }
 }
 
 export async function getSubscription(deps: Deps, userId: string, subjectKey: string): Promise<Subscription | null> {

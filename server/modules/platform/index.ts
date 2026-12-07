@@ -4,6 +4,7 @@ export {
   encryptConnectorPayload,
   validateConnectorCredentialsSecret,
 } from './domain/connector-credentials'
+export { backgroundTaskRunCreated, backgroundTaskRunHref } from './http/background-tasks'
 export type { PlatformRouteDeps } from './http/env'
 export { backgroundTaskRoutes, instanceSettingsRoutes, licenseRoutes, liveRoutes } from './http/routes'
 export {
@@ -29,6 +30,8 @@ export {
   backgroundTaskFailed,
   backgroundTaskHandler,
   FREQUENT_CRON,
+  type QueuedBackgroundTask,
+  queueBackgroundTask,
   runCronTasks,
 } from './usecases/background-tasks'
 export {
@@ -48,6 +51,9 @@ export {
   type JobMessage,
   type JobOutcome,
   latestJob,
+  readJob,
+  recordedJobHandler,
+  recordFinishedJob,
   recoverJobs,
   runJob,
 } from './usecases/jobs'

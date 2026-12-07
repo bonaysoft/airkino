@@ -1,5 +1,6 @@
 import { zValidator } from '@hono/zod-validator'
-import { requireMergePatch } from '@server/kernel/http'
+import { pageQuery, pageResponse, pageWindow, requireMergePatch } from '@server/kernel/http'
+import { PLAYLIST_KINDS, PLAYLIST_ORDERS } from '@shared/types/shelf'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import {
@@ -7,6 +8,7 @@ import {
   createPlaylist,
   deletePlaylist,
   getPlaylist,
+  getPlaylistEntry,
   listPlaylists,
   movePlaylistEntry,
   removePlaylistEntry,
@@ -35,17 +37,23 @@ const playlistInputSchema = z
 const playlistTitlesSchema = z.object({ titles: z.array(playlistTitleSchema).min(1).max(20) }).strict()
 const playlistParamsSchema = z.object({ playlistId: z.string().trim().min(1).max(200) })
 const entryParamsSchema = playlistParamsSchema.extend({ entryId: z.string().trim().min(1).max(200) })
+const playlistsPageQuery = pageQuery({ maxPageSize: 100 }).extend({
+  kind: z.enum(PLAYLIST_KINDS).default('all'),
+  orderBy: z.enum(PLAYLIST_ORDERS).default('updatedAt desc'),
+})
 const entryPatchSchema = z.object({ position: z.number().int().min(0) }).strict()
 
 export function registerPlaylistRoutes(routes: Hono<ShelfEnv>) {
-  routes.get('/playlists', async (c) => {
+  routes.get('/playlists', zValidator('query', playlistsPageQuery), async (c) => {
     c.header('Cache-Control', 'private, no-store')
-    return c.json(await listPlaylists(c.get('deps'), c.get('user').id))
+    const { kind, orderBy, ...page } = c.req.valid('query')
+    const result = await listPlaylists(c.get('deps'), c.get('user').id, { kind, orderBy }, pageWindow(page))
+    return pageResponse(c, page, result.items, result.total)
   })
 
   routes.post('/playlists', zValidator('json', playlistInputSchema), async (c) => {
     const playlist = await createPlaylist(c.get('deps'), c.get('user').id, c.req.valid('json'))
-    c.header('Location', `/api/playlists/${playlist.id}`)
+    c.header('Location', new URL(`/api/playlists/${playlist.id}`, c.req.url).toString())
     return c.json(playlist, 201)
   })
 
@@ -65,11 +73,23 @@ export function registerPlaylistRoutes(routes: Hono<ShelfEnv>) {
     zValidator('json', playlistTitlesSchema),
     async (c) => {
       const { playlistId } = c.req.valid('param')
-      const playlist = await addPlaylistTitles(c.get('deps'), c.get('user').id, playlistId, c.req.valid('json').titles)
-      c.header('Location', new URL(`/api/playlists/${playlistId}`, c.req.url).toString())
+      const { playlist, added } = await addPlaylistTitles(
+        c.get('deps'),
+        c.get('user').id,
+        playlistId,
+        c.req.valid('json').titles,
+      )
+      const [first] = added
+      if (first) c.header('Location', entryHref(c.req.url, playlistId, first.entryId))
       return c.json(playlist, 201)
     },
   )
+
+  routes.get('/playlists/:playlistId/entries/:entryId', zValidator('param', entryParamsSchema), async (c) => {
+    const { playlistId, entryId } = c.req.valid('param')
+    c.header('Cache-Control', 'private, no-store')
+    return c.json(await getPlaylistEntry(c.get('deps'), c.get('user').id, playlistId, entryId))
+  })
 
   routes.patch(
     '/playlists/:playlistId/entries/:entryId',
@@ -90,4 +110,8 @@ export function registerPlaylistRoutes(routes: Hono<ShelfEnv>) {
     await removePlaylistEntry(c.get('deps'), c.get('user').id, playlistId, entryId)
     return c.body(null, 204)
   })
+}
+
+function entryHref(base: string, playlistId: string, entryId: string) {
+  return new URL(`/api/playlists/${playlistId}/entries/${encodeURIComponent(entryId)}`, base).toString()
 }

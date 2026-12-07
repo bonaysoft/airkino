@@ -2,7 +2,7 @@ import type { createDb } from '@server/db/client'
 import { rowsPerStatement } from '@server/db/client'
 import { jfMediaItems, type SubscriptionRow, subscriptionItems, subscriptions, user } from '@server/db/schema'
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm'
 import type { SubscriptionItemRecord, SubscriptionRecord, SubscriptionsRepo } from '../ports'
 
 type Db = ReturnType<typeof createDb>
@@ -36,6 +36,21 @@ export function createSubscriptionsRepo(db: Db): SubscriptionsRepo {
         )
         .orderBy(desc(subscriptions.createdAt), asc(subscriptions.id))
       return rows.map(toRecord)
+    },
+
+    async pageForUser(userId, sources, window) {
+      const owned = and(eq(subscriptions.userId, userId), live, inArray(subscriptions.source, [...sources]))
+      const [rows, [counted]] = await Promise.all([
+        db
+          .select()
+          .from(subscriptions)
+          .where(owned)
+          .orderBy(desc(subscriptions.createdAt), asc(subscriptions.id))
+          .limit(window.limit)
+          .offset(window.offset),
+        db.select({ value: count() }).from(subscriptions).where(owned),
+      ])
+      return { items: rows.map(toRecord), total: counted?.value ?? 0 }
     },
 
     get: byId,

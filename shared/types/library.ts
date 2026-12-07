@@ -281,6 +281,34 @@ export interface LibraryTitles {
   genres: string[]
 }
 
+export interface Pagination {
+  page: number
+  pageSize: number
+  totalItems: number
+  totalPages: number
+}
+
+export interface Paged<T> {
+  items: T[]
+  pagination: Pagination
+}
+
+export type LibraryTitlesPage = Paged<LibraryTitle> & { genres: string[] }
+
+export const MUSIC_LIBRARY_ALBUM_SORTS = ['added', 'title', 'artist'] as const
+export type MusicLibraryAlbumSort = (typeof MUSIC_LIBRARY_ALBUM_SORTS)[number]
+export const MUSIC_LIBRARY_ALBUM_ORDER_BY = {
+  added: 'addedAt desc',
+  title: 'title asc',
+  artist: 'artist asc,releaseYear asc',
+} as const satisfies Record<MusicLibraryAlbumSort, string>
+export type MusicLibraryAlbumOrderBy = (typeof MUSIC_LIBRARY_ALBUM_ORDER_BY)[MusicLibraryAlbumSort]
+export const MUSIC_LIBRARY_ALBUM_ORDERS = Object.values(MUSIC_LIBRARY_ALBUM_ORDER_BY) as [
+  MusicLibraryAlbumOrderBy,
+  ...MusicLibraryAlbumOrderBy[],
+]
+export type LibraryAlbumsPage = Paged<LibraryAlbum> & { genres: string[] }
+
 export interface RecentLibraryTitle extends LibraryTitle {
   newEpisodes: { seasonNumber: number; episodeCount: number } | null
 }

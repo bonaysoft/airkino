@@ -286,6 +286,7 @@ describe('imports', () => {
       verificationUrl: 'https://trakt.tv/activate',
     })
 
+    expect(started.headers.get('Location')).toBe(`https://airkino.test/api/trakt-logins/${login.id}`)
     const checked = await api(`/api/trakt-logins/${login.id}`, member)
     const connected = (await checked.json()) as { status: string; connector: { id: string } }
     expect(connected).toMatchObject({
@@ -423,6 +424,10 @@ describe('imports', () => {
     expect(created.status).toBe(201)
     const list = (await created.json()) as { id: string; title: string }
     expect(list.title).toBe('MDBList someone/best-2020s')
+    const readList = await api(new URL(created.headers.get('Location') as string).pathname, member)
+    expect(readList.status).toBe(200)
+    expect(await readList.json()).toMatchObject({ id: list.id })
+    expect((await api(`/api/import-lists/${list.id}`, admin)).status).toBe(404)
     const again = await api('/api/import-lists', member, {
       method: 'POST',
       body: JSON.stringify({ url: 'https://mdblist.com/lists/someone/best-2020s' }),
@@ -458,7 +463,22 @@ describe('imports', () => {
     expect(await patched.json()).toMatchObject({ frequency: 'weekly', policy: 'save' })
     const synced = await api(`/api/import-lists/${list.id}/syncs`, member, { method: 'POST' })
     expect(synced.status).toBe(201)
-    expect(await drain('subscription_check')).toBe(1)
+    const sync = (await synced.json()) as { id: string }
+    const syncPath = new URL(synced.headers.get('Location') as string).pathname
+    expect(syncPath).toBe(`/api/import-lists/${list.id}/syncs/${sync.id}`)
+    expect(await (await api(syncPath, member)).json()).toMatchObject({
+      id: sync.id,
+      importListId: list.id,
+      status: 'queued',
+    })
+    const pending = await api(`/api/import-lists/${list.id}/syncs`, member, { method: 'POST' })
+    expect(pending.status).toBe(303)
+    expect(new URL(pending.headers.get('Location') as string).pathname).toBe(syncPath)
+    expect(await drain('subscription_check')).toBeGreaterThanOrEqual(1)
+    const finished = await api(syncPath, member)
+    expect(finished.status).toBe(200)
+    expect(await finished.json()).toMatchObject({ id: sync.id, status: 'completed', completedAt: expect.any(String) })
+    expect((await api(syncPath, admin)).status).toBe(404)
     expect(await requestedKeys(member)).toHaveLength(2)
 
     expect((await api(`/api/import-lists/${list.id}`, admin, { method: 'DELETE' })).status).toBe(404)

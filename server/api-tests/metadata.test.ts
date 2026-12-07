@@ -154,9 +154,15 @@ describe('Admin › Metadata', () => {
 
     const refreshed = await request('/api/metadata/refreshes', { method: 'POST', cookie })
     expect(refreshed.status).toBe(201)
-    expect(await refreshed.json()).toMatchObject({
+    const run = (await refreshed.json()) as { id: string }
+    expect(run).toMatchObject({ status: 'queued', trigger: 'manual' })
+    const runPath = new URL(refreshed.headers.get('Location') as string).pathname
+    expect(runPath).toBe(`/api/background-tasks/refresh-library-metadata/runs/${run.id}`)
+    const readRun = await request(runPath, { cookie })
+    expect(readRun.status).toBe(200)
+    expect(await readRun.json()).toMatchObject({ id: run.id })
+    expect(await (await request('/api/metadata/preferences', { cookie })).json()).toMatchObject({
       refreshRequestedAt: expect.any(String),
-      lastRefreshedAt: expect.any(String),
     })
   })
 
@@ -430,6 +436,11 @@ describe('Admin › Metadata › Subtitles', () => {
     await expect(missing.json()).resolves.toMatchObject({ pagination: { page: 1, pageSize: 5 } })
     const again = await request('/api/metadata/subtitles/searches', { method: 'POST', cookie })
     expect(again.status).toBe(201)
-    await expect(again.json()).resolves.toEqual({ queued: expect.any(Number) })
+    const run = (await again.json()) as { id: string }
+    const runPath = new URL(again.headers.get('Location') as string).pathname
+    expect(runPath).toBe(`/api/background-tasks/search-subtitles/runs/${run.id}`)
+    const readRun = await request(runPath, { cookie })
+    expect(readRun.status).toBe(200)
+    expect(await readRun.json()).toMatchObject({ id: run.id, trigger: 'manual' })
   })
 })

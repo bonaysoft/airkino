@@ -1,3 +1,4 @@
+import type { PageOf, PageWindow } from '@server/kernel/domain/page-window'
 import type { UserSettingKey, UserSettingValues } from '@shared/settings'
 import type { AppPasswordKind } from '@shared/types/identity'
 
@@ -89,7 +90,8 @@ export interface AppTokenRecord {
 
 export interface AppPasswordsRepo {
   create(record: AppPasswordRecord, secretHash: string): Promise<void>
-  listForUser(userId: string): Promise<AppPasswordRecord[]>
+  listForUser(userId: string, window: PageWindow): Promise<PageOf<AppPasswordRecord>>
+  getForUser(userId: string, id: string): Promise<AppPasswordRecord | null>
   delete(userId: string, id: string, now: number): Promise<boolean>
   findBySecret(secretHash: string): Promise<{ password: AppPasswordRecord; user: MediaServerUser } | null>
   createSession(input: {

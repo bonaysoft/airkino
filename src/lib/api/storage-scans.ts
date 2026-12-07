@@ -1,4 +1,5 @@
 import type {
+  Paged,
   StorageScan,
   StorageScanCollectionType,
   StorageScanFile,
@@ -24,12 +25,17 @@ export function createStorageScan(input: {
   return apiRequest<StorageScan>('/api/storage-scans', 'Failed to start the scan.', jsonBody(input))
 }
 
-export async function listUnidentifiedFiles(input: { storageId?: string } = {}): Promise<StorageScanFile[]> {
-  const result = await apiRequest<{ items: StorageScanFile[] }>(
-    `/api/storage-scan-files${query(input)}`,
+export type UnidentifiedFilesPage = Paged<StorageScanFile> & { countsByStorage: Record<string, number> }
+
+export function listUnidentifiedFiles(input: {
+  storageId?: string
+  page: number
+  pageSize?: number
+}): Promise<UnidentifiedFilesPage> {
+  return apiRequest<UnidentifiedFilesPage>(
+    `/api/storage-scan-files${query({ storageId: input.storageId, page: input.page, pageSize: input.pageSize ?? 50 })}`,
     'Failed to load the unidentified files.',
   )
-  return result.items
 }
 
 export async function listScanFileCandidates(fileId: string): Promise<StorageScanFileCandidate[]> {

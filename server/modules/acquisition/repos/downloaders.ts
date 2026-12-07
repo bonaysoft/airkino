@@ -257,6 +257,26 @@ export function createDownloadersRepo(db: Db, sealer: SecretSealer): Downloaders
       return rows[0] ?? null
     },
 
+    async getJoinCode(downloaderId, id) {
+      const rows = await db
+        .select({
+          id: downloaderJoinCodes.id,
+          expiresAt: downloaderJoinCodes.expiresAt,
+          usedAt: downloaderJoinCodes.usedAt,
+          revokedAt: downloaderJoinCodes.revokedAt,
+        })
+        .from(downloaderJoinCodes)
+        .where(
+          and(
+            eq(downloaderJoinCodes.id, id),
+            eq(downloaderJoinCodes.downloaderId, downloaderId),
+            isNull(downloaderJoinCodes.deletedAt),
+          ),
+        )
+        .limit(1)
+      return rows[0] ?? null
+    },
+
     async bindNode({ joinCodeId, downloaderId, node, replace, now }) {
       const consumed = await db
         .update(downloaderJoinCodes)

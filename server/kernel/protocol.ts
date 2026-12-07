@@ -170,27 +170,6 @@ function problemSlug(status: number) {
         : `http-${status}`
 }
 
-export const collectionEnvelopeMiddleware: MiddlewareHandler<RequestEnv> = async (c, next) => {
-  await next()
-  if (c.res.status !== 200 || !c.res.headers.get('Content-Type')?.startsWith('application/json')) return
-  const body: unknown = await c.res.clone().json()
-  if (!isWholeCollection(body)) return
-  const headers = new Headers(c.res.headers)
-  headers.delete('Content-Length')
-  const totalItems = body.items.length
-  const pagination = { page: 1, pageSize: totalItems, totalItems, totalPages: 1 }
-  c.res = new Response(JSON.stringify({ ...body, pagination }), { status: 200, headers })
-}
-
-function isWholeCollection(body: unknown): body is { items: unknown[] } {
-  return (
-    typeof body === 'object' &&
-    body !== null &&
-    Array.isArray((body as { items?: unknown }).items) &&
-    !('pagination' in body)
-  )
-}
-
 type CurrentRepresentation = (c: Context<RequestEnv>, request: Request) => Promise<Response>
 
 export function conditionalRequestMiddleware(current: CurrentRepresentation): MiddlewareHandler<RequestEnv> {
@@ -200,15 +179,18 @@ export function conditionalRequestMiddleware(current: CurrentRepresentation): Mi
       const headers = new Headers(c.req.raw.headers)
       headers.delete('If-Match')
       headers.delete('Content-Type')
+      headers.delete('Content-Length')
       const read = await current(c, new Request(c.req.url, { method: 'GET', headers }))
-      const etag = read.headers.get('ETag')
-      if (read.ok && etag && !matchesEtag(ifMatch, etag)) {
+      const etag = read.status === 200 ? read.headers.get('ETag') : null
+      if (!etag || !matchesEtag(ifMatch, etag)) {
         return problem(
           c,
           412,
           'precondition-failed',
           'Precondition failed',
-          'If-Match does not match the current ETag.',
+          etag
+            ? 'If-Match does not match the current ETag.'
+            : 'If-Match was sent, but there is no current representation of this resource to compare it with.',
         )
       }
     }

@@ -107,7 +107,7 @@ function SeriesStage({
   const seasonCount = media.seasons.filter((season) => season.seasonNumber > 0).length
   const getSeasons = () => requestItem({ mediaKey: buildTmdbMediaKey('tv', media.id), kind: 'tv', title: media.title })
   const mediaKey = buildTmdbMediaKey('tv', media.id)
-  const follow = useSubscriptionOf('series', mediaKey)
+  const follow = useSubscriptionOf(mediaKey)
   useMarkFollowSeen(follow)
 
   return (
@@ -393,7 +393,7 @@ function SeasonEpisodes({
   const seasonAvailability = useSeasonAvailability(media.id, season.seasonNumber)
   const playback = useSeriesPlayback(media.id)
   const mediaKey = buildTmdbMediaKey('tv', media.id)
-  const follow = useSubscriptionOf('series', mediaKey)
+  const follow = useSubscriptionOf(mediaKey)
 
   if (!hasAired(season.airDate, today) && !seasonAvailability.data?.episodes.length) {
     return (

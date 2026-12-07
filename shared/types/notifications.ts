@@ -1,3 +1,4 @@
+import type { PageOfItems } from './common'
 export const NOTIFICATION_CHANNEL_KINDS = ['telegram', 'bark', 'wecom', 'email', 'ntfy', 'discord', 'webhook'] as const
 export type NotificationChannelKind = (typeof NOTIFICATION_CHANNEL_KINDS)[number]
 
@@ -111,6 +112,11 @@ export interface NotificationTestResult {
   error: string | null
 }
 
+export interface NotificationTest extends NotificationTestResult {
+  id: string
+  sentAt: string
+}
+
 export interface InboxMessage {
   id: string
   event: NotificationEvent
@@ -121,8 +127,6 @@ export interface InboxMessage {
   createdAt: string
 }
 
-export interface InboxPage {
-  items: InboxMessage[]
+export interface InboxPage extends PageOfItems<InboxMessage> {
   unreadCount: number
-  pagination: { pageSize: number; nextCursor: string | null }
 }

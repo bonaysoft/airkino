@@ -5,6 +5,7 @@ import { HttpResponse, http } from 'msw'
 import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { server } from '@/test/msw'
+import { paged } from '@/test/paged'
 import { LibraryProvider, useLibrary } from './library'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en-US' } }) }))
@@ -18,7 +19,7 @@ function mockLibraryBackend(initial: LibraryStateItem[] = []) {
   const store = new Map(initial.map((item) => [item.mediaKey, item]))
   const now = '2026-06-01T00:00:00.000Z'
   server.use(
-    http.get('/api/library/states', () => HttpResponse.json({ items: [...store.values()] })),
+    http.get('/api/library/states', () => HttpResponse.json(paged({ items: [...store.values()] }))),
     http.put('/api/library/items/:mediaKey', async ({ params, request }) => {
       const mediaKey = decodeURIComponent(params.mediaKey as string)
       const body = (await request.json()) as { status: 'saved' | 'watched'; language: string }

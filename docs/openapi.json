@@ -154,7 +154,8 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-airkino-local-role": "admin",
+        "description": "Bounded collection, returned whole: The background tasks are defined in code."
       }
     },
     "/background-tasks/{taskId}/runs": {
@@ -198,6 +199,100 @@
               },
               "Location": {
                 "$ref": "#/components/headers/Location"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackgroundTaskRun"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-airkino-local-role": "admin"
+      }
+    },
+    "/background-tasks/{taskId}/runs/{runId}": {
+      "get": {
+        "operationId": "getBackgroundTaskRun",
+        "summary": "Read one run of a background task",
+        "tags": [
+          "system"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
               }
             },
             "content": {
@@ -1017,7 +1112,8 @@
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
-        }
+        },
+        "description": "Bounded collection, returned whole: The watch providers of one film in one region."
       }
     },
     "/catalog/series": {
@@ -1486,7 +1582,8 @@
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
-        }
+        },
+        "description": "Bounded collection, returned whole: The watch providers of one series in one region."
       }
     },
     "/catalog/series/{id}/seasons": {
@@ -1580,7 +1677,8 @@
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
-        }
+        },
+        "description": "Bounded collection, returned whole: The seasons of one series."
       }
     },
     "/catalog/series/{id}/seasons/{seasonNumber}": {
@@ -1786,7 +1884,8 @@
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
-        }
+        },
+        "description": "Bounded collection, returned whole: The episodes of one season."
       }
     },
     "/catalog/series/{id}/seasons/{seasonNumber}/episodes/{episodeNumber}": {
@@ -1995,7 +2094,8 @@
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
-        }
+        },
+        "description": "Bounded collection, returned whole: The genres of one media type."
       }
     },
     "/catalog/people": {
@@ -2090,7 +2190,8 @@
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
-        }
+        },
+        "description": "Bounded collection, returned whole: The best matches AirMeta returns for the query in one answer; this search is not paged."
       }
     },
     "/catalog/people/{id}": {
@@ -2290,7 +2391,8 @@
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
-        }
+        },
+        "description": "Bounded collection, returned whole: The credits of one person."
       }
     },
     "/catalog/books": {
@@ -2996,7 +3098,8 @@
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
-        }
+        },
+        "description": "Bounded collection, returned whole: The editions that carry one ISBN."
       }
     },
     "/catalog/book-editions/{mediaKey}": {
@@ -3642,7 +3745,8 @@
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
-        }
+        },
+        "description": "Bounded collection, returned whole: The discs of one album edition."
       }
     },
     "/catalog/album-editions/{mediaKey}/discs/{discNumber}": {
@@ -3830,7 +3934,8 @@
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
-        }
+        },
+        "description": "Bounded collection, returned whole: The tracks of one disc."
       }
     },
     "/catalog/album-editions/{mediaKey}/discs/{discNumber}/tracks/{trackNumber}": {
@@ -4018,7 +4123,8 @@
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
-        }
+        },
+        "description": "Bounded collection, returned whole: The best matches AirMeta returns for the query in one answer; this search is not paged."
       }
     },
     "/catalog/songs": {
@@ -4103,7 +4209,8 @@
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
-        }
+        },
+        "description": "Bounded collection, returned whole: The best matches AirMeta returns for the query in one answer; this search is not paged."
       }
     },
     "/catalog/artists/{mediaKey}": {
@@ -4459,7 +4566,8 @@
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
-        }
+        },
+        "description": "Bounded collection, returned whole: The charts are defined in code."
       }
     },
     "/charts/{chartId}": {
@@ -4947,6 +5055,27 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 200
+            }
           }
         ],
         "responses": {
@@ -4963,7 +5092,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LibraryStateCollection"
+                  "$ref": "#/components/schemas/LibraryStatePage"
                 }
               }
             }
@@ -5103,7 +5232,8 @@
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
-        }
+        },
+        "description": "Bounded collection, returned whole: The entries of a date range of at most the calendar maximum."
       }
     },
     "/library/items/{mediaKey}": {
@@ -5299,6 +5429,27 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
           }
         ],
         "responses": {
@@ -5315,7 +5466,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MusicCollectionCollection"
+                  "$ref": "#/components/schemas/MusicCollectionPage"
                 }
               }
             }
@@ -5999,7 +6150,8 @@
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
-        }
+        },
+        "description": "Bounded collection, returned whole: The connector providers are defined in code."
       }
     },
     "/connectors": {
@@ -6074,7 +6226,8 @@
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
-        }
+        },
+        "description": "Bounded collection, returned whole: One connector per provider for the caller."
       },
       "post": {
         "operationId": "createConnector",
@@ -6159,6 +6312,266 @@
                 "$ref": "#/components/schemas/ConnectorInput"
               }
             }
+          }
+        }
+      }
+    },
+    "/connectors/{id}": {
+      "get": {
+        "operationId": "getConnector",
+        "summary": "Get a connector",
+        "tags": [
+          "connectors"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connector"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateConnector",
+        "summary": "Update a connector",
+        "tags": [
+          "connectors"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connector"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/merge-patch+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectorPatch"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteConnector",
+        "summary": "Delete a connector",
+        "tags": [
+          "connectors"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ConditionalIfMatch"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Resource deleted",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
       }
@@ -6256,7 +6669,8 @@
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
-        }
+        },
+        "description": "Bounded collection, returned whole: The best matches the music platform returns for the query in one answer; this search is not paged."
       }
     },
     "/trakt-logins": {
@@ -6439,6 +6853,27 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
           }
         ],
         "responses": {
@@ -6583,6 +7018,91 @@
       }
     },
     "/import-lists/{id}": {
+      "get": {
+        "operationId": "getImportList",
+        "summary": "Get a followed list",
+        "tags": [
+          "connectors"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
       "patch": {
         "operationId": "updateImportList",
         "summary": "Update a followed list",
@@ -6803,8 +7323,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ImportList"
+                  "$ref": "#/components/schemas/ImportListSync"
                 }
+              }
+            }
+          },
+          "303": {
+            "description": "A sync of this list is already queued or running; Location names it",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
               }
             }
           },
@@ -6844,10 +7378,10 @@
         }
       }
     },
-    "/connectors/{id}": {
-      "patch": {
-        "operationId": "updateConnector",
-        "summary": "Update a connector",
+    "/import-lists/{id}/syncs/{syncId}": {
+      "get": {
+        "operationId": "getImportListSync",
+        "summary": "Read one sync of a followed list",
         "tags": [
           "connectors"
         ],
@@ -6873,7 +7407,13 @@
             }
           },
           {
-            "$ref": "#/components/parameters/ConditionalIfMatch"
+            "name": "syncId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         ],
         "responses": {
@@ -6890,96 +7430,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Connector"
+                  "$ref": "#/components/schemas/ImportListSync"
                 }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "415": {
-            "$ref": "#/components/responses/UnsupportedMediaType"
-          },
-          "422": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalError"
-          },
-          "502": {
-            "$ref": "#/components/responses/BadGateway"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailable"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/merge-patch+json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConnectorPatch"
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "operationId": "deleteConnector",
-        "summary": "Delete a connector",
-        "tags": [
-          "connectors"
-        ],
-        "security": [
-          {
-            "accountSession": []
-          }
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/Traceparent"
-          },
-          {
-            "$ref": "#/components/parameters/Tracestate"
-          },
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          {
-            "$ref": "#/components/parameters/ConditionalIfMatch"
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Resource deleted",
-            "headers": {
-              "Request-Id": {
-                "$ref": "#/components/headers/RequestId"
-              },
-              "Link": {
-                "$ref": "#/components/headers/Link"
               }
             }
           },
@@ -7221,6 +7673,27 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
           }
         ],
         "responses": {
@@ -7237,7 +7710,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MusicCollectionCollection"
+                  "$ref": "#/components/schemas/ConnectorPlaylistPage"
                 }
               }
             }
@@ -7602,7 +8075,8 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-airkino-local-role": "admin",
+        "description": "Bounded collection, returned whole: Configured by an administrator."
       },
       "post": {
         "operationId": "createIndexer",
@@ -8113,7 +8587,8 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-airkino-local-role": "admin",
+        "description": "Bounded collection, returned whole: One entry per indexer an administrator configured."
       }
     },
     "/music-source-platforms": {
@@ -8189,7 +8664,8 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-airkino-local-role": "admin",
+        "description": "Bounded collection, returned whole: The music platforms are defined in code."
       }
     },
     "/music-sources": {
@@ -8265,7 +8741,8 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-airkino-local-role": "admin",
+        "description": "Bounded collection, returned whole: Configured by an administrator."
       }
     },
     "/music-sources/{id}": {
@@ -8531,10 +9008,10 @@
         "x-airkino-local-role": "admin"
       }
     },
-    "/music-sources/{id}/health-checks": {
-      "post": {
-        "operationId": "createMusicSourceHealthCheck",
-        "summary": "Check that a music source's sign-in still works",
+    "/music-sources/{id}/health": {
+      "get": {
+        "operationId": "getMusicSourceHealth",
+        "summary": "Check now that a music source's sign-in still works",
         "tags": [
           "configuration"
         ],
@@ -8561,7 +9038,7 @@
           }
         ],
         "responses": {
-          "201": {
+          "200": {
             "description": "Successful response",
             "headers": {
               "Request-Id": {
@@ -8569,9 +9046,6 @@
               },
               "Link": {
                 "$ref": "#/components/headers/Link"
-              },
-              "Location": {
-                "$ref": "#/components/headers/Location"
               }
             },
             "content": {
@@ -9357,6 +9831,27 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
           }
         ],
         "responses": {
@@ -9618,6 +10113,51 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "genre",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "orderBy",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "addedAt desc",
+                "title asc",
+                "artist asc,releaseYear asc"
+              ],
+              "default": "addedAt desc"
+            }
           }
         ],
         "responses": {
@@ -9634,7 +10174,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LibraryAlbumCollection"
+                  "$ref": "#/components/schemas/LibraryAlbumPage"
                 }
               }
             }
@@ -9693,6 +10233,27 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
           }
         ],
         "responses": {
@@ -9709,7 +10270,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LibraryArtistCollection"
+                  "$ref": "#/components/schemas/LibraryArtistPage"
                 }
               }
             }
@@ -9768,6 +10329,47 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 100
+            }
+          },
+          {
+            "name": "genre",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "description": "Only the songs of albums of this genre."
+          },
+          {
+            "name": "recordingKeys",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only the songs of these recordings: up to 100 MusicBrainz recording media keys, comma-separated."
           }
         ],
         "responses": {
@@ -9784,7 +10386,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LibraryTrackCollection"
+                  "$ref": "#/components/schemas/LibraryTrackPage"
                 }
               }
             }
@@ -9945,6 +10547,27 @@
             "$ref": "#/components/parameters/Tracestate"
           },
           {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 40
+            }
+          },
+          {
             "name": "author",
             "in": "query",
             "required": false,
@@ -9953,6 +10576,59 @@
               "pattern": "^(?:OL[0-9]+A|douban-[1-9][0-9]{0,15})$"
             },
             "description": "Only the books by this author, matched by the author id (never by name)."
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "ebook",
+                "audiobook"
+              ],
+              "default": "all"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "reading",
+                "finished",
+                "unread"
+              ]
+            },
+            "description": "Only the books the caller is reading, has finished, or has not opened, in the chosen format."
+          },
+          {
+            "name": "subject",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "orderBy",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "addedAt desc",
+                "readAt desc",
+                "title asc",
+                "author asc"
+              ],
+              "default": "addedAt desc"
+            }
           }
         ],
         "responses": {
@@ -9969,7 +10645,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LibraryBookCollection"
+                  "$ref": "#/components/schemas/LibraryBookPage"
                 }
               }
             }
@@ -10236,6 +10912,27 @@
               "type": "string",
               "pattern": "^[0-9a-f]{32}$"
             }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 100
+            }
           }
         ],
         "responses": {
@@ -10389,6 +11086,100 @@
       }
     },
     "/book-library/files/{fileId}/annotations/{annotationId}": {
+      "get": {
+        "operationId": "getBookAnnotation",
+        "summary": "Read one highlight and its note",
+        "tags": [
+          "library"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$"
+            }
+          },
+          {
+            "name": "annotationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookAnnotation"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
       "patch": {
         "operationId": "updateBookAnnotation",
         "summary": "Change a highlight's colour or note",
@@ -10683,6 +11474,56 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "video",
+                "music"
+              ],
+              "default": "all"
+            },
+            "description": "Only playlists holding audio (music) or only those holding none (video)."
+          },
+          {
+            "name": "orderBy",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "updatedAt desc",
+                "name asc"
+              ],
+              "default": "updatedAt desc"
+            },
+            "description": "Sort order, with playlist ID as the tie-breaker."
           }
         ],
         "responses": {
@@ -11083,6 +11924,100 @@
       }
     },
     "/playlists/{playlistId}/entries/{entryId}": {
+      "get": {
+        "operationId": "getPlaylistEntry",
+        "summary": "Read one entry of a playlist",
+        "tags": [
+          "library"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "playlistId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaylistEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
       "patch": {
         "operationId": "updatePlaylistEntry",
         "summary": "Move an entry of a playlist",
@@ -11348,7 +12283,8 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-airkino-local-role": "admin",
+        "description": "Bounded collection, returned whole: Created by an administrator, and within the edition limit."
       }
     },
     "/members/{userId}": {
@@ -11687,7 +12623,8 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-airkino-local-role": "admin",
+        "description": "Bounded collection, returned whole: Configured by an administrator."
       },
       "post": {
         "operationId": "createMediaSource",
@@ -12198,7 +13135,8 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-airkino-local-role": "admin",
+        "description": "Bounded collection, returned whole: The metadata add-ons are defined in code."
       }
     },
     "/metadata/addons/{id}": {
@@ -12581,7 +13519,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MetadataPreferences"
+                  "$ref": "#/components/schemas/BackgroundTaskRun"
                 }
               }
             }
@@ -12856,7 +13794,8 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-airkino-local-role": "admin",
+        "description": "Bounded collection, returned whole: The subtitle sources are defined in code."
       }
     },
     "/metadata/subtitles/sources/{id}": {
@@ -13170,7 +14109,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SubtitleSearchQueued"
+                  "$ref": "#/components/schemas/BackgroundTaskRun"
                 }
               }
             }
@@ -13284,7 +14223,8 @@
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
-        }
+        },
+        "description": "Bounded collection, returned whole: Configured by an administrator."
       },
       "post": {
         "operationId": "createDownloader",
@@ -16511,6 +17451,27 @@
             "$ref": "#/components/parameters/Tracestate"
           },
           {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 40
+            }
+          },
+          {
             "name": "language",
             "in": "query",
             "required": false,
@@ -16618,7 +17579,7 @@
       "get": {
         "operationId": "listRecentLibraryTitles",
         "summary": "The drive's newest additions",
-        "description": "Newest first. A series that gained episodes says which season and how many; one that arrived whole reads like a film, by when it was added.",
+        "description": "Newest first. A series that gained episodes says which season and how many; one that arrived whole reads like a film, by when it was added. Bounded collection, returned whole: At most `limit` titles.",
         "tags": [
           "library"
         ],
@@ -16714,7 +17675,7 @@
       "get": {
         "operationId": "listTitleAvailability",
         "summary": "Whether films and series are in the drive, downloading or requested",
-        "description": "Answers up to 50 TMDB films and series in one call, in the order asked. `available` beats `downloading` (any member's download in flight), which beats `requested` (the caller's own open request). A download is `playable` while it streams when the caller started it, administers the instance, or requested what it fulfils.",
+        "description": "Answers up to 50 TMDB films and series in one call, in the order asked. `available` beats `downloading` (any member's download in flight), which beats `requested` (the caller's own open request). A download is `playable` while it streams when the caller started it, administers the instance, or requested what it fulfils. Bounded collection, returned whole: One entry per requested media key, at most the query maximum.",
         "tags": [
           "availability"
         ],
@@ -16894,7 +17855,7 @@
       "get": {
         "operationId": "listContinueWatching",
         "summary": "Films and episodes you stopped partway through",
-        "description": "From the built-in Jellyfin server's play state, which Jellyfin clients share; most recently played first. A series appears once, at the episode played last. Places under half a minute or past nine tenths are left out.",
+        "description": "From the built-in Jellyfin server's play state, which Jellyfin clients share; most recently played first. A series appears once, at the episode played last. Places under half a minute or past nine tenths are left out. Bounded collection, returned whole: At most `limit` titles.",
         "tags": [
           "playback"
         ],
@@ -17479,7 +18440,7 @@
       "get": {
         "operationId": "listFileSubtitles",
         "summary": "Subtitles stored next to a file of the media index",
-        "description": "Only formats a browser can show once turned into WebVTT (SubRip, WebVTT, ASS/SSA) are listed.",
+        "description": "Only formats a browser can show once turned into WebVTT (SubRip, WebVTT, ASS/SSA) are listed. Bounded collection, returned whole: The subtitles stored next to one video.",
         "tags": [
           "playback"
         ],
@@ -18191,7 +19152,8 @@
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
-        }
+        },
+        "description": "Bounded collection, returned whole: Configured by an administrator."
       },
       "post": {
         "tags": [
@@ -18282,6 +19244,91 @@
       }
     },
     "/notifications/channels/{channelId}": {
+      "get": {
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "x-airkino-local-role": "admin",
+        "operationId": "getNotificationChannel",
+        "summary": "Read a notification channel (administrators)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationChannel"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
       "patch": {
         "tags": [
           "configuration"
@@ -18487,7 +19534,7 @@
         ],
         "responses": {
           "201": {
-            "description": "Successful response",
+            "description": "Test sent; ok says whether the channel accepted it",
             "headers": {
               "Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -18502,7 +19549,100 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NotificationTestResult"
+                  "$ref": "#/components/schemas/NotificationTest"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/notifications/channels/{channelId}/tests/{testId}": {
+      "get": {
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "x-airkino-local-role": "admin",
+        "operationId": "getNotificationChannelTest",
+        "summary": "Read the outcome of a test sent through a channel (administrators)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "channelId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "testId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationTest"
                 }
               }
             }
@@ -19072,7 +20212,7 @@
         ],
         "responses": {
           "201": {
-            "description": "Successful response",
+            "description": "Test sent; ok says whether your channel accepted it",
             "headers": {
               "Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -19087,7 +20227,91 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NotificationTestResult"
+                  "$ref": "#/components/schemas/NotificationTest"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/account/notification-channel/tests/{testId}": {
+      "get": {
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "operationId": "getMemberNotificationChannelTest",
+        "summary": "Read the outcome of a test sent to your own channel",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "testId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationTest"
                 }
               }
             }
@@ -19223,24 +20447,10 @@
             "$ref": "#/components/parameters/Tracestate"
           },
           {
-            "name": "before",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "description": "The `nextCursor` of the page before."
-            }
+            "$ref": "#/components/parameters/Page"
           },
           {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 50,
-              "default": 20
-            }
+            "$ref": "#/components/parameters/PageSize"
           },
           {
             "name": "language",
@@ -19499,6 +20709,12 @@
                 "series"
               ]
             }
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PageSizeLarge"
           }
         ],
         "responses": {
@@ -19557,6 +20773,93 @@
       }
     },
     "/subscriptions/{subjectKey}": {
+      "get": {
+        "tags": [
+          "subscriptions"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "operationId": "getSubscription",
+        "summary": "Read how you follow an artist, an author or a series; 404 when you do not follow it",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "subjectKey",
+            "in": "path",
+            "required": true,
+            "description": "The followed media key: `musicbrainz:artist:*`, `openlibrary:author:*`, `doubanbook:author:*`, or `tmdb:tv:*`.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Subscription"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
       "put": {
         "tags": [
           "subscriptions"
@@ -19929,6 +21232,12 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PageSizeLarge"
           }
         ],
         "responses": {
@@ -20073,6 +21382,88 @@
       }
     },
     "/app-passwords/{appPasswordId}": {
+      "get": {
+        "operationId": "getAppPassword",
+        "summary": "Read one of your app passwords, without its secret",
+        "tags": [
+          "app-passwords"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "appPasswordId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppPassword"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
       "delete": {
         "operationId": "deleteAppPassword",
         "summary": "Revoke an app password and sign out the clients that used it",
@@ -20529,6 +21920,27 @@
               "type": "string"
             },
             "description": "One storage only."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
           }
         ],
         "responses": {
@@ -20668,7 +22080,8 @@
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
-        }
+        },
+        "description": "Bounded collection, returned whole: The few titles one file may be."
       }
     },
     "/storage-scan-files/{fileId}/match": {
@@ -21767,93 +23180,6 @@
         }
       }
     },
-    "/requests/{requestId}/searches": {
-      "post": {
-        "operationId": "createRequestSearch",
-        "summary": "Search for a waiting request now instead of at its next search",
-        "tags": [
-          "requests"
-        ],
-        "security": [
-          {
-            "accountSession": []
-          }
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/Traceparent"
-          },
-          {
-            "$ref": "#/components/parameters/Tracestate"
-          },
-          {
-            "name": "requestId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "Search started",
-            "headers": {
-              "Request-Id": {
-                "$ref": "#/components/headers/RequestId"
-              },
-              "Link": {
-                "$ref": "#/components/headers/Link"
-              },
-              "Location": {
-                "$ref": "#/components/headers/Location"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Request"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "415": {
-            "$ref": "#/components/responses/UnsupportedMediaType"
-          },
-          "422": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalError"
-          },
-          "502": {
-            "$ref": "#/components/responses/BadGateway"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailable"
-          }
-        }
-      }
-    },
     "/request-policy": {
       "get": {
         "operationId": "getOwnRequestPolicy",
@@ -22011,7 +23337,8 @@
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
-        }
+        },
+        "description": "Bounded collection, returned whole: The releases one search of the indexers found for one request."
       }
     },
     "/requests/{requestId}/fulfilment": {
@@ -22070,6 +23397,81 @@
                 "schema": {
                   "$ref": "#/components/schemas/Request"
                 }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteRequestFulfilment",
+        "summary": "Drop what a waiting request has found so far and search for it again now instead of at its next search",
+        "tags": [
+          "requests"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Search started",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
               }
             }
           },
@@ -22992,6 +24394,196 @@
         }
       }
     },
+    "/downloaders/{downloaderId}/join-codes/{codeId}": {
+      "get": {
+        "operationId": "getDownloaderJoinCode",
+        "summary": "Read whether a join code is still unused",
+        "description": "The code itself is shown only once, when it is issued.",
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "x-airkino-local-role": "admin",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "downloaderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "codeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloaderJoinCodeStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/downloaders/{downloaderId}/nodes/{keyThumbprint}": {
+      "get": {
+        "operationId": "getDownloaderNode",
+        "summary": "Read the node joined to a downloader with this key",
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "x-airkino-local-role": "admin",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "downloaderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "keyThumbprint",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloaderNode"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/downloaders/joins": {
       "post": {
         "operationId": "createDownloaderJoin",
@@ -23195,7 +24787,7 @@
       "post": {
         "operationId": "createLicenseSync",
         "summary": "Sync this instance’s license with the cloud",
-        "description": "Registers the instance key when needed, syncs the license, and provisions or ends the hosted downloader to match it. Returns the synced license, which is also at `/license`.",
+        "description": "Registers the instance key when needed, syncs the license, and provisions or ends the hosted downloader to match it. Returns the sync with the license it brought, which is then also at `/license`.",
         "tags": [
           "configuration"
         ],
@@ -23215,19 +24807,13 @@
         ],
         "responses": {
           "201": {
-            "description": "Successful response",
+            "description": "License synced",
             "headers": {
               "Request-Id": {
                 "$ref": "#/components/headers/RequestId"
               },
               "Link": {
                 "$ref": "#/components/headers/Link"
-              },
-              "Content-Location": {
-                "schema": {
-                  "type": "string",
-                  "format": "uri"
-                }
               },
               "Location": {
                 "$ref": "#/components/headers/Location"
@@ -23236,7 +24822,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/License"
+                  "$ref": "#/components/schemas/LicenseSync"
                 }
               }
             }
@@ -23292,6 +24878,91 @@
         }
       }
     },
+    "/license/syncs/{syncId}": {
+      "get": {
+        "operationId": "getLicenseSync",
+        "summary": "Read one sync of this instance’s license",
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "x-airkino-local-role": "admin",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "syncId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LicenseSync"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/license/claims": {
       "post": {
         "operationId": "createLicenseClaim",
@@ -23316,7 +24987,7 @@
         ],
         "responses": {
           "201": {
-            "description": "Successful response",
+            "description": "Claim started",
             "headers": {
               "Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -23395,6 +25066,91 @@
                 }
               }
             }
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/license/claims/{claimId}": {
+      "get": {
+        "operationId": "getLicenseClaim",
+        "summary": "Read a claim of this instance while its code is unexpired",
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "x-airkino-local-role": "admin",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "claimId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LicenseClaim"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
           },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
@@ -23690,7 +25446,7 @@
       "get": {
         "operationId": "getDownloaderOrder",
         "summary": "Read the order automatic downloads try the downloaders in",
-        "description": "Admin › Instance shows it beside the instance settings; acquisition keeps it (ADR 0025).",
+        "description": "Admin › Instance shows it beside the instance settings; acquisition keeps it (ADR 0025). Bounded collection, returned whole: The downloaders an administrator configured.",
         "tags": [
           "configuration"
         ],
@@ -24167,9 +25923,113 @@
       }
     },
     "/downloads/{downloadId}/uploads/{uploadId}/part-grants": {
+      "get": {
+        "operationId": "getDownloadUploadPartGrants",
+        "summary": "Read presigned part upload URLs for an open upload session",
+        "description": "Each read signs fresh URLs for the parts named in partNumbers.",
+        "tags": [
+          "downloads"
+        ],
+        "security": [
+          {
+            "uploadBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "downloadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "uploadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "partNumbers",
+            "in": "query",
+            "required": true,
+            "description": "Comma-separated part numbers, at most 50.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,5}(,[1-9][0-9]{0,5}){0,49}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadUploadPartGrants"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
       "post": {
         "operationId": "createDownloadUploadPartGrants",
         "summary": "Issue presigned part upload URLs for an open upload session",
+        "description": "Deprecated: kept for nodes released before getDownloadUploadPartGrants. Location names the equivalent read.",
+        "deprecated": true,
         "tags": [
           "downloads"
         ],
@@ -24273,6 +26133,103 @@
       }
     },
     "/downloads/{downloadId}/uploads/{uploadId}/completion": {
+      "get": {
+        "operationId": "getDownloadUploadCompletion",
+        "summary": "Read a completed upload session",
+        "tags": [
+          "downloads"
+        ],
+        "security": [
+          {
+            "uploadBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "downloadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "uploadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadUploadSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
       "put": {
         "operationId": "replaceDownloadUploadCompletion",
         "summary": "Complete a multipart upload session and finalize the download",
@@ -24412,6 +26369,103 @@
       }
     },
     "/downloads/{downloadId}/uploads/{uploadId}/cancellation": {
+      "get": {
+        "operationId": "getDownloadUploadCancellation",
+        "summary": "Read a canceled upload session",
+        "tags": [
+          "downloads"
+        ],
+        "security": [
+          {
+            "uploadBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "downloadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "uploadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadUploadSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
       "put": {
         "operationId": "replaceDownloadUploadCancellation",
         "summary": "Cancel an open upload session and abort multipart upload",
@@ -24758,7 +26812,8 @@
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
-        }
+        },
+        "description": "Bounded collection, returned whole: The files of one download."
       }
     },
     "/downloads/{downloadId}/files/{fileIdx}/stream": {
@@ -25108,6 +27163,91 @@
           }
         }
       }
+    },
+    "/stremio-addon/tokens/{tokenId}": {
+      "get": {
+        "operationId": "getStremioAddonToken",
+        "summary": "Read the install link of a Stremio addon token while it is the current one",
+        "description": "A token replaced by a later one answers 404.",
+        "tags": [
+          "stremio"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "tokenId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StremioAddonInstall"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -25202,6 +27342,16 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 50,
+          "default": 20
+        }
+      },
+      "PageSizeLarge": {
+        "name": "pageSize",
+        "in": "query",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
           "default": 20
         }
       }
@@ -26566,7 +28716,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -26583,7 +28733,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -26675,6 +28826,29 @@
           "failure"
         ],
         "additionalProperties": false
+      },
+      "Pagination": {
+        "type": "object",
+        "required": [
+          "page",
+          "pageSize",
+          "totalItems",
+          "totalPages"
+        ],
+        "properties": {
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "totalItems": {
+            "type": "integer"
+          },
+          "totalPages": {
+            "type": "integer"
+          }
+        }
       },
       "Problem": {
         "type": "object",
@@ -27043,7 +29217,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -27060,7 +29234,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -27087,7 +29262,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -27104,7 +29279,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -27204,7 +29380,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -27221,7 +29397,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -27248,7 +29425,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -27265,7 +29442,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -27481,7 +29659,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -27498,7 +29676,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -27975,7 +30154,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -27992,7 +30171,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -28019,7 +30199,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -28036,7 +30216,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -28067,7 +30248,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -28084,7 +30265,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -28162,7 +30344,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -28179,7 +30361,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -28920,7 +31103,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -28937,7 +31120,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -29342,7 +31526,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -29359,7 +31543,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -29478,7 +31663,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -29495,7 +31680,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -30827,9 +33013,8 @@
           }
         ]
       },
-      "LibraryStateCollection": {
+      "LibraryStatePage": {
         "type": "object",
-        "additionalProperties": false,
         "required": [
           "items",
           "pagination"
@@ -30849,16 +33034,14 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
-                "const": 1
+                "minimum": 1
               },
               "pageSize": {
                 "type": "integer",
-                "minimum": 0,
-                "description": "The number of items, all on this page."
+                "minimum": 1
               },
               "totalItems": {
                 "type": "integer",
@@ -30866,7 +33049,7 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0
               }
             }
           }
@@ -31071,7 +33254,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -31088,7 +33271,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -31612,6 +33796,20 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MusicCollection"
+            }
+          }
+        }
+      },
+      "MusicCollectionPage": {
+        "type": "object",
+        "required": [
           "items",
           "pagination"
         ],
@@ -31630,16 +33828,14 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
-                "const": 1
+                "minimum": 1
               },
               "pageSize": {
                 "type": "integer",
-                "minimum": 0,
-                "description": "The number of items, all on this page."
+                "minimum": 1
               },
               "totalItems": {
                 "type": "integer",
@@ -31647,7 +33843,49 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0
+              }
+            }
+          }
+        }
+      },
+      "ConnectorPlaylistPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "pagination"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MusicCollection"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "properties": {
+              "page": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "minimum": 0
               }
             }
           }
@@ -31806,7 +34044,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -31823,7 +34061,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -32063,7 +34302,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -32080,7 +34319,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -32193,7 +34433,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -32210,7 +34450,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -32576,7 +34817,6 @@
       },
       "ImportListCollection": {
         "type": "object",
-        "additionalProperties": false,
         "required": [
           "items",
           "pagination"
@@ -32596,24 +34836,18 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
             "properties": {
               "page": {
-                "type": "integer",
-                "const": 1
+                "type": "integer"
               },
               "pageSize": {
-                "type": "integer",
-                "minimum": 0,
-                "description": "The number of items, all on this page."
+                "type": "integer"
               },
               "totalItems": {
-                "type": "integer",
-                "minimum": 0
+                "type": "integer"
               },
               "totalPages": {
-                "type": "integer",
-                "const": 1
+                "type": "integer"
               }
             }
           }
@@ -32752,6 +34986,63 @@
       },
       "ConnectorSyncJobEnvelope": {
         "$ref": "#/components/schemas/ConnectorSyncJob"
+      },
+      "ImportListSync": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "One sync of a followed list, queued as a subscription check.",
+        "required": [
+          "id",
+          "importListId",
+          "status",
+          "error",
+          "createdAt",
+          "startedAt",
+          "completedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "importListId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed"
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "startedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
       },
       "PlaylistSelectionInput": {
         "type": "object",
@@ -33424,7 +35715,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -33441,7 +35732,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -33931,7 +36223,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -33948,7 +36240,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -34121,19 +36414,6 @@
           }
         }
       },
-      "SubtitleSearchQueued": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "queued"
-        ],
-        "properties": {
-          "queued": {
-            "type": "integer",
-            "minimum": 0
-          }
-        }
-      },
       "Indexer": {
         "type": "object",
         "additionalProperties": false,
@@ -34265,7 +36545,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -34282,7 +36562,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -34784,7 +37065,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -34801,7 +37082,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -34998,7 +37280,6 @@
       },
       "CollectionCollection": {
         "type": "object",
-        "additionalProperties": false,
         "required": [
           "items",
           "pagination"
@@ -35018,24 +37299,18 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
             "properties": {
               "page": {
-                "type": "integer",
-                "const": 1
+                "type": "integer"
               },
               "pageSize": {
-                "type": "integer",
-                "minimum": 0,
-                "description": "The number of items, all on this page."
+                "type": "integer"
               },
               "totalItems": {
-                "type": "integer",
-                "minimum": 0
+                "type": "integer"
               },
               "totalPages": {
-                "type": "integer",
-                "const": 1
+                "type": "integer"
               }
             }
           }
@@ -35184,7 +37459,6 @@
       },
       "PlaylistCollection": {
         "type": "object",
-        "additionalProperties": false,
         "required": [
           "items",
           "pagination"
@@ -35204,24 +37478,18 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
             "properties": {
               "page": {
-                "type": "integer",
-                "const": 1
+                "type": "integer"
               },
               "pageSize": {
-                "type": "integer",
-                "minimum": 0,
-                "description": "The number of items, all on this page."
+                "type": "integer"
               },
               "totalItems": {
-                "type": "integer",
-                "minimum": 0
+                "type": "integer"
               },
               "totalPages": {
-                "type": "integer",
-                "const": 1
+                "type": "integer"
               }
             }
           }
@@ -35309,12 +37577,12 @@
           }
         }
       },
-      "LibraryAlbumCollection": {
+      "LibraryAlbumPage": {
         "type": "object",
-        "additionalProperties": false,
         "required": [
           "items",
-          "pagination"
+          "pagination",
+          "genres"
         ],
         "properties": {
           "items": {
@@ -35331,16 +37599,14 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
-                "const": 1
+                "minimum": 1
               },
               "pageSize": {
                 "type": "integer",
-                "minimum": 0,
-                "description": "The number of items, all on this page."
+                "minimum": 1
               },
               "totalItems": {
                 "type": "integer",
@@ -35348,9 +37614,16 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0
               }
             }
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The genres of every album the drive holds, for a genre filter."
           }
         }
       },
@@ -35393,9 +37666,8 @@
           }
         }
       },
-      "LibraryArtistCollection": {
+      "LibraryArtistPage": {
         "type": "object",
-        "additionalProperties": false,
         "required": [
           "items",
           "pagination"
@@ -35415,16 +37687,14 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
-                "const": 1
+                "minimum": 1
               },
               "pageSize": {
                 "type": "integer",
-                "minimum": 0,
-                "description": "The number of items, all on this page."
+                "minimum": 1
               },
               "totalItems": {
                 "type": "integer",
@@ -35432,7 +37702,7 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0
               }
             }
           }
@@ -35564,9 +37834,8 @@
           }
         }
       },
-      "LibraryTrackCollection": {
+      "LibraryTrackPage": {
         "type": "object",
-        "additionalProperties": false,
         "required": [
           "items",
           "pagination"
@@ -35586,16 +37855,14 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
-                "const": 1
+                "minimum": 1
               },
               "pageSize": {
                 "type": "integer",
-                "minimum": 0,
-                "description": "The number of items, all on this page."
+                "minimum": 1
               },
               "totalItems": {
                 "type": "integer",
@@ -35603,7 +37870,7 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0
               }
             }
           }
@@ -35768,7 +38035,7 @@
           }
         }
       },
-      "LibraryBookCollection": {
+      "LibraryBookPage": {
         "type": "object",
         "required": [
           "items",
@@ -35779,6 +38046,33 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/LibraryBook"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "page",
+              "pageSize",
+              "totalItems",
+              "totalPages"
+            ],
+            "properties": {
+              "page": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "totalItems": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalPages": {
+                "type": "integer",
+                "minimum": 0
+              }
             }
           },
           "follow": {
@@ -35792,32 +38086,33 @@
               }
             ]
           },
-          "pagination": {
+          "subjects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Without author: the subjects of every book the drive holds, for a subject filter."
+          },
+          "formatCounts": {
             "type": "object",
+            "description": "Without author: how many books the drive holds in each format.",
             "required": [
-              "page",
-              "pageSize",
-              "totalItems",
-              "totalPages"
+              "all",
+              "ebook",
+              "audiobook"
             ],
-            "description": "This collection is returned whole, as its one page.",
             "properties": {
-              "page": {
-                "type": "integer",
-                "const": 1
-              },
-              "pageSize": {
-                "type": "integer",
-                "minimum": 0,
-                "description": "The number of items, all on this page."
-              },
-              "totalItems": {
+              "all": {
                 "type": "integer",
                 "minimum": 0
               },
-              "totalPages": {
+              "ebook": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0
+              },
+              "audiobook": {
+                "type": "integer",
+                "minimum": 0
               }
             }
           }
@@ -35889,7 +38184,6 @@
       },
       "BookAnnotationCollection": {
         "type": "object",
-        "additionalProperties": false,
         "required": [
           "items",
           "pagination"
@@ -35909,24 +38203,18 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
             "properties": {
               "page": {
-                "type": "integer",
-                "const": 1
+                "type": "integer"
               },
               "pageSize": {
-                "type": "integer",
-                "minimum": 0,
-                "description": "The number of items, all on this page."
+                "type": "integer"
               },
               "totalItems": {
-                "type": "integer",
-                "minimum": 0
+                "type": "integer"
               },
               "totalPages": {
-                "type": "integer",
-                "const": 1
+                "type": "integer"
               }
             }
           }
@@ -36204,6 +38492,110 @@
           }
         }
       },
+      "PlaylistEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "entryId",
+          "kind",
+          "tmdbId",
+          "seasonNumber",
+          "episodeNumber",
+          "title",
+          "episodeTitle",
+          "releaseYear",
+          "overview",
+          "rating",
+          "posterUrl",
+          "backdropUrl",
+          "runtimeSeconds"
+        ],
+        "properties": {
+          "entryId": {
+            "type": "string",
+            "description": "The entry itself (a Jellyfin PlaylistItemId)."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "movie",
+              "episode",
+              "other"
+            ]
+          },
+          "tmdbId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "The film's, or the series' for an episode."
+          },
+          "seasonNumber": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "episodeNumber": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "title": {
+            "type": "string",
+            "description": "The film's or the series' title."
+          },
+          "episodeTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "releaseYear": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "overview": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rating": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "posterUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
+          },
+          "backdropUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
+          },
+          "runtimeSeconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          }
+        }
+      },
       "PlaylistDetails": {
         "type": "object",
         "additionalProperties": false,
@@ -36260,108 +38652,7 @@
           "entries": {
             "type": "array",
             "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "entryId",
-                "kind",
-                "tmdbId",
-                "seasonNumber",
-                "episodeNumber",
-                "title",
-                "episodeTitle",
-                "releaseYear",
-                "overview",
-                "rating",
-                "posterUrl",
-                "backdropUrl",
-                "runtimeSeconds"
-              ],
-              "properties": {
-                "entryId": {
-                  "type": "string",
-                  "description": "The entry itself (a Jellyfin PlaylistItemId)."
-                },
-                "kind": {
-                  "type": "string",
-                  "enum": [
-                    "movie",
-                    "episode",
-                    "other"
-                  ]
-                },
-                "tmdbId": {
-                  "type": [
-                    "integer",
-                    "null"
-                  ],
-                  "minimum": 1,
-                  "description": "The film's, or the series' for an episode."
-                },
-                "seasonNumber": {
-                  "type": [
-                    "integer",
-                    "null"
-                  ],
-                  "minimum": 0
-                },
-                "episodeNumber": {
-                  "type": [
-                    "integer",
-                    "null"
-                  ],
-                  "minimum": 0
-                },
-                "title": {
-                  "type": "string",
-                  "description": "The film's or the series' title."
-                },
-                "episodeTitle": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "releaseYear": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "overview": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "rating": {
-                  "type": [
-                    "number",
-                    "null"
-                  ]
-                },
-                "posterUrl": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "format": "uri"
-                },
-                "backdropUrl": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "format": "uri"
-                },
-                "runtimeSeconds": {
-                  "type": [
-                    "integer",
-                    "null"
-                  ],
-                  "minimum": 0
-                }
-              }
+              "$ref": "#/components/schemas/PlaylistEntry"
             }
           }
         }
@@ -36551,7 +38842,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -36568,7 +38859,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -36679,7 +38971,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -36696,7 +38988,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -36758,7 +39051,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -36775,7 +39068,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -37172,7 +39466,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -37189,7 +39483,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -37592,10 +39887,34 @@
           }
         }
       },
+      "LicenseSync": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "syncedAt",
+          "license"
+        ],
+        "description": "One sync of this instance’s license with the cloud, and the license it brought.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "syncedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "license": {
+            "$ref": "#/components/schemas/License"
+          }
+        }
+      },
       "LicenseClaim": {
         "type": "object",
         "additionalProperties": false,
         "required": [
+          "id",
           "userCode",
           "verificationUri",
           "verificationUriComplete",
@@ -37603,6 +39922,10 @@
         ],
         "description": "A claim of this instance: the code an account holder approves in the cloud, and where.",
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
           "userCode": {
             "type": "string"
           },
@@ -37918,12 +40241,17 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
+          "id",
           "joinCode",
           "instanceUrl",
           "expiresAt"
         ],
         "description": "A one-time join code, valid for 24 hours. `<instanceUrl>#<joinCode>` is the join token.",
         "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
           "joinCode": {
             "type": "string",
             "pattern": "^akj_[A-Za-z0-9_-]{43}$"
@@ -37934,6 +40262,46 @@
           },
           "expiresAt": {
             "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DownloaderJoinCodeStatus": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "downloaderId",
+          "expiresAt",
+          "usedAt",
+          "revokedAt"
+        ],
+        "description": "A join code without its secret: whether it was used or replaced.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "downloaderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "usedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "revokedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time"
           }
         }
@@ -38012,7 +40380,8 @@
         "required": [
           "downloaderId",
           "sessionUrl",
-          "nodeKeyThumbprint"
+          "nodeKeyThumbprint",
+          "links"
         ],
         "properties": {
           "downloaderId": {
@@ -38025,6 +40394,20 @@
           },
           "nodeKeyThumbprint": {
             "type": "string"
+          },
+          "links": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "node"
+            ],
+            "properties": {
+              "node": {
+                "type": "string",
+                "format": "uri",
+                "description": "The joined node, as Location names it."
+              }
+            }
           }
         }
       },
@@ -38050,7 +40433,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -38067,7 +40450,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -38095,7 +40479,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -38112,7 +40496,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -39515,7 +41900,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -39532,7 +41917,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -39671,7 +42057,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -39688,7 +42074,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -39917,14 +42304,20 @@
           }
         }
       },
-      "NotificationTestResult": {
+      "NotificationTest": {
         "type": "object",
         "additionalProperties": false,
         "required": [
+          "id",
           "ok",
-          "error"
+          "error",
+          "sentAt"
         ],
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
           "ok": {
             "type": "boolean"
           },
@@ -39933,6 +42326,10 @@
               "string",
               "null"
             ]
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -40015,23 +42412,24 @@
           },
           "pagination": {
             "type": "object",
-            "additionalProperties": false,
             "required": [
+              "page",
               "pageSize",
-              "nextCursor"
+              "totalItems",
+              "totalPages"
             ],
-            "description": "The inbox pages by cursor, not by page number, because new messages arrive at its top and would shift numbered pages.",
             "properties": {
-              "pageSize": {
-                "type": "integer",
-                "minimum": 1
+              "page": {
+                "type": "integer"
               },
-              "nextCursor": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "description": "Pass as `before` to read the next, older page."
+              "pageSize": {
+                "type": "integer"
+              },
+              "totalItems": {
+                "type": "integer"
+              },
+              "totalPages": {
+                "type": "integer"
               }
             }
           }
@@ -40425,7 +42823,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -40442,7 +42840,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -40562,7 +42961,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -40579,7 +42978,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -40587,11 +42987,10 @@
       },
       "LibraryTitles": {
         "type": "object",
-        "additionalProperties": false,
         "required": [
           "items",
-          "genres",
-          "pagination"
+          "pagination",
+          "genres"
         ],
         "properties": {
           "items": {
@@ -40599,13 +42998,6 @@
             "items": {
               "$ref": "#/components/schemas/LibraryTitle"
             }
-          },
-          "genres": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "The genres of the titles of the chosen kind, for a genre filter."
           },
           "pagination": {
             "type": "object",
@@ -40615,16 +43007,14 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
-                "const": 1
+                "minimum": 1
               },
               "pageSize": {
                 "type": "integer",
-                "minimum": 0,
-                "description": "The number of items, all on this page."
+                "minimum": 1
               },
               "totalItems": {
                 "type": "integer",
@@ -40632,9 +43022,16 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0
               }
             }
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The genres of the titles of the chosen kind, for a genre filter."
           }
         }
       },
@@ -40838,7 +43235,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -40855,7 +43252,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -41061,7 +43459,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -41078,7 +43476,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -41168,7 +43567,6 @@
       },
       "AppPasswordCollection": {
         "type": "object",
-        "additionalProperties": false,
         "required": [
           "items",
           "pagination"
@@ -41181,33 +43579,7 @@
             }
           },
           "pagination": {
-            "type": "object",
-            "required": [
-              "page",
-              "pageSize",
-              "totalItems",
-              "totalPages"
-            ],
-            "description": "This collection is returned whole, as its one page.",
-            "properties": {
-              "page": {
-                "type": "integer",
-                "const": 1
-              },
-              "pageSize": {
-                "type": "integer",
-                "minimum": 0,
-                "description": "The number of items, all on this page."
-              },
-              "totalItems": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "totalPages": {
-                "type": "integer",
-                "const": 1
-              }
-            }
+            "$ref": "#/components/schemas/Pagination"
           }
         }
       },
@@ -41306,7 +43678,6 @@
       },
       "SubscriptionCollection": {
         "type": "object",
-        "additionalProperties": false,
         "required": [
           "items",
           "pagination"
@@ -41326,24 +43697,18 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
             "properties": {
               "page": {
-                "type": "integer",
-                "const": 1
+                "type": "integer"
               },
               "pageSize": {
-                "type": "integer",
-                "minimum": 0,
-                "description": "The number of items, all on this page."
+                "type": "integer"
               },
               "totalItems": {
-                "type": "integer",
-                "minimum": 0
+                "type": "integer"
               },
               "totalPages": {
-                "type": "integer",
-                "const": 1
+                "type": "integer"
               }
             }
           }
@@ -41760,10 +44125,10 @@
       },
       "StorageScanFiles": {
         "type": "object",
-        "additionalProperties": false,
         "required": [
           "items",
-          "pagination"
+          "pagination",
+          "countsByStorage"
         ],
         "properties": {
           "items": {
@@ -41780,16 +44145,14 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
-                "const": 1
+                "minimum": 1
               },
               "pageSize": {
                 "type": "integer",
-                "minimum": 0,
-                "description": "The number of items, all on this page."
+                "minimum": 1
               },
               "totalItems": {
                 "type": "integer",
@@ -41797,9 +44160,17 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0
               }
             }
+          },
+          "countsByStorage": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "How many files each storage holds that scans could not identify, by storage id."
           }
         }
       },
@@ -41854,7 +44225,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -41871,7 +44242,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }
@@ -43133,7 +45505,7 @@
               "totalItems",
               "totalPages"
             ],
-            "description": "This collection is returned whole, as its one page.",
+            "description": "A bounded collection, returned whole as its one page.",
             "properties": {
               "page": {
                 "type": "integer",
@@ -43150,7 +45522,8 @@
               },
               "totalPages": {
                 "type": "integer",
-                "const": 1
+                "minimum": 0,
+                "maximum": 1
               }
             }
           }

@@ -132,8 +132,8 @@ function CoverageSection() {
   const coverage = useQuery({ queryKey: queryKeys.metadata.subtitleCoverage, queryFn: getSubtitleCoverage })
   const again = useMutation({
     mutationFn: searchMissingSubtitlesAgain,
-    onSuccess: async ({ queued }) => {
-      toast.success(t('subtitlesSearchQueued', { count: queued }))
+    onSuccess: async () => {
+      toast.success(t('subtitlesSearchQueued'))
       await queryClient.invalidateQueries({ queryKey: queryKeys.metadata.subtitles })
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : t('subtitlesSaveFailed')),

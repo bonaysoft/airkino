@@ -1,6 +1,7 @@
 import { zValidator } from '@hono/zod-validator'
 import { StaleWriteError } from '@server/kernel/errors'
 import {
+  boundedCollection,
   idParamsSchema,
   isAdministrator,
   problem,
@@ -21,6 +22,8 @@ import {
   deleteDownloader,
   getDownloader,
   getDownloaderChoice,
+  getDownloaderJoinCode,
+  getDownloaderNode,
   InvalidAgentTokenError,
   InvalidJoinCodeError,
   issueDownloaderJoinCode,
@@ -86,7 +89,7 @@ export function registerPublicDownloaderSessionRoutes(routes: Hono<AcquisitionEn
     if (!input.success) return problem(c, 422, 'validation-error', 'Request validation failed')
     try {
       const joined = await joinDownloader(c.get('deps'), input.data, nodeProofRequest(c))
-      c.header('Location', `${new URL(c.req.url).origin}/api/downloaders/${joined.downloaderId}`)
+      c.header('Location', joined.links.node)
       c.header('Cache-Control', 'private, no-store')
       return c.json(joined, 201)
     } catch (error) {
@@ -176,14 +179,16 @@ function invalidNodeProof(c: Context<AcquisitionEnv>) {
 export function registerDownloaderRoutes(routes: Hono<AcquisitionEnv>) {
   routes.get('/downloader-order', requireAdminMiddleware, async (c) => {
     c.header('Cache-Control', 'private, no-store')
-    return c.json(await getDownloaderOrder(c.get('deps')))
+    const { items, ...order } = await getDownloaderOrder(c.get('deps'))
+    return c.json(boundedCollection(items, order))
   })
 
   routes.put('/downloader-order', requireAdminMiddleware, zValidator('json', downloaderOrderSchema), async (c) => {
     try {
       const saved = await setDownloaderOrder(c.get('deps'), c.req.valid('json').order)
       c.header('Cache-Control', 'private, no-store')
-      return c.json(saved)
+      const { items, ...order } = saved
+      return c.json(boundedCollection(items, order))
     } catch (error) {
       if (error instanceof InvalidDownloaderOrderError) {
         return problem(c, 422, 'invalid-downloader-order', 'The downloader order is not valid', error.message)
@@ -195,7 +200,7 @@ export function registerDownloaderRoutes(routes: Hono<AcquisitionEnv>) {
   routes.get('/downloaders', async (c) => {
     const deps = c.get('deps')
     const items = isAdministrator(c) ? await listDownloaders(deps) : await listDownloaderChoices(deps)
-    return c.json({ items })
+    return c.json(boundedCollection(items))
   })
 
   routes.get('/downloaders/:id', zValidator('param', idParamsSchema), async (c) => {
@@ -212,7 +217,7 @@ export function registerDownloaderRoutes(routes: Hono<AcquisitionEnv>) {
       ...data,
       endpoint: data.endpoint ?? '',
     })
-    c.header('Location', `/api/downloaders/${item.id}`)
+    c.header('Location', new URL(`/api/downloaders/${item.id}`, c.req.url).toString())
     return c.json(item, 201)
   })
 
@@ -253,8 +258,34 @@ export function registerDownloaderRoutes(routes: Hono<AcquisitionEnv>) {
       const { downloaderId } = c.req.valid('param')
       const created = await issueDownloaderJoinCode(c.get('deps'), downloaderId, new URL(c.req.url).origin)
       c.header('Cache-Control', 'private, no-store')
-      c.header('Location', new URL(`/api/downloaders/${downloaderId}`, c.req.url).toString())
+      c.header('Location', new URL(`/api/downloaders/${downloaderId}/join-codes/${created.id}`, c.req.url).toString())
       return c.json(created, 201)
+    },
+  )
+
+  routes.get(
+    '/downloaders/:downloaderId/join-codes/:codeId',
+    requireAdminMiddleware,
+    zValidator('param', downloaderIdParamsSchema.extend({ codeId: z.string().min(1) })),
+    async (c) => {
+      const { downloaderId, codeId } = c.req.valid('param')
+      const code = await getDownloaderJoinCode(c.get('deps'), downloaderId, codeId)
+      if (!code) return problem(c, 404, 'not-found', 'Join code not found')
+      c.header('Cache-Control', 'private, no-store')
+      return c.json(code)
+    },
+  )
+
+  routes.get(
+    '/downloaders/:downloaderId/nodes/:keyThumbprint',
+    requireAdminMiddleware,
+    zValidator('param', downloaderIdParamsSchema.extend({ keyThumbprint: z.string().min(1).max(128) })),
+    async (c) => {
+      const { downloaderId, keyThumbprint } = c.req.valid('param')
+      const node = await getDownloaderNode(c.get('deps'), downloaderId, keyThumbprint)
+      if (!node) return problem(c, 404, 'not-found', 'Node not found')
+      c.header('Cache-Control', 'private, no-store')
+      return c.json(node)
     },
   )
 }

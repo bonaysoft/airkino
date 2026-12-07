@@ -1,5 +1,6 @@
 import { zValidator } from '@hono/zod-validator'
-import { pageRepresentation, requireMergePatch } from '@server/kernel/http'
+import { boundedCollection, pageRepresentation, requireMergePatch } from '@server/kernel/http'
+import { backgroundTaskRunCreated } from '@server/modules/platform'
 import { SUBTITLE_RETRY_DAYS, SUBTITLE_RETRY_INTERVALS } from '@shared/types/library'
 import { SUBTITLE_SOURCE_IDS } from '@shared/types/metadata'
 import type { Hono } from 'hono'
@@ -78,7 +79,7 @@ export function registerSubtitleRoutes(routes: Hono<LibraryEnv>) {
 
   routes.get('/metadata/subtitles/sources', async (c) => {
     c.header('Cache-Control', 'private, no-store')
-    return c.json({ items: await listSubtitleSources(c.get('deps')) })
+    return c.json(boundedCollection(await listSubtitleSources(c.get('deps'))))
   })
 
   routes.patch(
@@ -105,8 +106,6 @@ export function registerSubtitleRoutes(routes: Hono<LibraryEnv>) {
   })
 
   routes.post('/metadata/subtitles/searches', async (c) => {
-    const queued = await searchMissingSubtitlesAgain(c.get('deps'))
-    c.header('Location', new URL('/api/metadata/subtitles/missing', c.req.url).toString())
-    return c.json(queued, 201)
+    return backgroundTaskRunCreated(c, 'search-subtitles', await searchMissingSubtitlesAgain(c.get('deps')))
   })
 }

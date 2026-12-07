@@ -1,5 +1,13 @@
 import { zValidator } from '@hono/zod-validator'
-import { pageRepresentation, problem, requireAdminMiddleware, setPageLinks } from '@server/kernel/http'
+import {
+  boundedCollection,
+  pageQuery,
+  pageRepresentation,
+  pageResponse,
+  problem,
+  requireAdminMiddleware,
+  setPageLinks,
+} from '@server/kernel/http'
 import { credentialsSecret } from '@server/modules/storage'
 import { STORAGE_SCAN_COLLECTION_TYPES, type StorageScan, type StorageScanFile } from '@shared/types/library'
 import { Hono } from 'hono'
@@ -25,7 +33,9 @@ const listQuerySchema = z
   .strict()
 const paramsSchema = z.object({ scanId: z.string().uuid() })
 const fileParamsSchema = z.object({ fileId: z.string().uuid() })
-const fileListQuerySchema = z.object({ storageId: z.string().trim().min(1).max(200).optional() }).strict()
+const fileListQuerySchema = pageQuery({ pageSize: 50, maxPageSize: 100 })
+  .extend({ storageId: z.string().trim().min(1).max(200).optional() })
+  .strict()
 const tmdbId = z.number().int().positive()
 const matchSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('movie'), tmdbId }).strict(),
@@ -46,7 +56,7 @@ registerStorageScanFileRoutes(storageScanRoutes)
 function registerStorageScanRoutes(routes: Hono<StorageScanEnv>) {
   routes.post('/storage-scans', requireAdminMiddleware, zValidator('json', createSchema), async (c) => {
     const scan = await createStorageScan(c.get('deps'), { ...c.req.valid('json'), requestedByUserId: c.get('user').id })
-    c.header('Location', `/api/storage-scans/${scan.id}`)
+    c.header('Location', new URL(`/api/storage-scans/${scan.id}`, c.req.url).toString())
     return c.json(representation(scan), 201)
   })
 
@@ -66,15 +76,18 @@ function registerStorageScanRoutes(routes: Hono<StorageScanEnv>) {
 
 function registerStorageScanFileRoutes(routes: Hono<StorageScanEnv>) {
   routes.get('/storage-scan-files', requireAdminMiddleware, zValidator('query', fileListQuerySchema), async (c) => {
-    const items = await listUnidentifiedFiles(c.get('deps'), c.req.valid('query'))
-    return c.json({ items: items.map(fileRepresentation) })
+    const { storageId, ...page } = c.req.valid('query')
+    const result = await listUnidentifiedFiles(c.get('deps'), { storageId, page })
+    return pageResponse(c, page, result.items.map(fileRepresentation), result.total, {
+      countsByStorage: result.countsByStorage,
+    })
   })
 
   routes.get(
     '/storage-scan-files/:fileId/candidates',
     requireAdminMiddleware,
     zValidator('param', fileParamsSchema),
-    async (c) => c.json({ items: await scanFileCandidates(c.get('deps'), c.req.valid('param').fileId) }),
+    async (c) => c.json(boundedCollection(await scanFileCandidates(c.get('deps'), c.req.valid('param').fileId))),
   )
 
   routes.put(

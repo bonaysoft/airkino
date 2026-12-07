@@ -1,14 +1,9 @@
+import type { PageOf, PageWindow } from '@server/kernel/domain/page-window'
 import { ResourceNotFoundError, ResourceUnavailableError } from '@server/kernel/errors'
 import { type CatalogEntry, imageUrl } from '@server/modules/library'
 import { resolveSourceTarget } from '@server/modules/metadata'
 import type { MediaSearchItem } from '@shared/types/metadata'
-import type {
-  CollectionDetails,
-  CollectionPart,
-  CollectionSource,
-  CollectionSummary,
-  Collections,
-} from '@shared/types/shelf'
+import type { CollectionDetails, CollectionPart, CollectionSource, CollectionSummary } from '@shared/types/shelf'
 import { collectionName, collectionPartState } from '../domain/collections'
 import type { CollectionRecord } from '../ports'
 import type { ShelfDeps } from './deps'
@@ -16,20 +11,28 @@ import type { ShelfDeps } from './deps'
 const SOURCE_ORDER: CollectionSource[] = ['smart', 'tmdb', 'manual']
 const SMART_ORDER = ['smart-top-rated', 'smart-recent-added']
 
-export async function listCollections(deps: ShelfDeps): Promise<Collections> {
+export async function listCollections(deps: ShelfDeps, window: PageWindow): Promise<PageOf<CollectionSummary>> {
   const lists = await deps.collectionsRepo.list()
   const rank = (list: { id: string; source: string }) => [
     SOURCE_ORDER.indexOf(collectionSource(list.source)),
     SMART_ORDER.includes(list.id) ? SMART_ORDER.indexOf(list.id) : SMART_ORDER.length,
   ]
+  const ordered = lists
+    .filter((list) => list.itemCount > 0)
+    .sort((a, b) => {
+      const [sourceA = 0, smartA = 0] = rank(a)
+      const [sourceB = 0, smartB = 0] = rank(b)
+      return sourceA - sourceB || smartA - smartB || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
+    })
+  const page = ordered.slice(window.offset, window.offset + window.limit)
+  const firstEntries = await deps.collectionsRepo.firstEntries(
+    page.map((list) => list.id),
+    4,
+  )
   return {
-    items: lists
-      .filter((list) => list.itemCount > 0)
-      .sort((a, b) => {
-        const [sourceA = 0, smartA = 0] = rank(a)
-        const [sourceB = 0, smartB = 0] = rank(b)
-        return sourceA - sourceB || smartA - smartB || a.name.localeCompare(b.name)
-      })
+    total: ordered.length,
+    items: page
+      .map((list) => ({ ...list, firstEntries: firstEntries.get(list.id) ?? [] }))
       .map(
         (list): CollectionSummary => ({
           id: list.id,

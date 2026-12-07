@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
-import { idParamsSchema, requireMergePatch } from '@server/kernel/http'
+import { boundedCollection, idParamsSchema, requireMergePatch } from '@server/kernel/http'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import {
@@ -18,11 +18,11 @@ const musicSourcePatchSchema = z
   .refine((value) => value.enabled !== undefined || value.priority !== undefined)
 
 export function registerMusicSourceRoutes(routes: Hono<AcquisitionEnv>) {
-  routes.get('/music-source-platforms', (c) => c.json({ items: listMusicSourcePlatforms(c.get('deps')) }))
+  routes.get('/music-source-platforms', (c) => c.json(boundedCollection(listMusicSourcePlatforms(c.get('deps')))))
 
   routes.get('/music-sources', async (c) => {
     c.header('Cache-Control', 'private, no-store')
-    return c.json({ items: await listMusicSources(c.get('deps')) })
+    return c.json(boundedCollection(await listMusicSources(c.get('deps'))))
   })
 
   routes.get('/music-sources/:id', zValidator('param', idParamsSchema), async (c) => {
@@ -46,10 +46,9 @@ export function registerMusicSourceRoutes(routes: Hono<AcquisitionEnv>) {
     return c.body(null, 204)
   })
 
-  routes.post('/music-sources/:id/health-checks', zValidator('param', idParamsSchema), async (c) => {
-    const { id } = c.req.valid('param')
-    const check = await checkMusicSourceHealth(c.get('deps'), c.env, id)
-    c.header('Location', new URL(`/api/music-sources/${id}`, c.req.url).toString())
-    return c.json(check, 201)
+  routes.get('/music-sources/:id/health', zValidator('param', idParamsSchema), async (c) => {
+    const check = await checkMusicSourceHealth(c.get('deps'), c.env, c.req.valid('param').id)
+    c.header('Cache-Control', 'private, no-store')
+    return c.json(check)
   })
 }

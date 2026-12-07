@@ -18,8 +18,10 @@ import {
   type DownloaderHealth,
   type DownloaderInput,
   type DownloaderJoinCode,
+  type DownloaderJoinCodeStatus,
   type DownloaderJoinInput,
   type DownloaderJoinResult,
+  type DownloaderNode,
   type DownloaderSummary,
   ENTITLEMENT_ENDED_ERROR,
   HOSTED_DOWNLOADER_KIND,
@@ -254,14 +256,38 @@ export async function issueJoinCode(
 ): Promise<DownloaderJoinCode> {
   const joinCode = `${JOIN_CODE_PREFIX}${randomBase64Url(32)}`
   const expiresAt = now + ttlMs
-  await deps.downloadersRepo.issueJoinCode({
-    id: generateUuidV7(),
-    downloaderId,
-    codeHash: await hashSecret(joinCode),
-    expiresAt,
-    now,
-  })
-  return { joinCode, instanceUrl, expiresAt: new Date(expiresAt).toISOString() }
+  const id = generateUuidV7()
+  await deps.downloadersRepo.issueJoinCode({ id, downloaderId, codeHash: await hashSecret(joinCode), expiresAt, now })
+  return { id, joinCode, instanceUrl, expiresAt: new Date(expiresAt).toISOString() }
+}
+
+export async function getDownloaderJoinCode(
+  deps: Deps,
+  downloaderId: string,
+  id: string,
+): Promise<DownloaderJoinCodeStatus | null> {
+  const code = await deps.downloadersRepo.getJoinCode(downloaderId, id)
+  const iso = (at: number | null) => (at === null ? null : new Date(at).toISOString())
+  return code
+    ? {
+        id: code.id,
+        downloaderId,
+        expiresAt: new Date(code.expiresAt).toISOString(),
+        usedAt: iso(code.usedAt),
+        revokedAt: iso(code.revokedAt),
+      }
+    : null
+}
+
+export async function getDownloaderNode(
+  deps: Deps,
+  downloaderId: string,
+  keyThumbprint: string,
+): Promise<DownloaderNode | null> {
+  const node = (await deps.downloadersRepo.get(downloaderId))?.nodes.find(
+    (item) => item.keyThumbprint === keyThumbprint,
+  )
+  return node ? toNode(node) : null
 }
 
 export async function joinDownloader(
@@ -299,6 +325,7 @@ export async function joinDownloader(
   const origin = new URL(request.url).origin
   return {
     downloaderId: downloader.id,
+    links: { node: `${origin}/api/downloaders/${downloader.id}/nodes/${encodeURIComponent(proof.keyThumbprint)}` },
     sessionUrl: `${toWebSocketOrigin(origin)}/api/downloaders/${downloader.id}/session`,
     nodeKeyThumbprint: proof.keyThumbprint,
   }
@@ -400,6 +427,17 @@ function timingSafeEqualHex(a: string, b: string): boolean {
   return diff === 0
 }
 
+function toNode(node: DownloaderNodeRecord): DownloaderNode {
+  return {
+    keyThumbprint: node.keyThumbprint,
+    nodeName: node.nodeName,
+    joinedAt: node.joinedAt,
+    agentVersion: node.agentVersion,
+    platform: node.platform,
+    lastSeenAt: node.lastSeenAt,
+  }
+}
+
 function toSummary(deps: Deps, record: DownloaderRecord): DownloaderSummary {
   return {
     id: record.id,
@@ -411,16 +449,7 @@ function toSummary(deps: Deps, record: DownloaderRecord): DownloaderSummary {
     healthStatus: record.healthStatus,
     healthMessage: record.healthMessage,
     healthCheckedAt: record.healthCheckedAt,
-    node: record.node
-      ? {
-          keyThumbprint: record.node.keyThumbprint,
-          nodeName: record.node.nodeName,
-          joinedAt: record.node.joinedAt,
-          agentVersion: record.node.agentVersion,
-          platform: record.node.platform,
-          lastSeenAt: record.node.lastSeenAt,
-        }
-      : null,
+    node: record.node ? toNode(record.node) : null,
     usesLegacyToken: !record.node && Boolean(record.config.credentials.tokenHash),
     ...(record.attachment ? { attachment: record.attachment } : {}),
     createdAt: record.createdAt,

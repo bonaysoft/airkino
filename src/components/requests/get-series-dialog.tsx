@@ -63,7 +63,7 @@ function GetSeriesForm({ target, onDone }: { target: GetSeriesTarget; onDone: ()
   const [selected, setSelected] = useState<Set<number> | null>(null)
   const [follow, setFollow] = useState(true)
   const followSeries = useFollow()
-  const followed = useSubscriptionOf('series', target.mediaKey)
+  const followed = useSubscriptionOf(target.mediaKey)
   const offerFollow = airing && followed === null
   const [failure, setFailure] = useState<{ message: string; quota: boolean } | null>(null)
   const quota = policy.data?.weeklyQuotas?.tv

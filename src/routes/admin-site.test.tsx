@@ -71,11 +71,18 @@ function serveEdition(initial: EditionSummary) {
     http.get('/api/downloader-order', () => HttpResponse.json({ items: [] })),
     http.post('/api/license/syncs', () => {
       state.syncs += 1
-      return HttpResponse.json({
-        manageUrl: 'https://cloud.test/instances',
-        services: [],
-        ...(state.edition.account ? { account: state.edition.account } : {}),
-      })
+      return HttpResponse.json(
+        {
+          id: crypto.randomUUID(),
+          syncedAt: new Date().toISOString(),
+          license: {
+            manageUrl: 'https://cloud.test/instances',
+            services: [],
+            ...(state.edition.account ? { account: state.edition.account } : {}),
+          },
+        },
+        { status: 201 },
+      )
     }),
   )
   return state
@@ -242,6 +249,7 @@ describe('Admin › Site', () => {
         claims += 1
         return HttpResponse.json(
           {
+            id: crypto.randomUUID(),
             userCode: 'WDJB-MJHT',
             verificationUri: 'https://cloud.test/claim',
             verificationUriComplete: 'https://cloud.test/claim?code=WDJB-MJHT',

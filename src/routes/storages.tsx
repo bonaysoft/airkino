@@ -55,7 +55,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { useProGate } from '@/features/license/pro-gate'
-import { useStorageScans, useStorages, useStorageUsage, useUnidentifiedFiles } from '@/hooks/use-storage-queries'
+import { useStorageScans, useStorages, useStorageUsage, useUnidentifiedCounts } from '@/hooks/use-storage-queries'
 import { checkStorageHealth, createStorageScan, deleteStorage, getStorage, updateStorage } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
@@ -134,7 +134,7 @@ export function StoragesPage() {
   const matching = searchParams.get('match') === '1'
   const usage = useStorageUsage()
   const scans = useStorageScans()
-  const unidentified = useUnidentifiedFiles()
+  const unidentified = useUnidentifiedCounts()
   const scanRunning = scans.data?.some((scan) => scan.status === 'queued' || scan.status === 'running') ?? false
 
   const wasRunning = useRef(scanRunning)
@@ -362,7 +362,7 @@ export function StoragesPage() {
                   item={item}
                   usage={usage.data?.storages.find((report) => report.storageId === item.id)}
                   scan={scans.data?.find((scan) => scan.storageId === item.id)}
-                  unidentified={unidentified.data?.filter((file) => file.storageId === item.id).length ?? 0}
+                  unidentified={unidentified.data?.[item.id] ?? 0}
                   checking={checkingId === item.id}
                   onCheck={() => void handleHealthCheck(item.id)}
                   onEdit={() => void openEdit(item)}

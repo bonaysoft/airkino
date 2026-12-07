@@ -8,7 +8,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo } from 'reac
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { getTmdbLanguage } from '@/i18n'
-import { listLibraryStates, removeLibraryResource, saveLibraryResource } from '@/lib/api'
+import { apiEveryPage, listLibraryStates, removeLibraryResource, saveLibraryResource } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 
 export type MediaStatus = 'none' | 'saved' | 'watched'
@@ -33,7 +33,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
   const library = useQuery({
     queryKey: queryKeys.library.states,
-    queryFn: async () => (await listLibraryStates()).items,
+    queryFn: () => apiEveryPage(listLibraryStates),
   })
   const items = library.data ?? []
 

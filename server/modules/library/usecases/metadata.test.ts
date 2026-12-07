@@ -5,7 +5,7 @@ import type { MetadataAddonRecord } from '@server/modules/metadata/ports'
 import { listMetadataAddons, updateMetadataAddon } from '@server/modules/metadata/usecases/addons'
 import { inboxDeps } from '@server/modules/notifications/testing'
 import { createMemorySiteSettings } from '@server/modules/platform'
-import { createMemoryLeases } from '@server/modules/platform/testing'
+import { createMemoryJobQueue, createMemoryJobsRepo, createMemoryLeases } from '@server/modules/platform/testing'
 import type { Deps } from '@server/modules/views/usecases/deps'
 import { bookWork } from '@server/test-support/composed-books'
 import { memoryItemCards } from '@server/test-support/item-cards'
@@ -142,6 +142,8 @@ function createDeps(
     mediaProvider,
     itemCards,
     leases: createMemoryLeases(),
+    jobsRepo: createMemoryJobsRepo(),
+    jobQueue: createMemoryJobQueue(),
     musicProvider,
     bookProvider: {
       details: vi.fn(async () => ({ title: "Harry Potter and the Philosopher's Stone", authors: [] })),
@@ -540,12 +542,14 @@ describe('metadata preferences', () => {
     expect(itemCards.listDue).not.toHaveBeenCalled()
   })
 
-  it('asks for a refresh of everything older than now', async () => {
+  it('asks for a refresh of everything older than now, as a run of the refresh task', async () => {
     const { deps, itemCards } = createDeps()
-    const result = await requestMetadataRefresh(deps, 'secret')
-    expect(result.refreshRequestedAt).toEqual(expect.any(String))
-    const requested = Date.parse(result.refreshRequestedAt as string)
-    expect(itemCards.listDue).toHaveBeenCalledWith({ before: requested, airingBefore: requested }, 40)
+    const now = Date.parse('2026-12-01T00:00:00Z')
+    const result = await requestMetadataRefresh(deps, now)
+    expect(result).toMatchObject({ kind: 'accepted', run: { status: 'queued', trigger: 'manual', queuedAt: now } })
+    expect((await getMetadataPreferences(deps)).refreshRequestedAt).toBe(new Date(now).toISOString())
+    await refreshLibraryMetadata(deps, 'secret', new Date(now + 1))
+    expect(itemCards.listDue).toHaveBeenCalledWith({ before: now, airingBefore: now }, 40)
   })
 
   it("keeps each member's own display language, and clears it back to the instance's", async () => {

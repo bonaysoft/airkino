@@ -12,6 +12,8 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { server } from '@/test/msw'
+import { paged } from '@/test/paged'
+import { withPage } from '@/test/pages'
 import { noAvailability, renderApp } from '@/test/render-app'
 
 const DUNE = 693134
@@ -324,7 +326,7 @@ describe('title page', () => {
     let state: LibraryStateItem | null = null
     const writes: string[] = []
     server.use(
-      http.get('/api/library/states', () => HttpResponse.json({ items: state ? [state] : [] })),
+      http.get('/api/library/states', () => HttpResponse.json(paged({ items: state ? [state] : [] }))),
       http.put('/api/library/items/:key', async ({ request }) => {
         const { status } = (await request.json()) as { status: 'saved' | 'watched' }
         writes.push(status)
@@ -458,19 +460,21 @@ describe('title page', () => {
     const created: unknown[] = []
     server.use(
       http.get('/api/playlists', () =>
-        HttpResponse.json({
-          items: [
-            {
-              id: 'pl-1',
-              name: 'Weekend',
-              videoCount: 2,
-              audioCount: 0,
-              covers: [],
-              createdAt: '2026-12-01T00:00:00.000Z',
-              updatedAt: '2026-12-01T00:00:00.000Z',
-            },
-          ],
-        }),
+        HttpResponse.json(
+          withPage({
+            items: [
+              {
+                id: 'pl-1',
+                name: 'Weekend',
+                videoCount: 2,
+                audioCount: 0,
+                covers: [],
+                createdAt: '2026-12-01T00:00:00.000Z',
+                updatedAt: '2026-12-01T00:00:00.000Z',
+              },
+            ],
+          }),
+        ),
       ),
       http.post('/api/playlists/:id/entries', async ({ request, params }) => {
         added.push({ id: params.id, ...((await request.json()) as object) })

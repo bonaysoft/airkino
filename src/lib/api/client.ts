@@ -1,3 +1,4 @@
+import type { PageOfItems } from '@shared/types/common'
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -88,5 +89,31 @@ export function mergePatch(input: unknown): RequestInit {
     method: 'PATCH',
     body: JSON.stringify(input),
     headers: { 'content-type': 'application/merge-patch+json' },
+  }
+}
+
+export function apiPage<T>(path: string, page: number, fallbackMessage: string, pageSize?: number) {
+  const separator = path.includes('?') ? '&' : '?'
+  return apiRequest<PageOfItems<T>>(`${path}${separator}${query({ page, pageSize }).slice(1)}`, fallbackMessage)
+}
+
+export function nextPage(page: PageOfItems<unknown>): number | undefined {
+  return page.pagination.page < page.pagination.totalPages ? page.pagination.page + 1 : undefined
+}
+
+export async function apiEveryPage<T>(load: (page: number) => Promise<PageOfItems<T>>): Promise<T[]> {
+  const items: T[] = []
+  for (let page: number | undefined = 1; page !== undefined; ) {
+    const result = await load(page)
+    items.push(...result.items)
+    page = nextPage(result)
+  }
+  return items
+}
+
+export function pagedItems<T>(data: { pages: PageOfItems<T>[] }) {
+  return {
+    items: data.pages.flatMap((page) => page.items),
+    totalItems: data.pages.at(-1)?.pagination.totalItems ?? 0,
   }
 }

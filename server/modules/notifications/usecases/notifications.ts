@@ -1,6 +1,12 @@
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { ResourceConflictError, ResourceNotFoundError, ResourceUnavailableError } from '@server/kernel/errors'
-import type { SecretSealer, SiteSettings } from '@server/modules/platform'
+import {
+  type Job,
+  type Platform,
+  recordFinishedJob,
+  type SecretSealer,
+  type SiteSettings,
+} from '@server/modules/platform'
 import type { NotificationRoute } from '@shared/settings'
 import {
   MEMBER_NOTIFICATION_EVENTS,
@@ -15,6 +21,7 @@ import {
   type NotificationChannelKind,
   type NotificationEvent,
   type NotificationRoutes,
+  type NotificationTest,
   type NotificationTestResult,
   type NotificationWebhookSecret,
 } from '@shared/types/notifications'
@@ -149,9 +156,67 @@ async function saveRoutes(deps: NotificationDeps, cells: NotificationRoute[], no
   await deps.siteSettings.set('notification_routes', [...kept, ...cells], now)
 }
 
-export async function testNotificationChannel(deps: NotificationDeps, id: string): Promise<NotificationTestResult> {
+export type NotificationTestDeps = NotificationDeps & Pick<Platform, 'jobsRepo'>
+
+interface NotificationTestPayload {
+  channelId: string
+  userId: string | null
+}
+
+export async function getNotificationChannel(
+  deps: NotificationDeps,
+  id: string,
+  now = Date.now(),
+): Promise<NotificationChannel> {
   const repo = requireRepo(deps)
-  return sendTest(deps, await adminChannel(repo, id))
+  const channel = await adminChannel(repo, id)
+  const sent = await repo.countSentSince(startOfDay(now))
+  return toChannel(channel, sent[channel.id] ?? 0)
+}
+
+export async function testNotificationChannel(deps: NotificationTestDeps, id: string): Promise<NotificationTest> {
+  return recordTest(deps, await adminChannel(requireRepo(deps), id), null)
+}
+
+export async function getNotificationTest(
+  deps: NotificationTestDeps,
+  owner: { channelId: string } | { userId: string },
+  testId: string,
+): Promise<NotificationTest | null> {
+  const job = await deps.jobsRepo.get(testId)
+  if (job?.kind !== 'notification_test') return null
+  const test = job as Job<NotificationTestPayload, never, NotificationTestResult>
+  const owned =
+    'channelId' in owner
+      ? test.payload.userId === null && test.payload.channelId === owner.channelId
+      : test.payload.userId === owner.userId
+  return owned ? toTest(test) : null
+}
+
+async function recordTest(
+  deps: NotificationTestDeps,
+  channel: NotificationChannelRecord,
+  userId: string | null,
+): Promise<NotificationTest> {
+  const result = await sendTest(deps, channel)
+  const job = await recordFinishedJob<NotificationTestPayload, NotificationTestResult>(deps, {
+    kind: 'notification_test',
+    payload: { channelId: channel.id, userId },
+    status: result.ok ? 'succeeded' : 'failed',
+    result,
+    error: result.error ?? undefined,
+    requestedByUserId: userId,
+  })
+  return toTest(job)
+}
+
+function toTest(job: Job<NotificationTestPayload, unknown, NotificationTestResult>): NotificationTest {
+  return {
+    id: job.id,
+    ok: job.result?.ok ?? false,
+    error: job.result?.error ?? job.error,
+    sentAt: new Date(job.finishedAt ?? job.createdAt).toISOString(),
+  }
 }
 
 export async function revealNotificationWebhookSecret(
@@ -254,11 +319,11 @@ export async function deleteMemberNotifications(deps: NotificationDeps, userId: 
   if (channel) await repo.deleteChannel(channel.id)
 }
 
-export async function testMemberNotifications(deps: NotificationDeps, userId: string): Promise<NotificationTestResult> {
+export async function testMemberNotifications(deps: NotificationTestDeps, userId: string): Promise<NotificationTest> {
   const repo = requireRepo(deps)
   const channel = await repo.getMemberChannel(userId)
   if (!channel) throw new ResourceNotFoundError('You have not bound a notification channel.')
-  return sendTest(deps, channel)
+  return recordTest(deps, channel, userId)
 }
 
 export async function revealMemberWebhookSecret(

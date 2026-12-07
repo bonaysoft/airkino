@@ -1,11 +1,12 @@
-import type { LibraryTrack } from '@shared/types/library'
+import type { LibraryTrack, MusicLibraryAlbumSort } from '@shared/types/library'
 import type { MusicAlbumDetails, MusicIdSource, MusicIdType } from '@shared/types/metadata'
 import type { MusicFavoriteTrackInput, MusicReleaseKind } from '@shared/types/shelf'
 import type { MusicPageState } from '@shared/types/views'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import {
+  apiEveryPage,
   getFavoriteSongs,
   getLibraryAlbum,
   getMusicArtist,
@@ -17,6 +18,8 @@ import {
   listLibraryTracks,
   listMusicCollections,
   listSavedWorks,
+  nextPage,
+  RECORDING_KEYS_PER_PAGE,
   removeLibraryResource,
   saveLibraryResource,
   setFavoriteSong,
@@ -24,16 +27,58 @@ import {
 import { pollUnlessLive } from '@/lib/live'
 import { queryKeys } from '@/lib/query-keys'
 
-export function useLibraryAlbums() {
-  return useQuery({ queryKey: queryKeys.music.drive.albums, queryFn: listLibraryAlbums })
+export function useLibraryAlbums(input: { genre?: string; sort: MusicLibraryAlbumSort }) {
+  return useInfiniteQuery({
+    queryKey: [...queryKeys.music.drive.albums, input],
+    queryFn: ({ pageParam }) => listLibraryAlbums({ ...input, page: pageParam }),
+    initialPageParam: 1,
+    getNextPageParam: nextPage,
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function useAllLibraryAlbums() {
+  return useQuery({
+    queryKey: [...queryKeys.music.drive.albums, 'all'],
+    queryFn: () => apiEveryPage((page) => listLibraryAlbums({ page, pageSize: 100 })),
+  })
 }
 
 export function useLibraryArtists(enabled = true) {
-  return useQuery({ queryKey: queryKeys.music.drive.artists, queryFn: listLibraryArtists, enabled })
+  return useInfiniteQuery({
+    queryKey: queryKeys.music.drive.artists,
+    queryFn: ({ pageParam }) => listLibraryArtists(pageParam),
+    initialPageParam: 1,
+    getNextPageParam: nextPage,
+    enabled,
+  })
 }
 
-export function useLibraryTracks(enabled = true) {
-  return useQuery({ queryKey: queryKeys.music.drive.tracks, queryFn: listLibraryTracks, enabled })
+export function useLibraryTracks(input: { genre?: string }, enabled = true) {
+  return useInfiniteQuery({
+    queryKey: [...queryKeys.music.drive.tracks, input],
+    queryFn: ({ pageParam }) => listLibraryTracks({ ...input, page: pageParam }),
+    initialPageParam: 1,
+    getNextPageParam: nextPage,
+    placeholderData: keepPreviousData,
+    enabled,
+  })
+}
+
+export function useLibraryTracksOf(recordingKeys: string[], enabled = true) {
+  const keys = [...new Set(recordingKeys)].sort()
+  return useQuery({
+    queryKey: [...queryKeys.music.drive.tracks, 'recordings', keys],
+    queryFn: async () => {
+      const found: LibraryTrack[] = []
+      for (let start = 0; start < keys.length; start += RECORDING_KEYS_PER_PAGE) {
+        const chunk = keys.slice(start, start + RECORDING_KEYS_PER_PAGE)
+        found.push(...(await apiEveryPage((page) => listLibraryTracks({ page, recordingKeys: chunk }))))
+      }
+      return found
+    },
+    enabled: enabled && keys.length > 0,
+  })
 }
 
 export function useLibraryAlbum(albumKey: string | null, poll = false) {
@@ -77,7 +122,7 @@ export function albumKeyOf(album: Pick<MusicAlbumDetails, 'releaseGroupMbid'>): 
 export function useImportedPlaylists() {
   return useQuery({
     queryKey: queryKeys.music.library('playlist'),
-    queryFn: async () => (await listMusicCollections()).items,
+    queryFn: () => apiEveryPage(listMusicCollections),
   })
 }
 

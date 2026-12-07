@@ -4,7 +4,8 @@ import {
   type LibraryResourceStateInput,
   type LibraryTitleKind,
   type LibraryTitleSort,
-  type LibraryTitles,
+  type LibraryTitlesPage,
+  type Paged,
   type RecentLibraryTitles,
 } from '@shared/types/library'
 import type { CalendarEntry, CalendarRange } from '@shared/types/metadata'
@@ -52,8 +53,13 @@ export async function listCalendarEntries(input: CalendarRange & { language: str
   return response.items
 }
 
-export async function listLibraryStates() {
-  return apiRequest<{ items: LibraryStateItem[] }>('/api/library/states', 'Failed to load library states.')
+export const LIBRARY_STATES_PAGE_SIZE = 500
+
+export function listLibraryStates(page: number) {
+  return apiRequest<Paged<LibraryStateItem>>(
+    `/api/library/states${query({ page, pageSize: LIBRARY_STATES_PAGE_SIZE })}`,
+    'Failed to load library states.',
+  )
 }
 
 export async function saveLibraryResource(input: LibraryResourceStateInput & { language?: string }) {
@@ -77,9 +83,9 @@ export async function removeLibraryResource(input: LibraryResourceInput) {
   )
 }
 
-export async function listMusicCollections() {
-  return apiRequest<{ items: MusicCollectionSummary[] }>(
-    '/api/library/music/collections',
+export function listMusicCollections(page: number) {
+  return apiRequest<Paged<MusicCollectionSummary>>(
+    `/api/library/music/collections${query({ page, pageSize: 50 })}`,
     'Failed to load music collections.',
   )
 }
@@ -141,9 +147,12 @@ export function getLibraryTitles(input: {
   genre?: string
   sort: LibraryTitleSort
   language: string
-}): Promise<LibraryTitles> {
-  return apiRequest<LibraryTitles>(
+  page: number
+}): Promise<LibraryTitlesPage> {
+  return apiRequest<LibraryTitlesPage>(
     `/api/library/titles${query({
+      page: input.page,
+      pageSize: 40,
       kind: input.kind,
       genre: input.genre,
       orderBy: LIBRARY_TITLE_ORDER_BY[input.sort],

@@ -3,6 +3,7 @@ import { ListPlus, LoaderCircle, Plus } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { LoadMore } from '@/components/load-more'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -147,6 +148,9 @@ export function AddToPlaylistDialog({
                   </button>
                 </li>
               ))}
+              <li>
+                <LoadMore list={playlists} className="mt-1" />
+              </li>
             </ul>
           )}
           <DialogFooter>

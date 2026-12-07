@@ -14,6 +14,7 @@ import {
   getSeasonDetails,
   getTrendingMedia,
   listMediaGenres,
+  nextPage,
   searchMedia,
 } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
@@ -111,9 +112,11 @@ export function useLibraryTitles(
   input: { kind: LibraryTitleKind; genre?: string; sort: LibraryTitleSort; language: string },
   enabled: boolean,
 ) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: queryKeys.library.titles(input),
-    queryFn: () => getLibraryTitles(input),
+    queryFn: ({ pageParam }) => getLibraryTitles({ ...input, page: pageParam }),
+    initialPageParam: 1,
+    getNextPageParam: nextPage,
     enabled,
     placeholderData: keepPreviousData,
   })

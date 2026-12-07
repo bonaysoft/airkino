@@ -1,19 +1,44 @@
-import type { BookFormat, BookProgress, LibraryBook, LibraryBookDetails } from '@shared/types/library'
+import { BOOK_LIBRARY_ORDER_BY, type BookLibraryFilter } from '@shared/book-library'
+import type { BookFormat, BookProgress, LibraryBook, LibraryBookDetails, Paged } from '@shared/types/library'
 import type { RequestSummary } from '@shared/types/requests'
 import type { BookAnnotation, BookAnnotationInput, BookAnnotationPatch, BookProgressInput } from '@shared/types/shelf'
 import type { Subscription } from '@shared/types/subscriptions'
-import { ApiError, apiRequest } from './client'
+import { ApiError, apiEveryPage, apiPage, apiRequest, query } from './client'
 
-export async function listLibraryBooks(): Promise<LibraryBook[]> {
-  return (await apiRequest<{ items: LibraryBook[] }>('/api/book-library/books', 'Failed to load the book library.'))
-    .items
+export const BOOK_LIBRARY_PAGE_SIZE = 40
+
+export type LibraryBooksPage = Paged<LibraryBook> & {
+  subjects: string[]
+  formatCounts: { all: number; ebook: number; audiobook: number }
 }
 
-export function listLibraryBooksByAuthor(authorId: string) {
-  return apiRequest<{ items: LibraryBook[]; follow: Subscription | null; requests: RequestSummary[] }>(
-    `/api/book-library/books?author=${encodeURIComponent(authorId)}`,
+export function listLibraryBooks(input: Partial<BookLibraryFilter> & { page: number; pageSize?: number }) {
+  return apiRequest<LibraryBooksPage>(
+    `/api/book-library/books${query({
+      page: input.page,
+      pageSize: input.pageSize ?? BOOK_LIBRARY_PAGE_SIZE,
+      format: input.format,
+      state: input.state,
+      subject: input.subject,
+      orderBy: input.sort ? BOOK_LIBRARY_ORDER_BY[input.sort] : undefined,
+    })}`,
     'Failed to load the book library.',
   )
+}
+
+export function listAllLibraryBooks(): Promise<LibraryBook[]> {
+  return apiEveryPage((page) => listLibraryBooks({ page, pageSize: 100 }))
+}
+
+export async function listLibraryBooksByAuthor(authorId: string) {
+  const read = (page: number) =>
+    apiRequest<Paged<LibraryBook> & { follow: Subscription | null; requests: RequestSummary[] }>(
+      `/api/book-library/books${query({ author: authorId, page, pageSize: 100 })}`,
+      'Failed to load the book library.',
+    )
+  const first = await read(1)
+  const rest = await apiEveryPage((page) => (page === 1 ? Promise.resolve(first) : read(page)))
+  return { follow: first.follow, requests: first.requests, items: rest }
 }
 
 export async function getBookPageState(bookKey: string) {
@@ -52,11 +77,13 @@ export async function saveBookProgress(
   )
 }
 
+const ANNOTATIONS_PAGE_SIZE = 100
 const annotationsPath = (fileId: string) => `/api/book-library/files/${encodeURIComponent(fileId)}/annotations`
 
-export async function listBookAnnotations(fileId: string): Promise<BookAnnotation[]> {
-  return (await apiRequest<{ items: BookAnnotation[] }>(annotationsPath(fileId), 'Failed to load your highlights.'))
-    .items
+export function listBookAnnotations(fileId: string): Promise<BookAnnotation[]> {
+  return apiEveryPage((page) =>
+    apiPage<BookAnnotation>(annotationsPath(fileId), page, 'Failed to load your highlights.', ANNOTATIONS_PAGE_SIZE),
+  )
 }
 
 export async function createBookAnnotation(fileId: string, input: BookAnnotationInput): Promise<BookAnnotation> {

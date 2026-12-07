@@ -66,7 +66,7 @@ describe('app navigation', () => {
         HttpResponse.json({
           items: messages,
           unreadCount: messages.filter((message) => !message.read).length,
-          pagination: { pageSize: 20, nextCursor: null },
+          pagination: { page: 1, pageSize: 20, totalItems: 0, totalPages: 0 },
         }),
       ),
       http.patch('/api/account/inbox/messages/:id', ({ params }) => {

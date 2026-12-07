@@ -1,3 +1,4 @@
+import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from '@server/kernel/http'
 import {
   baseHeaders,
   dateTime,
@@ -14,6 +15,12 @@ import {
 } from '@server/kernel/openapi'
 import { identityOpenApiPaths, identityOpenApiSchemas } from '@server/modules/identity'
 import { backgroundTaskCollectionSchema, backgroundTaskRunSchema } from '@shared/background-tasks'
+import {
+  BOOK_LIBRARY_FORMATS,
+  BOOK_LIBRARY_ORDER_BY,
+  BOOK_LIBRARY_ORDERS,
+  BOOK_READING_STATES,
+} from '@shared/book-library'
 import { DOWNLOAD_STATUSES } from '@shared/downloads'
 import {
   AUDIO_PREFERENCES,
@@ -37,6 +44,8 @@ import {
   LIBRARY_TITLE_ORDERS,
   MEDIA_FILE_MEDIA_TYPES,
   METADATA_SAMPLE_PROVIDERS,
+  MUSIC_LIBRARY_ALBUM_ORDER_BY,
+  MUSIC_LIBRARY_ALBUM_ORDERS,
   STORAGE_SCAN_CANDIDATE_REASONS,
   STORAGE_SCAN_COLLECTION_TYPES,
   STORAGE_SCAN_FILE_STATUSES,
@@ -57,7 +66,7 @@ import {
   REQUEST_STAGES,
   REQUEST_STATUSES,
 } from '@shared/types/requests'
-import { LIBRARY_MARK_ORDERS } from '@shared/types/shelf'
+import { LIBRARY_MARK_ORDERS, PLAYLIST_KINDS, PLAYLIST_ORDERS } from '@shared/types/shelf'
 import {
   AUTHOR_FOLLOW_FORMATS,
   IMPORT_LIST_FREQUENCIES,
@@ -356,10 +365,14 @@ export function openapiDocument(config: { resourceUrl: string }) {
       '/storages/zpan/authorize': zpanAuthorizePath(),
       '/storages/zpan/callback': zpanCallbackPath(),
       '/downloaders/{downloaderId}/join-codes': downloaderJoinCodesPath(),
+      '/downloaders/{downloaderId}/join-codes/{codeId}': downloaderJoinCodePath(),
+      '/downloaders/{downloaderId}/nodes/{keyThumbprint}': downloaderNodePath(),
       '/downloaders/joins': downloaderJoinsPath(),
       '/license': licensePath(),
       '/license/syncs': licenseSyncsPath(),
+      '/license/syncs/{syncId}': licenseSyncPath(),
       '/license/claims': licenseClaimsPath(),
+      '/license/claims/{claimId}': licenseClaimPath(),
       '/edition': editionPath(),
       '/instance-settings': instanceSettingsPath(),
       '/downloader-order': downloaderOrderPath(),
@@ -374,6 +387,7 @@ export function openapiDocument(config: { resourceUrl: string }) {
       '/downloads/{downloadId}/files/{fileIdx}/stream': downloadFileStreamPath(),
       '/stremio-addon': stremioAddonPath(),
       '/stremio-addon/tokens': stremioAddonTokensPath(),
+      '/stremio-addon/tokens/{tokenId}': stremioAddonTokenPath(),
     } as Record<string, Record<string, unknown>>,
     components: {
       securitySchemes: {
@@ -439,6 +453,11 @@ export function openapiDocument(config: { resourceUrl: string }) {
         },
         Page: { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1, default: 1 } },
         PageSize: { name: 'pageSize', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50, default: 20 } },
+        PageSizeLarge: {
+          name: 'pageSize',
+          in: 'query',
+          schema: { type: 'integer', minimum: 1, maximum: MAX_PAGE_SIZE, default: DEFAULT_PAGE_SIZE },
+        },
       },
       headers: {
         RequestId: { schema: { type: 'string', format: 'uuid' } },
@@ -514,6 +533,14 @@ const sessionOperations: SessionOperation[] = [
     'system',
     'admin',
   ],
+  [
+    'get',
+    '/background-tasks/{taskId}/runs/{runId}',
+    'getBackgroundTaskRun',
+    'Read one run of a background task',
+    'system',
+    'admin',
+  ],
   ['get', '/', 'getResourceServer', 'Get Resource Server discovery metadata', 'system', 'public'],
   ['get', '/health', 'getServiceHealth', 'Get service health', 'system', 'public'],
   ['get', '/openapi.json', 'getOpenApiDocument', 'Get the complete OpenAPI document', 'system', 'public'],
@@ -567,14 +594,17 @@ const sessionOperations: SessionOperation[] = [
   ['get', '/connectors/providers', 'listConnectorProviders', 'List connector providers', 'connectors'],
   ['get', '/connectors', 'listConnectors', 'List connectors', 'connectors'],
   ['post', '/connectors', 'createConnector', 'Create a connector', 'connectors'],
+  ['get', '/connectors/{id}', 'getConnector', 'Get a connector', 'connectors'],
   ['get', '/music-profiles', 'listMusicProfiles', 'Find public profiles on a music service', 'connectors'],
   ['post', '/trakt-logins', 'createTraktLogin', 'Start a Trakt sign-in', 'connectors'],
   ['get', '/trakt-logins/{id}', 'getTraktLogin', 'Check a Trakt sign-in', 'connectors'],
   ['get', '/import-lists', 'listImportLists', 'List followed lists', 'connectors'],
   ['post', '/import-lists', 'createImportList', 'Follow a public list', 'connectors'],
+  ['get', '/import-lists/{id}', 'getImportList', 'Get a followed list', 'connectors'],
   ['patch', '/import-lists/{id}', 'updateImportList', 'Update a followed list', 'connectors'],
   ['delete', '/import-lists/{id}', 'deleteImportList', 'Stop following a list', 'connectors'],
   ['post', '/import-lists/{id}/syncs', 'createImportListSync', 'Sync a followed list now', 'connectors'],
+  ['get', '/import-lists/{id}/syncs/{syncId}', 'getImportListSync', 'Read one sync of a followed list', 'connectors'],
   ['patch', '/connectors/{id}', 'updateConnector', 'Update a connector', 'connectors'],
   ['delete', '/connectors/{id}', 'deleteConnector', 'Delete a connector', 'connectors'],
   ['post', '/connector-sync-jobs', 'createConnectorSyncJob', 'Create a connector sync job', 'connectors'],
@@ -623,10 +653,10 @@ const sessionOperations: SessionOperation[] = [
   ['patch', '/music-sources/{id}', 'updateMusicSource', 'Update a music source', 'configuration', 'admin'],
   ['delete', '/music-sources/{id}', 'deleteMusicSource', 'Delete a music source', 'configuration', 'admin'],
   [
-    'post',
-    '/music-sources/{id}/health-checks',
-    'createMusicSourceHealthCheck',
-    "Check that a music source's sign-in still works",
+    'get',
+    '/music-sources/{id}/health',
+    'getMusicSourceHealth',
+    "Check now that a music source's sign-in still works",
     'configuration',
     'admin',
   ],
@@ -729,6 +759,13 @@ const sessionOperations: SessionOperation[] = [
     'library',
   ],
   [
+    'get',
+    '/book-library/files/{fileId}/annotations/{annotationId}',
+    'getBookAnnotation',
+    'Read one highlight and its note',
+    'library',
+  ],
+  [
     'patch',
     '/book-library/files/{fileId}/annotations/{annotationId}',
     'updateBookAnnotation',
@@ -760,6 +797,7 @@ const sessionOperations: SessionOperation[] = [
     'Add titles at the end of a playlist',
     'library',
   ],
+  ['get', '/playlists/{playlistId}/entries/{entryId}', 'getPlaylistEntry', 'Read one entry of a playlist', 'library'],
   [
     'patch',
     '/playlists/{playlistId}/entries/{entryId}',
@@ -930,6 +968,12 @@ function sessionApiPaths() {
         ...(policy === 'public' ? publicErrors : errors),
       },
     }
+    if (operationId === 'createImportListSync') {
+      ;(operation.responses as Record<string, unknown>)['303'] = {
+        description: 'A sync of this list is already queued or running; Location names it',
+        headers: { ...headers(), Location: { $ref: '#/components/headers/Location' } },
+      }
+    }
     if (operationId === 'replaceMusicSourceChallengeResponse') {
       ;(operation.responses as Record<string, unknown>)['201'] = {
         ...success('#/components/schemas/MusicSourceChallengeResponse'),
@@ -971,12 +1015,8 @@ function sessionSuccessStatus(operationId: string, method: SessionOperation[0]) 
   const overrides: Record<string, string> = {
     replaceConnectorPlaylistSelection: '200',
     putMusicCollectionSubscription: '202',
-    createMetadataRefresh: '202',
-    createBackgroundTaskRun: '202',
-    createSubtitleSearch: '202',
     deleteConnector: '204',
     deleteImportList: '204',
-    createImportListSync: '202',
     deleteIndexer: '204',
     deleteMusicSource: '204',
     deleteMember: '204',
@@ -998,6 +1038,7 @@ function sessionSuccessStatus(operationId: string, method: SessionOperation[0]) 
 const sessionResponseSchemaByOperation: Record<string, string> = {
   listBackgroundTasks: 'BackgroundTaskCollection',
   createBackgroundTaskRun: 'BackgroundTaskRun',
+  getBackgroundTaskRun: 'BackgroundTaskRun',
   getMediaSourceHealth: 'Health',
   getIndexerHealth: 'Health',
   getDownloaderHealth: 'Health',
@@ -1006,10 +1047,10 @@ const sessionResponseSchemaByOperation: Record<string, string> = {
   getOpenApiDocument: 'OpenApiDocument',
   ...Object.fromEntries(catalogOperations.map(([, operationId, , schema]) => [operationId, schema])),
   listLibraryResources: 'LibraryPage',
-  listLibraryStates: 'LibraryStateCollection',
+  listLibraryStates: 'LibraryStatePage',
   listCalendarEntries: 'CalendarEntryCollection',
   replaceLibraryResource: 'LibraryState',
-  listMusicCollections: 'MusicCollectionCollection',
+  listMusicCollections: 'MusicCollectionPage',
   getMusicCollection: 'MusicCollection',
   replaceMusicCollectionAutomaticRequests: 'MusicAutomaticRequestsUpdate',
   getFavoriteMusicCollection: 'MusicCollection',
@@ -1017,17 +1058,20 @@ const sessionResponseSchemaByOperation: Record<string, string> = {
   listConnectorProviders: 'ConnectorProviderCollection',
   listConnectors: 'ConnectorCollection',
   createConnector: 'Connector',
+  getConnector: 'Connector',
   listMusicProfiles: 'MusicProfileCollection',
   updateConnector: 'Connector',
   createTraktLogin: 'TraktLogin',
   getTraktLogin: 'TraktLogin',
   listImportLists: 'ImportListCollection',
   createImportList: 'ImportList',
+  getImportList: 'ImportList',
   updateImportList: 'ImportList',
-  createImportListSync: 'ImportList',
+  createImportListSync: 'ImportListSync',
+  getImportListSync: 'ImportListSync',
   createConnectorSyncJob: 'ConnectorSyncJobEnvelope',
   getConnectorSyncJob: 'ConnectorSyncJobEnvelope',
-  listConnectorPlaylists: 'MusicCollectionCollection',
+  listConnectorPlaylists: 'ConnectorPlaylistPage',
   replaceConnectorPlaylistSelection: 'PlaylistSelection',
   getConnectorPlaylistSelection: 'PlaylistSelection',
   getAppConfig: 'AppRuntimeConfig',
@@ -1040,7 +1084,7 @@ const sessionResponseSchemaByOperation: Record<string, string> = {
   listMusicSources: 'MusicSourceCollection',
   getMusicSource: 'MusicSource',
   updateMusicSource: 'MusicSource',
-  createMusicSourceHealthCheck: 'MusicSourceHealthCheck',
+  getMusicSourceHealth: 'MusicSourceHealthCheck',
   createMusicSourceSignIn: 'MusicSourceSignIn',
   getMusicSourceSignIn: 'MusicSourceSignIn',
   replaceMusicSourceChallengeResponse: 'MusicSourceChallengeResponse',
@@ -1052,21 +1096,23 @@ const sessionResponseSchemaByOperation: Record<string, string> = {
   listCollections: 'CollectionCollection',
   getCollection: 'CollectionDetails',
   getTmdbCollection: 'CollectionDetails',
-  listLibraryAlbums: 'LibraryAlbumCollection',
-  listLibraryArtists: 'LibraryArtistCollection',
-  listLibraryTracks: 'LibraryTrackCollection',
+  listLibraryAlbums: 'LibraryAlbumPage',
+  listLibraryArtists: 'LibraryArtistPage',
+  listLibraryTracks: 'LibraryTrackPage',
   getLibraryAlbum: 'LibraryAlbumDetails',
   getMusicPageState: 'MusicPageState',
-  listLibraryBooks: 'LibraryBookCollection',
+  listLibraryBooks: 'LibraryBookPage',
   getLibraryBook: 'LibraryBookResponse',
   replaceBookProgress: 'BookProgress',
   listBookAnnotations: 'BookAnnotationCollection',
   createBookAnnotation: 'BookAnnotation',
+  getBookAnnotation: 'BookAnnotation',
   updateBookAnnotation: 'BookAnnotation',
   listPlaylists: 'PlaylistCollection',
   createPlaylist: 'PlaylistDetails',
   getPlaylist: 'PlaylistDetails',
   createPlaylistEntries: 'PlaylistDetails',
+  getPlaylistEntry: 'PlaylistEntry',
   updatePlaylistEntry: 'PlaylistDetails',
   listMembers: 'MemberCollection',
   getMember: 'MemberDetail',
@@ -1076,14 +1122,14 @@ const sessionResponseSchemaByOperation: Record<string, string> = {
   getMetadataSample: 'MetadataSample',
   getMetadataPreferences: 'MetadataPreferences',
   updateMetadataPreferences: 'MetadataPreferences',
-  createMetadataRefresh: 'MetadataPreferences',
+  createMetadataRefresh: 'BackgroundTaskRun',
   getSubtitlePreferences: 'SubtitlePreferences',
   updateSubtitlePreferences: 'SubtitlePreferences',
   listSubtitleSources: 'SubtitleSourceCollection',
   updateSubtitleSource: 'SubtitleSource',
   getSubtitleCoverage: 'SubtitleCoverage',
   listMissingSubtitles: 'SubtitleMissingPage',
-  createSubtitleSearch: 'SubtitleSearchQueued',
+  createSubtitleSearch: 'BackgroundTaskRun',
   listMediaSources: 'MediaSourceCollection',
   getMediaSource: 'MediaSource',
   createMediaSource: 'MediaSource',
@@ -1215,9 +1261,44 @@ function sessionQueryParameters(operationId: string): object[] {
     ],
     getLibraryBook: [queryParameter('include', { type: 'string', const: 'requests' })],
     listLibraryBooks: [
+      ...pageParameters(40, 100),
       {
         ...queryParameter('author', { type: 'string', pattern: '^(?:OL[0-9]+A|douban-[1-9][0-9]{0,15})$' }),
         description: 'Only the books by this author, matched by the author id (never by name).',
+      },
+      queryParameter('format', { type: 'string', enum: [...BOOK_LIBRARY_FORMATS], default: 'all' }),
+      {
+        ...queryParameter('state', { type: 'string', enum: [...BOOK_READING_STATES] }),
+        description: 'Only the books the caller is reading, has finished, or has not opened, in the chosen format.',
+      },
+      queryParameter('subject', { type: 'string', minLength: 1, maxLength: 200 }),
+      queryParameter('orderBy', {
+        type: 'string',
+        enum: [...BOOK_LIBRARY_ORDERS],
+        default: BOOK_LIBRARY_ORDER_BY.added,
+      }),
+    ],
+    listLibraryStates: pageParameters(200, 500),
+    listMusicCollections: pageParameters(50, 100),
+    listLibraryAlbums: [
+      ...pageParameters(50, 100),
+      queryParameter('genre', { type: 'string', minLength: 1, maxLength: 100 }),
+      queryParameter('orderBy', {
+        type: 'string',
+        enum: [...MUSIC_LIBRARY_ALBUM_ORDERS],
+        default: MUSIC_LIBRARY_ALBUM_ORDER_BY.added,
+      }),
+    ],
+    listLibraryArtists: pageParameters(50, 100),
+    listLibraryTracks: [
+      ...pageParameters(100, 100),
+      {
+        ...queryParameter('genre', { type: 'string', minLength: 1, maxLength: 100 }),
+        description: 'Only the songs of albums of this genre.',
+      },
+      {
+        ...queryParameter('recordingKeys', { type: 'string' }),
+        description: 'Only the songs of these recordings: up to 100 MusicBrainz recording media keys, comma-separated.',
       },
     ],
     listCalendarEntries: [
@@ -1239,6 +1320,24 @@ function sessionQueryParameters(operationId: string): object[] {
         description: 'A profile link, a numeric profile id, or a nickname to search.',
       },
     ],
+    listCollections: pageParameters(DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE),
+    listPlaylists: [
+      ...pageParameters(DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE),
+      {
+        ...queryParameter('kind', { type: 'string', enum: [...PLAYLIST_KINDS], default: 'all' }),
+        description: 'Only playlists holding audio (music) or only those holding none (video).',
+      },
+      {
+        ...queryParameter('orderBy', { type: 'string', enum: [...PLAYLIST_ORDERS], default: 'updatedAt desc' }),
+        description: 'Sort order, with playlist ID as the tie-breaker.',
+      },
+    ],
+    listImportLists: pageParameters(DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE),
+    listConnectorPlaylists: pageParameters(DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE),
+    listBookAnnotations: [
+      page,
+      queryParameter('pageSize', { type: 'integer', minimum: 1, maximum: MAX_PAGE_SIZE, default: MAX_PAGE_SIZE }),
+    ],
     getCollection: [language],
     getTmdbCollection: [language],
     getFulfilmentRulesPreview: [queryParameter('kind', { type: 'string', enum: ['video', 'music', 'book'] }, true)],
@@ -1249,6 +1348,32 @@ function sessionQueryParameters(operationId: string): object[] {
 
 function queryParameter(name: string, schema: object, required = false) {
   return { name, in: 'query', required, schema }
+}
+
+function pageParameters(pageSize: number, maxPageSize: number): object[] {
+  return [
+    queryParameter('page', { type: 'integer', minimum: 1, default: 1 }),
+    queryParameter('pageSize', { type: 'integer', minimum: 1, maximum: maxPageSize, default: pageSize }),
+  ]
+}
+
+const pageOfItems = {
+  type: 'object',
+  required: ['page', 'pageSize', 'totalItems', 'totalPages'],
+  properties: {
+    page: { type: 'integer', minimum: 1 },
+    pageSize: { type: 'integer', minimum: 1 },
+    totalItems: { type: 'integer', minimum: 0 },
+    totalPages: { type: 'integer', minimum: 0 },
+  },
+}
+
+function pagedSchema(item: string, extra: Record<string, unknown> = {}, required: string[] = []) {
+  return {
+    type: 'object',
+    required: ['items', 'pagination', ...required],
+    properties: { items: { type: 'array', items: { $ref: item } }, pagination: pageOfItems, ...extra },
+  }
 }
 
 function torrentQueryParameters(): object[] {
@@ -1446,13 +1571,53 @@ type OpenApiDocument = {
   components: { schemas: Record<string, unknown> }
 }
 
+export const BOUNDED_COLLECTIONS: Record<string, string> = {
+  '/background-tasks': 'The background tasks are defined in code.',
+  '/catalog/movies/{id}/watch-links': 'The watch providers of one film in one region.',
+  '/catalog/series/{id}/watch-links': 'The watch providers of one series in one region.',
+  '/catalog/series/{id}/seasons': 'The seasons of one series.',
+  '/catalog/series/{id}/seasons/{seasonNumber}/episodes': 'The episodes of one season.',
+  '/catalog/genres': 'The genres of one media type.',
+  '/catalog/people': 'The best matches AirMeta returns for the query in one answer; this search is not paged.',
+  '/catalog/people/{id}/credits': 'The credits of one person.',
+  '/catalog/book-editions': 'The editions that carry one ISBN.',
+  '/catalog/album-editions/{mediaKey}/discs': 'The discs of one album edition.',
+  '/catalog/album-editions/{mediaKey}/discs/{discNumber}/tracks': 'The tracks of one disc.',
+  '/catalog/artists': 'The best matches AirMeta returns for the query in one answer; this search is not paged.',
+  '/catalog/songs': 'The best matches AirMeta returns for the query in one answer; this search is not paged.',
+  '/charts': 'The charts are defined in code.',
+  '/library/calendar-entries': 'The entries of a date range of at most the calendar maximum.',
+  '/library/recent-titles': 'At most `limit` titles.',
+  '/playback/continue-watching': 'At most `limit` titles.',
+  '/availability': 'One entry per requested media key, at most the query maximum.',
+  '/connectors/providers': 'The connector providers are defined in code.',
+  '/connectors': 'One connector per provider for the caller.',
+  '/music-profiles':
+    'The best matches the music platform returns for the query in one answer; this search is not paged.',
+  '/indexers': 'Configured by an administrator.',
+  '/indexer-activity': 'One entry per indexer an administrator configured.',
+  '/music-source-platforms': 'The music platforms are defined in code.',
+  '/music-sources': 'Configured by an administrator.',
+  '/members': 'Created by an administrator, and within the edition limit.',
+  '/media-sources': 'Configured by an administrator.',
+  '/metadata/addons': 'The metadata add-ons are defined in code.',
+  '/metadata/subtitles/sources': 'The subtitle sources are defined in code.',
+  '/downloaders': 'Configured by an administrator.',
+  '/downloader-order': 'The downloaders an administrator configured.',
+  '/notifications/channels': 'Configured by an administrator.',
+  '/media-files/{fileId}/subtitles': 'The subtitles stored next to one video.',
+  '/storage-scan-files/{fileId}/candidates': 'The few titles one file may be.',
+  '/requests/{requestId}/releases': 'The releases one search of the indexers found for one request.',
+  '/downloads/{downloadId}/files': 'The files of one download.',
+}
+
 function withContractConventions<T extends OpenApiDocument>(document: T): T {
   for (const [path, item] of Object.entries(document.paths)) {
     const collection = !/\}$/.test(path)
     const post = item.post as OpenApiOperation | undefined
     if (collection && post?.responses) declareCreated(post.responses)
     if (collection) {
-      declarePagination(document, (item.get as OpenApiOperation | undefined)?.responses?.['200'])
+      declarePagination(document, path, item.get as OpenApiOperation | undefined)
       continue
     }
     if (!(item.put || item.patch)) continue
@@ -1468,28 +1633,41 @@ function withContractConventions<T extends OpenApiDocument>(document: T): T {
   return document
 }
 
-const wholeCollectionPagination = {
+const boundedPagination = {
   type: 'object',
   required: ['page', 'pageSize', 'totalItems', 'totalPages'],
-  description: 'This collection is returned whole, as its one page.',
+  description: 'A bounded collection, returned whole as its one page.',
   properties: {
     page: { type: 'integer', const: 1 },
     pageSize: { type: 'integer', minimum: 0, description: 'The number of items, all on this page.' },
     totalItems: { type: 'integer', minimum: 0 },
-    totalPages: { type: 'integer', const: 1 },
+    totalPages: { type: 'integer', minimum: 0, maximum: 1 },
   },
 }
 
-function declarePagination(document: OpenApiDocument, response: unknown) {
+function declarePagination(document: OpenApiDocument, path: string, operation: OpenApiOperation | undefined) {
+  const response = operation?.responses?.['200']
   const content = (response as { content?: Record<string, { schema?: { $ref?: string } }> } | undefined)?.content
   const schema = content?.['application/json']?.schema
   const name = schema?.$ref?.split('/').pop()
   const target = (name ? document.components.schemas[name] : schema) as
     | { properties?: Record<string, unknown>; required?: string[] }
     | undefined
-  if (!target?.properties?.items || target.properties.pagination) return
-  target.properties = { ...target.properties, pagination: wholeCollectionPagination }
-  if (target.required?.includes('items')) target.required = [...target.required, 'pagination']
+  if (!target?.properties?.items) return
+  const bound = BOUNDED_COLLECTIONS[path]
+  if (bound && operation) {
+    ;(operation as { description?: string }).description = [
+      (operation as { description?: string }).description,
+      `Bounded collection, returned whole: ${bound}`,
+    ]
+      .filter(Boolean)
+      .join(' ')
+    if (target.properties.pagination) return
+    target.properties = { ...target.properties, pagination: boundedPagination }
+    if (target.required?.includes('items')) target.required = [...target.required, 'pagination']
+    return
+  }
+  if (response) response.headers = { ...response.headers, Link: { $ref: '#/components/headers/Link' } }
 }
 
 function declareCreated(responses: NonNullable<OpenApiOperation['responses']>) {
@@ -1668,6 +1846,7 @@ function schemas() {
     SearchResultLine: z.toJSONSchema(searchLineSchema, { target: 'draft-2020-12' }),
     BackgroundTaskCollection: z.toJSONSchema(backgroundTaskCollectionSchema, { target: 'draft-2020-12' }),
     BackgroundTaskRun: z.toJSONSchema(backgroundTaskRunSchema, { target: 'draft-2020-12' }),
+    Pagination: pagination,
     Problem: {
       type: 'object',
       required: ['type', 'title', 'status', 'detail', 'instance'],
@@ -2212,7 +2391,7 @@ function schemas() {
         },
       ],
     },
-    LibraryStateCollection: items('#/components/schemas/LibraryState'),
+    LibraryStatePage: pagedSchema('#/components/schemas/LibraryState'),
     CalendarEntry: {
       oneOf: [
         { $ref: '#/components/schemas/CalendarReleaseEntry' },
@@ -2464,6 +2643,8 @@ function schemas() {
       },
     },
     MusicCollectionCollection: items('#/components/schemas/MusicCollection'),
+    MusicCollectionPage: pagedSchema('#/components/schemas/MusicCollection'),
+    ConnectorPlaylistPage: pagedSchema('#/components/schemas/MusicCollection'),
     MusicAutomaticRequestsInput: {
       description: 'Automatic requests take no settings: each matched song is requested as the member.',
       type: 'object',
@@ -2814,7 +2995,7 @@ function schemas() {
         updatedAt: dateTime,
       },
     },
-    ImportListCollection: items('#/components/schemas/ImportList'),
+    ImportListCollection: collection('#/components/schemas/ImportList'),
     ImportListInput: {
       type: 'object',
       additionalProperties: false,
@@ -2860,6 +3041,21 @@ function schemas() {
       },
     },
     ConnectorSyncJobEnvelope: { $ref: '#/components/schemas/ConnectorSyncJob' },
+    ImportListSync: {
+      type: 'object',
+      additionalProperties: false,
+      description: 'One sync of a followed list, queued as a subscription check.',
+      required: ['id', 'importListId', 'status', 'error', 'createdAt', 'startedAt', 'completedAt'],
+      properties: {
+        id: { type: 'string', format: 'uuid' },
+        importListId: { type: 'string', minLength: 1 },
+        status: { type: 'string', enum: ['queued', 'running', 'completed', 'failed'] },
+        error: nullableString,
+        createdAt: dateTime,
+        startedAt: nullableDateTime,
+        completedAt: nullableDateTime,
+      },
+    },
     PlaylistSelectionInput: {
       type: 'object',
       additionalProperties: false,
@@ -3242,12 +3438,6 @@ function schemas() {
         missingSample: { type: 'array', items: { $ref: '#/components/schemas/SubtitleMissingItem' } },
       },
     },
-    SubtitleSearchQueued: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['queued'],
-      properties: { queued: { type: 'integer', minimum: 0 } },
-    },
     Indexer: {
       type: 'object',
       additionalProperties: false,
@@ -3544,7 +3734,7 @@ function schemas() {
         },
       },
     },
-    CollectionCollection: items('#/components/schemas/CollectionSummary'),
+    CollectionCollection: collection('#/components/schemas/CollectionSummary'),
     CollectionDetails: {
       type: 'object',
       additionalProperties: false,
@@ -3587,7 +3777,7 @@ function schemas() {
       required: ['id', 'name', 'videoCount', 'audioCount', 'covers', 'createdAt', 'updatedAt'],
       properties: playlistSummaryProperties(),
     },
-    PlaylistCollection: items('#/components/schemas/PlaylistSummary'),
+    PlaylistCollection: collection('#/components/schemas/PlaylistSummary'),
     LibraryAlbum: {
       type: 'object',
       additionalProperties: false,
@@ -3621,7 +3811,17 @@ function schemas() {
         addedAt: { type: 'string', format: 'date-time' },
       },
     },
-    LibraryAlbumCollection: items('#/components/schemas/LibraryAlbum'),
+    LibraryAlbumPage: pagedSchema(
+      '#/components/schemas/LibraryAlbum',
+      {
+        genres: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'The genres of every album the drive holds, for a genre filter.',
+        },
+      },
+      ['genres'],
+    ),
     LibraryArtist: {
       type: 'object',
       additionalProperties: false,
@@ -3635,7 +3835,7 @@ function schemas() {
         coverUrl: { type: ['string', 'null'], format: 'uri' },
       },
     },
-    LibraryArtistCollection: items('#/components/schemas/LibraryArtist'),
+    LibraryArtistPage: pagedSchema('#/components/schemas/LibraryArtist'),
     LibraryTrack: {
       type: 'object',
       additionalProperties: false,
@@ -3689,7 +3889,7 @@ function schemas() {
         streamUrl: { type: 'string', format: 'uri' },
       },
     },
-    LibraryTrackCollection: items('#/components/schemas/LibraryTrack'),
+    LibraryTrackPage: pagedSchema('#/components/schemas/LibraryTrack'),
     BookProgress: {
       type: 'object',
       additionalProperties: false,
@@ -3747,17 +3947,27 @@ function schemas() {
         addedAt: { type: 'string', format: 'date-time' },
       },
     },
-    LibraryBookCollection: {
-      type: 'object',
-      required: ['items'],
-      properties: {
-        items: { type: 'array', items: { $ref: '#/components/schemas/LibraryBook' } },
-        follow: {
-          description: "With author: the caller's follow of the author.",
-          anyOf: [{ $ref: '#/components/schemas/Subscription' }, { type: 'null' }],
+    LibraryBookPage: pagedSchema('#/components/schemas/LibraryBook', {
+      follow: {
+        description: "With author: the caller's follow of the author.",
+        anyOf: [{ $ref: '#/components/schemas/Subscription' }, { type: 'null' }],
+      },
+      subjects: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Without author: the subjects of every book the drive holds, for a subject filter.',
+      },
+      formatCounts: {
+        type: 'object',
+        description: 'Without author: how many books the drive holds in each format.',
+        required: ['all', 'ebook', 'audiobook'],
+        properties: {
+          all: { type: 'integer', minimum: 0 },
+          ebook: { type: 'integer', minimum: 0 },
+          audiobook: { type: 'integer', minimum: 0 },
         },
       },
-    },
+    }),
     BookAnnotation: {
       type: 'object',
       additionalProperties: false,
@@ -3775,7 +3985,7 @@ function schemas() {
         updatedAt: { type: 'string', format: 'date-time' },
       },
     },
-    BookAnnotationCollection: items('#/components/schemas/BookAnnotation'),
+    BookAnnotationCollection: collection('#/components/schemas/BookAnnotation'),
     BookAnnotationInput: {
       type: 'object',
       additionalProperties: false,
@@ -3875,6 +4085,44 @@ function schemas() {
         tracks: { type: 'array', items: { $ref: '#/components/schemas/LibraryTrack' } },
       },
     },
+    PlaylistEntry: {
+      type: 'object',
+      additionalProperties: false,
+      required: [
+        'entryId',
+        'kind',
+        'tmdbId',
+        'seasonNumber',
+        'episodeNumber',
+        'title',
+        'episodeTitle',
+        'releaseYear',
+        'overview',
+        'rating',
+        'posterUrl',
+        'backdropUrl',
+        'runtimeSeconds',
+      ],
+      properties: {
+        entryId: { type: 'string', description: 'The entry itself (a Jellyfin PlaylistItemId).' },
+        kind: { type: 'string', enum: ['movie', 'episode', 'other'] },
+        tmdbId: {
+          type: ['integer', 'null'],
+          minimum: 1,
+          description: "The film's, or the series' for an episode.",
+        },
+        seasonNumber: { type: ['integer', 'null'], minimum: 0 },
+        episodeNumber: { type: ['integer', 'null'], minimum: 0 },
+        title: { type: 'string', description: "The film's or the series' title." },
+        episodeTitle: { type: ['string', 'null'] },
+        releaseYear: { type: ['string', 'null'] },
+        overview: { type: ['string', 'null'] },
+        rating: { type: ['number', 'null'] },
+        posterUrl: { type: ['string', 'null'], format: 'uri' },
+        backdropUrl: { type: ['string', 'null'], format: 'uri' },
+        runtimeSeconds: { type: ['integer', 'null'], minimum: 0 },
+      },
+    },
     PlaylistDetails: {
       type: 'object',
       additionalProperties: false,
@@ -3895,44 +4143,7 @@ function schemas() {
         runtimeSeconds: { type: ['integer', 'null'], minimum: 0 },
         entries: {
           type: 'array',
-          items: {
-            type: 'object',
-            additionalProperties: false,
-            required: [
-              'entryId',
-              'kind',
-              'tmdbId',
-              'seasonNumber',
-              'episodeNumber',
-              'title',
-              'episodeTitle',
-              'releaseYear',
-              'overview',
-              'rating',
-              'posterUrl',
-              'backdropUrl',
-              'runtimeSeconds',
-            ],
-            properties: {
-              entryId: { type: 'string', description: 'The entry itself (a Jellyfin PlaylistItemId).' },
-              kind: { type: 'string', enum: ['movie', 'episode', 'other'] },
-              tmdbId: {
-                type: ['integer', 'null'],
-                minimum: 1,
-                description: "The film's, or the series' for an episode.",
-              },
-              seasonNumber: { type: ['integer', 'null'], minimum: 0 },
-              episodeNumber: { type: ['integer', 'null'], minimum: 0 },
-              title: { type: 'string', description: "The film's or the series' title." },
-              episodeTitle: { type: ['string', 'null'] },
-              releaseYear: { type: ['string', 'null'] },
-              overview: { type: ['string', 'null'] },
-              rating: { type: ['number', 'null'] },
-              posterUrl: { type: ['string', 'null'], format: 'uri' },
-              backdropUrl: { type: ['string', 'null'], format: 'uri' },
-              runtimeSeconds: { type: ['integer', 'null'], minimum: 0 },
-            },
-          },
+          items: { $ref: '#/components/schemas/PlaylistEntry' },
         },
       },
     },
@@ -4317,12 +4528,24 @@ function schemas() {
         syncedAt: dateTime,
       },
     },
+    LicenseSync: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['id', 'syncedAt', 'license'],
+      description: 'One sync of this instance’s license with the cloud, and the license it brought.',
+      properties: {
+        id: { type: 'string', format: 'uuid' },
+        syncedAt: dateTime,
+        license: { $ref: '#/components/schemas/License' },
+      },
+    },
     LicenseClaim: {
       type: 'object',
       additionalProperties: false,
-      required: ['userCode', 'verificationUri', 'verificationUriComplete', 'expiresAt'],
+      required: ['id', 'userCode', 'verificationUri', 'verificationUriComplete', 'expiresAt'],
       description: 'A claim of this instance: the code an account holder approves in the cloud, and where.',
       properties: {
+        id: { type: 'string', format: 'uuid' },
         userCode: { type: 'string' },
         verificationUri: { type: 'string', format: 'uri' },
         verificationUriComplete: { type: 'string', format: 'uri' },
@@ -4459,12 +4682,26 @@ function schemas() {
     DownloaderJoinCode: {
       type: 'object',
       additionalProperties: false,
-      required: ['joinCode', 'instanceUrl', 'expiresAt'],
+      required: ['id', 'joinCode', 'instanceUrl', 'expiresAt'],
       description: 'A one-time join code, valid for 24 hours. `<instanceUrl>#<joinCode>` is the join token.',
       properties: {
+        id: { type: 'string', minLength: 1 },
         joinCode: { type: 'string', pattern: '^akj_[A-Za-z0-9_-]{43}$' },
         instanceUrl: { type: 'string', format: 'uri' },
         expiresAt: dateTime,
+      },
+    },
+    DownloaderJoinCodeStatus: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['id', 'downloaderId', 'expiresAt', 'usedAt', 'revokedAt'],
+      description: 'A join code without its secret: whether it was used or replaced.',
+      properties: {
+        id: { type: 'string', minLength: 1 },
+        downloaderId: { type: 'string', format: 'uuid' },
+        expiresAt: dateTime,
+        usedAt: nullableDateTime,
+        revokedAt: nullableDateTime,
       },
     },
     DownloaderJoinInput: {
@@ -4492,11 +4729,19 @@ function schemas() {
     DownloaderJoin: {
       type: 'object',
       additionalProperties: false,
-      required: ['downloaderId', 'sessionUrl', 'nodeKeyThumbprint'],
+      required: ['downloaderId', 'sessionUrl', 'nodeKeyThumbprint', 'links'],
       properties: {
         downloaderId: { type: 'string', format: 'uuid' },
         sessionUrl: { type: 'string', format: 'uri' },
         nodeKeyThumbprint: { type: 'string' },
+        links: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['node'],
+          properties: {
+            node: { type: 'string', format: 'uri', description: 'The joined node, as Location names it.' },
+          },
+        },
       },
     },
     DownloaderCollection: items('#/components/schemas/Downloader'),
@@ -5134,11 +5379,16 @@ function schemas() {
       required: ['secret'],
       properties: { secret: { type: 'string', description: 'The key webhook signatures are made with.' } },
     },
-    NotificationTestResult: {
+    NotificationTest: {
       type: 'object',
       additionalProperties: false,
-      required: ['ok', 'error'],
-      properties: { ok: { type: 'boolean' }, error: { type: ['string', 'null'] } },
+      required: ['id', 'ok', 'error', 'sentAt'],
+      properties: {
+        id: { type: 'string', format: 'uuid' },
+        ok: { type: 'boolean' },
+        error: { type: ['string', 'null'] },
+        sentAt: dateTime,
+      },
     },
     InboxMessage: {
       type: 'object',
@@ -5161,17 +5411,7 @@ function schemas() {
       properties: {
         items: { type: 'array', items: { $ref: '#/components/schemas/InboxMessage' } },
         unreadCount: { type: 'integer', minimum: 0 },
-        pagination: {
-          type: 'object',
-          additionalProperties: false,
-          required: ['pageSize', 'nextCursor'],
-          description:
-            'The inbox pages by cursor, not by page number, because new messages arrive at its top and would shift numbered pages.',
-          properties: {
-            pageSize: { type: 'integer', minimum: 1 },
-            nextCursor: { type: ['string', 'null'], description: 'Pass as `before` to read the next, older page.' },
-          },
-        },
+        pagination,
       },
     },
     InboxMessagePatch: {
@@ -5361,19 +5601,17 @@ function schemas() {
       required: ['items'],
       properties: { items: { type: 'array', items: { $ref: '#/components/schemas/ContinueWatchingItem' } } },
     },
-    LibraryTitles: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['items', 'genres'],
-      properties: {
-        items: { type: 'array', items: { $ref: '#/components/schemas/LibraryTitle' } },
+    LibraryTitles: pagedSchema(
+      '#/components/schemas/LibraryTitle',
+      {
         genres: {
           type: 'array',
           items: { type: 'string' },
           description: 'The genres of the titles of the chosen kind, for a genre filter.',
         },
       },
-    },
+      ['genres'],
+    ),
     AvailabilityDownload: {
       type: 'object',
       additionalProperties: false,
@@ -5573,7 +5811,7 @@ function schemas() {
         createdAt: dateTime,
       },
     },
-    SubscriptionCollection: items('#/components/schemas/Subscription'),
+    SubscriptionCollection: collection('#/components/schemas/Subscription'),
     SubscriptionInput: {
       type: 'object',
       additionalProperties: false,
@@ -5732,7 +5970,17 @@ function schemas() {
         scannedAt: { ...dateTime, description: 'When the latest scan found the file.' },
       },
     },
-    StorageScanFiles: items('#/components/schemas/StorageScanFile'),
+    StorageScanFiles: pagedSchema(
+      '#/components/schemas/StorageScanFile',
+      {
+        countsByStorage: {
+          type: 'object',
+          additionalProperties: { type: 'integer', minimum: 1 },
+          description: 'How many files each storage holds that scans could not identify, by storage id.',
+        },
+      },
+      ['countsByStorage'],
+    ),
     StorageScanFileCandidate: {
       type: 'object',
       additionalProperties: false,
@@ -6445,14 +6693,6 @@ function requestFulfilmentPaths() {
         responses: { '204': { description: 'Request cancelled', headers: headers() }, ...errors },
       }),
     },
-    '/requests/{requestId}/searches': {
-      post: operation('createRequestSearch', 'Search for a waiting request now instead of at its next search', {
-        responses: {
-          '202': { ...success('#/components/schemas/Request'), description: 'Search started' },
-          ...errors,
-        },
-      }),
-    },
     '/request-policy': {
       get: operation(
         'getOwnRequestPolicy',
@@ -6479,6 +6719,11 @@ function requestFulfilmentPaths() {
         ...json('#/components/schemas/RequestFulfilmentInput'),
         responses: { '200': success('#/components/schemas/Request'), ...errors },
       }),
+      delete: operation(
+        'deleteRequestFulfilment',
+        'Drop what a waiting request has found so far and search for it again now instead of at its next search',
+        { responses: { '204': { description: 'Search started', headers: headers() }, ...errors } },
+      ),
     },
   }
 }
@@ -6722,6 +6967,7 @@ function libraryTitlesPath() {
       security: sessionSecurity,
       parameters: [
         ...parameters,
+        ...pageParameters(40, 100),
         queryParameter('language', { type: 'string', minLength: 2 }),
         {
           name: 'kind',
@@ -6968,6 +7214,12 @@ function notificationPaths() {
   const admin = { tags: ['configuration'], security: sessionSecurity, 'x-airkino-local-role': 'admin' }
   const own = { tags: ['configuration'], security: sessionSecurity }
   const channelId = pathParameter('channelId', { type: 'string' })
+  const testId = pathParameter('testId', { type: 'string', format: 'uuid' })
+  const created = (description: string) => ({
+    ...success('#/components/schemas/NotificationTest'),
+    description,
+    headers: { ...headers(), Location: { $ref: '#/components/headers/Location' } },
+  })
   const body = (schema: string, type = 'application/json') => ({
     required: true,
     content: { [type]: { schema: { $ref: `#/components/schemas/${schema}` } } },
@@ -6998,6 +7250,13 @@ function notificationPaths() {
       },
     },
     '/notifications/channels/{channelId}': {
+      get: {
+        ...admin,
+        operationId: 'getNotificationChannel',
+        summary: 'Read a notification channel (administrators)',
+        parameters: [...parameters, channelId],
+        responses: { '200': success('#/components/schemas/NotificationChannel'), ...errors },
+      },
       patch: {
         ...admin,
         operationId: 'updateNotificationChannel',
@@ -7020,7 +7279,16 @@ function notificationPaths() {
         operationId: 'createNotificationChannelTest',
         summary: 'Send a test notification through a channel (administrators)',
         parameters: [...parameters, channelId],
-        responses: { '200': success('#/components/schemas/NotificationTestResult'), ...errors },
+        responses: { '201': created('Test sent; ok says whether the channel accepted it'), ...errors },
+      },
+    },
+    '/notifications/channels/{channelId}/tests/{testId}': {
+      get: {
+        ...admin,
+        operationId: 'getNotificationChannelTest',
+        summary: 'Read the outcome of a test sent through a channel (administrators)',
+        parameters: [...parameters, channelId, testId],
+        responses: { '200': success('#/components/schemas/NotificationTest'), ...errors },
       },
     },
     '/notifications/channels/{channelId}/webhook-secret': {
@@ -7085,7 +7353,16 @@ function notificationPaths() {
         operationId: 'createMemberNotificationChannelTest',
         summary: 'Send a test notification to your own channel',
         parameters,
-        responses: { '200': success('#/components/schemas/NotificationTestResult'), ...errors },
+        responses: { '201': created('Test sent; ok says whether your channel accepted it'), ...errors },
+      },
+    },
+    '/account/notification-channel/tests/{testId}': {
+      get: {
+        ...own,
+        operationId: 'getMemberNotificationChannelTest',
+        summary: 'Read the outcome of a test sent to your own channel',
+        parameters: [...parameters, testId],
+        responses: { '200': success('#/components/schemas/NotificationTest'), ...errors },
       },
     },
     '/account/notification-channel/webhook-secret': {
@@ -7104,8 +7381,8 @@ function notificationPaths() {
         summary: 'Read your inbox, newest first, with how many messages are unread',
         parameters: [
           ...parameters,
-          queryParameter('before', { type: 'string', description: 'The `nextCursor` of the page before.' }),
-          queryParameter('limit', { type: 'integer', minimum: 1, maximum: 50, default: 20 }),
+          { $ref: '#/components/parameters/Page' },
+          { $ref: '#/components/parameters/PageSize' },
           queryParameter('language', { type: 'string', enum: [...NOTIFICATION_LANGUAGES], default: 'zh' }),
         ],
         responses: { '200': success('#/components/schemas/InboxPage'), ...errors },
@@ -7161,11 +7438,20 @@ function subscriptionPaths() {
             required: false,
             schema: { type: 'string', enum: [...SUBSCRIPTION_SUBJECTS] },
           },
+          { $ref: '#/components/parameters/Page' },
+          { $ref: '#/components/parameters/PageSizeLarge' },
         ],
         responses: { '200': success('#/components/schemas/SubscriptionCollection'), ...errors },
       },
     },
     '/subscriptions/{subjectKey}': {
+      get: {
+        ...common,
+        operationId: 'getSubscription',
+        summary: 'Read how you follow an artist, an author or a series; 404 when you do not follow it',
+        parameters: [...parameters, subjectKey],
+        responses: { '200': success('#/components/schemas/Subscription'), ...errors },
+      },
       put: {
         ...common,
         operationId: 'replaceSubscription',
@@ -7340,6 +7626,7 @@ function storageScanFilePaths() {
             schema: { type: 'string' },
             description: 'One storage only.',
           },
+          ...pageParameters(50, 100),
         ],
         responses: { '200': success('#/components/schemas/StorageScanFiles'), ...errors },
       },
@@ -7587,6 +7874,20 @@ function stremioAddonTokensPath() {
   }
 }
 
+function stremioAddonTokenPath() {
+  return {
+    get: {
+      operationId: 'getStremioAddonToken',
+      summary: 'Read the install link of a Stremio addon token while it is the current one',
+      description: 'A token replaced by a later one answers 404.',
+      tags: ['stremio'],
+      security: sessionSecurity,
+      parameters: [...parameters, pathParameter('tokenId', { type: 'string', format: 'uuid' })],
+      responses: { '200': success('#/components/schemas/StremioAddonInstall'), ...errors },
+    },
+  }
+}
+
 function downloaderJoinCodesPath() {
   return {
     post: {
@@ -7598,9 +7899,50 @@ function downloaderJoinCodesPath() {
       'x-airkino-local-role': 'admin',
       parameters: [...parameters, pathParameter('downloaderId', { type: 'string', format: 'uuid' })],
       responses: {
-        '201': { ...success('#/components/schemas/DownloaderJoinCode'), description: 'Join code issued' },
+        '201': {
+          ...success('#/components/schemas/DownloaderJoinCode'),
+          description: 'Join code issued',
+          headers: { ...headers(), Location: { $ref: '#/components/headers/Location' } },
+        },
         ...errors,
       },
+    },
+  }
+}
+
+function downloaderJoinCodePath() {
+  return {
+    get: {
+      operationId: 'getDownloaderJoinCode',
+      summary: 'Read whether a join code is still unused',
+      description: 'The code itself is shown only once, when it is issued.',
+      tags: ['configuration'],
+      security: sessionSecurity,
+      'x-airkino-local-role': 'admin',
+      parameters: [
+        ...parameters,
+        pathParameter('downloaderId', { type: 'string', format: 'uuid' }),
+        pathParameter('codeId', { type: 'string', minLength: 1 }),
+      ],
+      responses: { '200': success('#/components/schemas/DownloaderJoinCodeStatus'), ...errors },
+    },
+  }
+}
+
+function downloaderNodePath() {
+  return {
+    get: {
+      operationId: 'getDownloaderNode',
+      summary: 'Read the node joined to a downloader with this key',
+      tags: ['configuration'],
+      security: sessionSecurity,
+      'x-airkino-local-role': 'admin',
+      parameters: [
+        ...parameters,
+        pathParameter('downloaderId', { type: 'string', format: 'uuid' }),
+        pathParameter('keyThumbprint', { type: 'string', minLength: 1, maxLength: 128 }),
+      ],
+      responses: { '200': success('#/components/schemas/DownloaderNode'), ...errors },
     },
   }
 }
@@ -7695,15 +8037,16 @@ function licenseSyncsPath() {
       operationId: 'createLicenseSync',
       summary: 'Sync this instance’s license with the cloud',
       description:
-        'Registers the instance key when needed, syncs the license, and provisions or ends the hosted downloader to match it. Returns the synced license, which is also at `/license`.',
+        'Registers the instance key when needed, syncs the license, and provisions or ends the hosted downloader to match it. Returns the sync with the license it brought, which is then also at `/license`.',
       tags: ['configuration'],
       security: sessionSecurity,
       'x-airkino-local-role': 'admin',
       parameters,
       responses: {
-        '200': {
-          ...success('#/components/schemas/License'),
-          headers: { ...headers(), 'Content-Location': { schema: { type: 'string', format: 'uri' } } },
+        '201': {
+          ...success('#/components/schemas/LicenseSync'),
+          description: 'License synced',
+          headers: { ...headers(), Location: { $ref: '#/components/headers/Location' } },
         },
         ...errors,
         '502': problemResponse('license-sync-failed: the cloud could not be reached or refused the request'),
@@ -7724,11 +8067,43 @@ function licenseClaimsPath() {
       'x-airkino-local-role': 'admin',
       parameters,
       responses: {
-        '201': success('#/components/schemas/LicenseClaim'),
+        '201': {
+          ...success('#/components/schemas/LicenseClaim'),
+          description: 'Claim started',
+          headers: { ...headers(), Location: { $ref: '#/components/headers/Location' } },
+        },
         ...errors,
         '409': problemResponse('instance-claimed: the instance already belongs to an account'),
         '502': problemResponse('license-sync-failed: the cloud could not be reached or refused the request'),
       },
+    },
+  }
+}
+
+function licenseSyncPath() {
+  return {
+    get: {
+      operationId: 'getLicenseSync',
+      summary: 'Read one sync of this instance’s license',
+      tags: ['configuration'],
+      security: sessionSecurity,
+      'x-airkino-local-role': 'admin',
+      parameters: [...parameters, pathParameter('syncId', { type: 'string', format: 'uuid' })],
+      responses: { '200': success('#/components/schemas/LicenseSync'), ...errors },
+    },
+  }
+}
+
+function licenseClaimPath() {
+  return {
+    get: {
+      operationId: 'getLicenseClaim',
+      summary: 'Read a claim of this instance while its code is unexpired',
+      tags: ['configuration'],
+      security: sessionSecurity,
+      'x-airkino-local-role': 'admin',
+      parameters: [...parameters, pathParameter('claimId', { type: 'string', format: 'uuid' })],
+      responses: { '200': success('#/components/schemas/LicenseClaim'), ...errors },
     },
   }
 }
@@ -7842,10 +8217,36 @@ function downloadUploadItemPath() {
 }
 
 function downloadUploadPartGrantsPath() {
+  const uploadParameters = [
+    ...parameters,
+    pathParameter('downloadId', { type: 'string', format: 'uuid' }),
+    pathParameter('uploadId', { type: 'string', format: 'uuid' }),
+  ]
   return {
+    get: {
+      operationId: 'getDownloadUploadPartGrants',
+      summary: 'Read presigned part upload URLs for an open upload session',
+      description: 'Each read signs fresh URLs for the parts named in partNumbers.',
+      tags: ['downloads'],
+      security: [{ uploadBearer: [] }],
+      parameters: [
+        ...uploadParameters,
+        {
+          name: 'partNumbers',
+          in: 'query',
+          required: true,
+          description: 'Comma-separated part numbers, at most 50.',
+          schema: { type: 'string', pattern: '^[1-9][0-9]{0,5}(,[1-9][0-9]{0,5}){0,49}$' },
+        },
+      ],
+      responses: { '200': success('#/components/schemas/DownloadUploadPartGrants'), ...errors },
+    },
     post: {
       operationId: 'createDownloadUploadPartGrants',
       summary: 'Issue presigned part upload URLs for an open upload session',
+      description:
+        'Deprecated: kept for nodes released before getDownloadUploadPartGrants. Location names the equivalent read.',
+      deprecated: true,
       tags: ['downloads'],
       security: [{ uploadBearer: [] }],
       parameters: [
@@ -7858,7 +8259,11 @@ function downloadUploadPartGrantsPath() {
         content: { 'application/json': { schema: { $ref: '#/components/schemas/DownloadUploadPartGrantsInput' } } },
       },
       responses: {
-        '201': { ...success('#/components/schemas/DownloadUploadPartGrants'), description: 'Part grants issued' },
+        '201': {
+          ...success('#/components/schemas/DownloadUploadPartGrants'),
+          description: 'Part grants issued',
+          headers: { ...headers(), Location: { $ref: '#/components/headers/Location' } },
+        },
         ...errors,
       },
     },
@@ -7867,6 +8272,21 @@ function downloadUploadPartGrantsPath() {
 
 function downloadUploadCompletionPath() {
   return {
+    get: {
+      operationId: 'getDownloadUploadCompletion',
+      summary: 'Read a completed upload session',
+      tags: ['downloads'],
+      security: [{ uploadBearer: [] }],
+      parameters: [
+        ...parameters,
+        pathParameter('downloadId', { type: 'string', format: 'uuid' }),
+        pathParameter('uploadId', { type: 'string', format: 'uuid' }),
+      ],
+      responses: {
+        '200': { ...success('#/components/schemas/DownloadUploadSession'), headers: etagHeaders() },
+        ...errors,
+      },
+    },
     put: {
       operationId: 'replaceDownloadUploadCompletion',
       summary: 'Complete a multipart upload session and finalize the download',
@@ -7973,6 +8393,21 @@ function downloadFileStreamPath() {
 
 function downloadUploadCancellationPath() {
   return {
+    get: {
+      operationId: 'getDownloadUploadCancellation',
+      summary: 'Read a canceled upload session',
+      tags: ['downloads'],
+      security: [{ uploadBearer: [] }],
+      parameters: [
+        ...parameters,
+        pathParameter('downloadId', { type: 'string', format: 'uuid' }),
+        pathParameter('uploadId', { type: 'string', format: 'uuid' }),
+      ],
+      responses: {
+        '200': { ...success('#/components/schemas/DownloadUploadSession'), headers: etagHeaders() },
+        ...errors,
+      },
+    },
     put: {
       operationId: 'replaceDownloadUploadCancellation',
       summary: 'Cancel an open upload session and abort multipart upload',

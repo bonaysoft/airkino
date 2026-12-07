@@ -5,6 +5,8 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
 import { server } from '@/test/msw'
+import { paged } from '@/test/paged'
+import { withPage } from '@/test/pages'
 import { noAvailability, renderApp } from '@/test/render-app'
 
 function media(id: number, title: string, releaseYear: string): MediaSearchItem {
@@ -71,8 +73,8 @@ const DUNE_SERIES: CollectionDetails = {
 
 function serveLibrary() {
   server.use(
-    http.get('/api/collections', () => HttpResponse.json(COLLECTIONS)),
-    http.get('/api/library/titles', () => HttpResponse.json({ items: [], genres: [] })),
+    http.get('/api/collections', () => HttpResponse.json(withPage(COLLECTIONS))),
+    http.get('/api/library/titles', () => HttpResponse.json(paged({ items: [], genres: [] }))),
   )
 }
 

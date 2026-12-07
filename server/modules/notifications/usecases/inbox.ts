@@ -1,8 +1,9 @@
+import type { PageOf, PageWindow } from '@server/kernel/domain/page-window'
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { ResourceNotFoundError } from '@server/kernel/errors'
 import type { Identity } from '@server/modules/identity'
 import { type LiveEventsGateway, publishLive } from '@server/modules/platform'
-import type { InboxMessage, InboxPage, NotificationEvent, NotificationLanguage } from '@shared/types/notifications'
+import type { InboxMessage, NotificationEvent, NotificationLanguage } from '@shared/types/notifications'
 import {
   INBOX_KEEP,
   INBOX_RETENTION_MS,
@@ -67,26 +68,20 @@ export async function tellInbox(deps: InboxDeps, input: InboxInput, now = Date.n
   }
 }
 
-const PAGE_DEFAULT = 20
-
 export async function listInbox(
   deps: InboxDeps,
   userId: string,
-  options: { before?: string | null; limit?: number; language: NotificationLanguage },
-): Promise<InboxPage> {
+  window: PageWindow,
+  language: NotificationLanguage,
+): Promise<PageOf<InboxMessage> & { unreadCount: number }> {
   const repo = deps.inboxRepo
-  const limit = options.limit ?? PAGE_DEFAULT
-  if (!repo) return { items: [], unreadCount: 0, pagination: { pageSize: limit, nextCursor: null } }
-  const [rows, unreadCount] = await Promise.all([
-    repo.list(userId, options.before ?? null, limit + 1),
+  if (!repo) return { items: [], total: 0, unreadCount: 0 }
+  const [rows, total, unreadCount] = await Promise.all([
+    repo.list(userId, window),
+    repo.count(userId),
     repo.countUnread(userId),
   ])
-  const page = rows.slice(0, limit)
-  return {
-    items: page.map((row) => toMessage(row, options.language)),
-    unreadCount,
-    pagination: { pageSize: limit, nextCursor: rows.length > limit ? (page.at(-1)?.id ?? null) : null },
-  }
+  return { items: rows.map((row) => toMessage(row, language)), total, unreadCount }
 }
 
 export async function markInboxMessageRead(deps: InboxDeps, userId: string, id: string, now = Date.now()) {

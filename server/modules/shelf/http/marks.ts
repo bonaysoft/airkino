@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
-import { pageRepresentation, setPageLinks } from '@server/kernel/http'
+import { pageQuery, pageRepresentation, pageResponse, setPageLinks } from '@server/kernel/http'
 import { getMediaKeyLibraryKind } from '@shared/media-key'
 import { LIBRARY_MARK_ORDERS } from '@shared/types/shelf'
 import type { Hono } from 'hono'
@@ -15,6 +15,8 @@ import {
 } from '../usecases/member-state'
 import type { ShelfEnv } from './env'
 import { mediaKeyParamsSchema } from './schemas'
+
+const libraryStatesQuerySchema = pageQuery({ pageSize: 200, maxPageSize: 500 }).strict()
 
 const libraryQuerySchema = z.object({
   page: z.coerce.number().int().positive().default(1),
@@ -44,9 +46,10 @@ export function registerMarkRoutes(routes: Hono<ShelfEnv>) {
     return c.json(pageRepresentation(page.items, page.page, page.pageSize, page.totalResults, page.totalPages))
   })
 
-  routes.get('/library/states', async (c) => {
-    const items = await listLibraryStates(c.get('deps'), c.get('user').id)
-    return c.json({ items })
+  routes.get('/library/states', zValidator('query', libraryStatesQuerySchema), async (c) => {
+    const page = c.req.valid('query')
+    const result = await listLibraryStates(c.get('deps'), c.get('user').id, page)
+    return pageResponse(c, page, result.items, result.total)
   })
 
   routes.put(

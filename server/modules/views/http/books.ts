@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
-import { pageRepresentation, problem, setPageLinks } from '@server/kernel/http'
+import { boundedCollection, pageRepresentation, problem, setPageLinks } from '@server/kernel/http'
 import { BookProviderError, getBook, getBookAuthor, listBookAuthorWorks } from '@server/modules/metadata'
 import { parseMediaKey } from '@shared/media-key'
 import type { BookDetails } from '@shared/types/metadata'
@@ -144,7 +144,7 @@ export function registerBookRoutes(routes: Hono<ViewsEnv>) {
       try {
         const { isbn, language } = c.req.valid('query')
         const item = await getBookEdition(c.get('deps'), isbn, language)
-        return c.json({ items: [bookRepresentation(c, item)] })
+        return c.json(boundedCollection([bookRepresentation(c, item)]))
       } catch (error) {
         return bookProviderErrorResponse(c, error)
       }

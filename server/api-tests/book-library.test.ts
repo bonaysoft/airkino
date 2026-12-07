@@ -34,7 +34,7 @@ function apiFetch(path: string, init?: RequestInit & { cookie?: string }) {
 async function signIn(label: string, role: 'admin' | 'user') {
   const userId = crypto.randomUUID()
   const token = crypto.randomUUID()
-  const now = new Date().toISOString()
+  const _now = new Date().toISOString()
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO users
@@ -363,7 +363,10 @@ describe('book library', { timeout: 30_000 }, () => {
     })
     expect(created.status).toBe(201)
     const highlight = (await created.json()) as BookAnnotation
-    expect(created.headers.get('location')).toBe(`${annotations}/${highlight.id}`)
+    expect(created.headers.get('location')).toBe(`https://airkino.test${annotations}/${highlight.id}`)
+    const readHighlight = await apiFetch(`${annotations}/${highlight.id}`, { cookie: reader.cookie })
+    expect(readHighlight.status).toBe(200)
+    expect(await readHighlight.json()).toEqual(highlight)
     expect(highlight).toMatchObject({ fileId: epub.id, color: 'yellow', note: null, chapter: 'Chapter 17' })
 
     const patch = (body: unknown, type = 'application/merge-patch+json') =>
@@ -382,6 +385,23 @@ describe('book library', { timeout: 30_000 }, () => {
     expect((await read<{ items: BookAnnotation[] }>(reader.cookie, annotations)).items).toEqual([
       expect.objectContaining({ id: highlight.id, note: 'Fermi paradox', color: 'blue' }),
     ])
+    const second = (await (
+      await apiFetch(annotations, {
+        method: 'POST',
+        cookie: reader.cookie,
+        body: JSON.stringify({ location: 'epubcfi(/6/16!/4/2/2,/1:0,/1:9)', quote: 'Wallfacer', color: 'green' }),
+      })
+    ).json()) as BookAnnotation
+    const paged = await apiFetch(`${annotations}?page=2&pageSize=1`, { cookie: reader.cookie })
+    expect(paged.headers.get('Link')).toContain('page=1&pageSize=1>; rel="prev"')
+    expect(paged.headers.get('Link')).not.toContain('rel="next"')
+    expect(await paged.json()).toMatchObject({
+      items: [expect.objectContaining({ id: expect.any(String) })],
+      pagination: { page: 2, pageSize: 1, totalItems: 2, totalPages: 2 },
+    })
+    expect((await apiFetch(`${annotations}/${second.id}`, { method: 'DELETE', cookie: reader.cookie })).status).toBe(
+      204,
+    )
 
     const other = await signIn('book-annotator-other', 'user')
     expect((await read<{ items: BookAnnotation[] }>(other.cookie, annotations)).items).toEqual([])

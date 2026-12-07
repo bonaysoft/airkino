@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
-import { problem } from '@server/kernel/http'
+import { boundedCollection, problem } from '@server/kernel/http'
 import { viewer } from '@server/modules/acquisition'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
@@ -37,7 +37,7 @@ export function registerAvailabilityRoutes(routes: Hono<ViewsEnv>) {
         availabilityLinks(c),
       )
       c.header('Cache-Control', 'private, no-store')
-      return c.json({ items })
+      return c.json(boundedCollection(items))
     } catch (error) {
       if (error instanceof AvailabilityKeyError) return problem(c, 422, 'validation-error', error.message)
       throw error
