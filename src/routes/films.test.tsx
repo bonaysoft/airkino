@@ -258,7 +258,10 @@ describe('Films & Series → Saved', () => {
       updatedAt: savedAt,
     })
     const wanted = [state(2, '2026-11-20T00:00:00Z'), state(1, '2026-11-01T00:00:00Z')]
-    const watched = [state(3, '2026-10-01T00:00:00Z', '2026-11-02T00:00:00Z')]
+    const watched = [
+      state(3, '2026-10-01T00:00:00Z', '2026-11-02T00:00:00Z'),
+      { ...state(5, '2026-10-05T00:00:00Z', '2026-11-01T00:00:00Z'), savedAt: null },
+    ]
     const queries: URLSearchParams[] = []
     server.use(
       http.get('/api/library/states', () =>
@@ -287,7 +290,7 @@ describe('Films & Series → Saved', () => {
     const { router } = renderApp('/films/saved', { role: 'user' })
 
     expect(await screen.findByRole('button', { name: 'Want to watch 2' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: 'Watched 1' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Watched 2' })).toBeInTheDocument()
     const wantedGrid = await screen.findByRole('region', { name: 'Want to watch' })
     await waitFor(() => expect(posterTitles(wantedGrid)).toEqual(['Film 2', 'Film 1']))
     expect(queries).toHaveLength(1)
@@ -304,10 +307,10 @@ describe('Films & Series → Saved', () => {
       expect(posterTitles(screen.getByRole('region', { name: 'Want to watch' }))).toEqual(['Film 1', 'Film 2']),
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Watched 1' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Watched 2' }))
     await waitFor(() => expect(router.state.location.search).toContain('m=seen'))
     const watchedGrid = await screen.findByRole('region', { name: 'Watched' })
-    await waitFor(() => expect(posterTitles(watchedGrid)).toEqual(['Film 3']))
+    await waitFor(() => expect(posterTitles(watchedGrid)).toEqual(['Film 3', 'Film 5']))
     expect(queries.at(-1)?.get('status')).toBe('watched')
   })
 

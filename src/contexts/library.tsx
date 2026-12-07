@@ -35,15 +35,17 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     queryKey: queryKeys.library.states,
     queryFn: async () => (await listLibraryStates()).items,
   })
-  const libraryItems = library.data ?? []
-  const items = useMemo(() => libraryItems.filter((item) => item.savedAt), [libraryItems])
+  const items = library.data ?? []
 
-  const savedKeys = useMemo(() => new Set(items.map((item) => getMediaKey(item))), [items])
-  const watchedKeys = useMemo(
-    () => new Set(libraryItems.filter((item) => item.watchedAt).map((item) => getMediaKey(item))),
-    [libraryItems],
+  const savedKeys = useMemo(
+    () => new Set(items.filter((item) => item.savedAt).map((item) => getMediaKey(item))),
+    [items],
   )
-  const stateByKey = useMemo(() => new Map(libraryItems.map((item) => [getMediaKey(item), item])), [libraryItems])
+  const watchedKeys = useMemo(
+    () => new Set(items.filter((item) => item.watchedAt).map((item) => getMediaKey(item))),
+    [items],
+  )
+  const stateByKey = useMemo(() => new Map(items.map((item) => [getMediaKey(item), item])), [items])
 
   const isSaved = useCallback(
     (item: Pick<MediaSearchItem, 'id' | 'kind'>) => savedKeys.has(getMediaKey(item)),
