@@ -179,7 +179,7 @@ describe('web playback', () => {
 })
 
 describe('watched is one mark', () => {
-  it('writes a web watched mark to the film, or the series and its episodes [spec: playback/watched-sync]', async () => {
+  it('writes a web watched mark to the film, or the series and its episodes [spec: playback/watched-shared]', async () => {
     const series = catalogItemId(seriesKey(1399))
     const { deps, states } = fakeDeps({ titleItems: [series, 'ep-1', 'ep-2'] })
     states.set('ep-2', {

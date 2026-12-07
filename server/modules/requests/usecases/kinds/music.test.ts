@@ -109,7 +109,7 @@ function fakeDeps(details: (key: string) => Promise<MusicAlbumDetails> = async (
 const locate = (deps: Deps, file: ArchivedFile) => music.library.locate(deps, { from: 'download', file })
 
 describe('music kind', () => {
-  it('files an album file on its track, under its album and artist, listing the other tracks [spec: music/album-auto-library]', async () => {
+  it('files an album file on its track, under its album and artist, listing the other tracks [spec: music/get/album-filed]', async () => {
     const { deps, known, detailsSpy } = fakeDeps()
     const placement = await locate(deps, archived())
     expect(placement).toMatchObject({
@@ -151,7 +151,7 @@ describe('music kind', () => {
     expect(detailsSpy).toHaveBeenCalledOnce()
   })
 
-  it('files a connector song on the MusicBrainz track it was matched to, and leaves an unmatched one out [spec: music/playlist-song-in-library]', async () => {
+  it('files a connector song on the MusicBrainz track it was matched to, and leaves an unmatched one out [spec: music/playlists/song-filed]', async () => {
     const RECORDING = 'musicbrainz:recording:6b9ebfb6-2d84-4a10-91c6-9fb2b3e9e1f4'
     const { deps, songs } = fakeDeps(async () =>
       album({

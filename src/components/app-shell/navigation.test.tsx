@@ -22,7 +22,7 @@ const adminItems = [
 ]
 
 describe('app navigation', () => {
-  it('lists content first and shows the Admin group only to administrators, on desktop and phone [spec: navigation/rail]', async () => {
+  it('lists content first and shows the Admin group only to administrators, on desktop and phone [spec: auth/admin-pages-hidden]', async () => {
     for (const role of ['admin', 'user'] as const) {
       const view = renderApp('/books/saved', { role })
       await screen.findByRole('heading', { level: 1, name: 'Books' })
@@ -112,7 +112,7 @@ describe('app navigation', () => {
     expect(reads).toContain('all')
   })
 
-  it("sends old Library addresses to each kind's Saved tab and keeps one highlighted rail entry [spec: navigation/library-tabs]", async () => {
+  it("sends old Library addresses to each kind's Saved tab and keeps one highlighted rail entry", async () => {
     const { router } = renderApp('/library/books')
     await waitFor(() => expect(router.state.location.pathname).toBe('/books/saved'))
     expect(await screen.findByRole('link', { name: 'Saved', current: 'page' })).toBeInTheDocument()
@@ -129,7 +129,7 @@ describe('app navigation', () => {
     expect(activeItems(screen.getByRole('list', { name: 'Main navigation' }))).toEqual(['Films & Series'])
   })
 
-  it('summarises, filters and clears completed downloads from the header [spec: navigation/downloads-header]', async () => {
+  it('summarises, filters and clears completed downloads from the header [spec: downloads/tasks/summary-and-filters]', async () => {
     let tasks = [
       download('running-1', 'running', 512),
       download('completed-1', 'completed', 0),
@@ -256,7 +256,7 @@ describe('isNavigationItemActive', () => {
 })
 
 describe('the user menu', () => {
-  it('switches the appearance, the same choice as Settings › Account [spec: settings/appearance-menu]', async () => {
+  it('switches the appearance, the same choice as Settings › Account [spec: appearance/follows-device-until-chosen]', async () => {
     window.localStorage.removeItem('airkino.theme')
     renderApp('/books/saved', { role: 'user' })
     await screen.findByRole('heading', { level: 1, name: 'Books' })

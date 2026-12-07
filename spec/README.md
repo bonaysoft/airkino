@@ -13,34 +13,32 @@ It deliberately does not ship or enable any torrent site by default, does not ho
 
 ## Convention
 
-- One `.feature` file per capability in `spec/features/` (`auth.feature`, `library.feature`, …).
-- Each scenario carries two tags: the **id** `@<capability>/<slug>` and the **layer**
-  that proves it (`@unit` / `@web` / `@api` / `@e2e`):
+- A feature file holds one capability a member would name, such as `downloads` or
+  `subtitles`, in kebab-case. A page, a role or a layer is not a capability: what an
+  administrator does to storages is in `storages.feature`. A capability past 30 scenarios,
+  or with plainly separate parts, is a folder of one file per part, such as
+  `music/artists.feature`.
+- A scenario states one behavior in product language, named for the rule it holds. It has
+  no tables, HTTP paths, status codes, selectors or mocks, and describes nothing another
+  project does, such as the cloud's or AirMeta's insides.
+- It carries two tags: its id, the file's path under `spec/features/` and a name, and the
+  layer that proves it (`@unit`, `@web`, `@api` or `@e2e`), the cheapest that can prove all
+  of it. `spec/lint.yaml` maps each layer to where its tests live.
 
   ```gherkin
-  @library/save-resource @web
-  Scenario: Saving an unsaved item marks it as saved
-    Given an authenticated user and an item not in their library
-    When they save the item
-    Then the item is listed as saved
+  @music/artists/top-songs @unit
+  Scenario: An artist page lists the artist's most listened songs
   ```
 
-- The id never changes once written (rename = new id).
-- Verify each scenario at the **cheapest layer that can prove it** — most land in
-  unit/web/api; reserve `@e2e` for genuinely cross-stack, hermetic journeys.
-  BDD-lite must not turn every scenario into a slow E2E.
+- A changed behavior is edited where its scenario stands and keeps its id. A moved or merged
+  scenario gets the id of its new place.
 
 ## Traceability
 
-Each scenario's home test carries `[spec: <id>]` in its name, so you can trace a
-scenario to the test that proves it (and back):
+The tests that prove a scenario carry `[spec: <id>]` in their name, or in a comment above a
+Go test, at the scenario's layer. A test at another layer may cover the same code, but does
+not carry the id. There is no BDD runner.
 
 ```ts
-it('saving an unsaved item marks it saved [spec: library/save-resource]', …)
+it('lists the top songs in order [spec: music/artists/top-songs]', …)
 ```
-
-## Escalation
-
-If a non-technical audience ever needs to *run* the Gherkin, wire `playwright-bdd`
-(compiles `.feature` → Playwright, keeps the native runner). These are already real
-`.feature` files, so that step is drop-in — no rewrite.

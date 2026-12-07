@@ -169,7 +169,7 @@ function serveNodes(items: DownloaderSummary[], tasks: AdminDownloadTask[] = [ru
 }
 
 describe('Admin › Downloads › Nodes', () => {
-  it('shows this month’s hosted traffic against the account’s allowance and concurrent tasks [spec: editions/hosted-usage-card]', async () => {
+  it('shows this month’s hosted traffic against the account’s allowance and concurrent tasks [spec: downloads/hosted/usage-shown]', async () => {
     serveNodes([hosted, nas], [])
     const hostedDownload = {
       period: '2026-12',
@@ -209,7 +209,7 @@ describe('Admin › Downloads › Nodes', () => {
     expect(await screen.findByRole('status')).toHaveTextContent(/allowance is used up this month/u)
   })
 
-  it('says in words why no hosted node is assigned, and stops once one connects [spec: hosted/attachment-failed]', async () => {
+  it('says in words why no hosted node is assigned, and stops once one connects [spec: downloads/hosted/no-node-reason]', async () => {
     let current = downloader({
       ...hosted,
       healthStatus: 'offline',
@@ -278,7 +278,7 @@ describe('Admin › Downloads › Nodes', () => {
     expect(screen.queryByText('Docker Compose')).not.toBeInTheDocument()
   })
 
-  it('shows each node’s speed, tasks, this week’s downloads and the films it downloads [spec: admin/download-nodes]', async () => {
+  it('shows each node’s speed, tasks, this week’s downloads and the films it downloads [spec: downloads/nodes/node-status]', async () => {
     serveNodes([hosted, nas, office])
     renderApp('/admin/downloaders')
 
@@ -296,7 +296,7 @@ describe('Admin › Downloads › Nodes', () => {
     expect(within(hostedSection).getByText(/^Synced/u)).toBeInTheDocument()
   })
 
-  it('says where an offline node’s tasks go and that its version is old, with the update command [spec: admin/download-nodes]', async () => {
+  it('says where an offline node’s tasks go and that its version is old, with the update command [spec: downloads/nodes/node-status]', async () => {
     serveNodes([hosted, nas, office])
     renderApp('/admin/downloaders')
 
@@ -345,7 +345,7 @@ describe('Admin › Downloads › Nodes', () => {
     expect(within(section).queryByRole('button', { name: /Remove/ })).not.toBeInTheDocument()
   })
 
-  it('opens Add node in place with a command for Docker, Compose, Synology and running directly, and closes when the node joins [spec: admin/download-node-join, downloads/only-airkino-downloader]', async () => {
+  it('opens Add node in place with a command for Docker, Compose, Synology and running directly, and closes when the node joins [spec: downloads/nodes/rename-and-remove]', async () => {
     const created = downloader({ id: '44444444-4444-7444-8444-444444444444', healthStatus: 'unknown' })
     let items: DownloaderSummary[] = [nas]
     let body: unknown = null
@@ -394,7 +394,7 @@ describe('Admin › Downloads › Nodes', () => {
     expect(await screen.findByText('“garage-pc” connected')).toBeInTheDocument()
   })
 
-  it('removes the downloader it made when Add node is canceled before a node joins [spec: admin/download-node-join]', async () => {
+  it('removes the downloader it made when Add node is canceled before a node joins', async () => {
     const created = downloader({ id: '44444444-4444-7444-8444-444444444444' })
     let deleted = false
     server.use(
@@ -417,7 +417,7 @@ describe('Admin › Downloads › Nodes', () => {
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Add node' })).not.toBeInTheDocument())
   })
 
-  it('reuses the downloader an earlier Add node made when the page reloads, instead of making another [spec: admin/download-node-join]', async () => {
+  it('reuses the downloader an earlier Add node made when the page reloads, instead of making another', async () => {
     const pending = downloader({ id: '55555555-5555-7555-8555-555555555555', healthStatus: 'unknown' })
     let creates = 0
     let issuedFor = ''
@@ -445,7 +445,7 @@ describe('Admin › Downloads › Nodes', () => {
     window.sessionStorage.clear()
   })
 
-  it('renames a node and asks before removing it [spec: downloads/only-airkino-downloader]', async () => {
+  it('renames a node and asks before removing it [spec: downloads/nodes/rename-and-remove]', async () => {
     let patch: unknown = null
     let deleted = false
     serveNodes([nas], [])
@@ -525,7 +525,7 @@ describe('Admin › Downloads › Tasks', () => {
     return { queries, actions }
   }
 
-  it('shows a download’s torrent, transfer, source, storage and files, and cancels it [spec: admin/download-task-details]', async () => {
+  it('shows a download’s torrent, transfer, source, storage and files, and cancels it [spec: downloads/tasks/details]', async () => {
     const { actions } = serveTasks()
     renderApp('/admin/downloaders?tab=tasks')
 
@@ -576,7 +576,7 @@ describe('Admin › Downloads › Tasks', () => {
     await waitFor(() => expect(calls).toEqual(['pause task-run', 'resume task-run']))
   })
 
-  it('filters by state, node and requester, and offers a failed download another release or a retry [spec: admin/download-task-details]', async () => {
+  it('filters by state, node and requester, and offers a failed download another release or a retry [spec: downloads/tasks/details]', async () => {
     const { queries, actions } = serveTasks()
     const { router } = renderApp('/admin/downloaders?tab=tasks')
 

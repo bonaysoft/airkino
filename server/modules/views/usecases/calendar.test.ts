@@ -140,7 +140,7 @@ describe('calendar entries', () => {
     expect(entry).toMatchObject({ kind: 'animation' })
   })
 
-  it('shows the time an episode airs when TVmaze gave it, and the day alone otherwise [spec: calendar/air-time-unknown, calendar/air-time-cached]', async () => {
+  it('shows the time an episode airs when TVmaze gave it, and the day alone otherwise [spec: calendar/air-time-unknown]', async () => {
     const { deps } = depsWith({
       following: ['tmdb:tv:1'],
       records: [

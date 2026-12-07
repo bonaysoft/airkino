@@ -214,7 +214,7 @@ const releaseGroup = {
   'artist-credit': artistCredit,
 }
 
-test('a member gets an album, it downloads into the library and plays in the mini player across pages [spec: music/get-album-plays]', async ({
+test('a member gets an album, it downloads into the library and plays in the mini player across pages [spec: music/get/album-plays-once-downloaded]', async ({
   page,
   stack,
   rig,

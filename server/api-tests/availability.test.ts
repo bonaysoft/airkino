@@ -237,7 +237,7 @@ async function waitFor<T>(predicate: () => Promise<T | null>): Promise<T> {
 }
 
 describe('availability', () => {
-  it('lets any member see and play what the drive holds [spec: availability/title-state]', async () => {
+  it('lets any member see and play what the drive holds', async () => {
     stubS3()
     const instance = await configureInstance()
     const member = await signIn('availability-member', 'user')
@@ -288,7 +288,7 @@ describe('availability', () => {
     expect((await apiFetch('/api/media-files', { cookie: member.cookie })).status).toBe(403)
   })
 
-  it("plays a request's download while it runs for the requester, not for other members [spec: availability/play-requested-download]", async () => {
+  it("plays a request's download while it runs for the requester, not for other members", async () => {
     const instance = await configureInstance()
     const requester = await signIn('availability-requester', 'user')
     const other = await signIn('availability-other', 'user')
@@ -322,7 +322,7 @@ describe('availability', () => {
     expect(asAdmin?.downloads[0]?.playable).toBe(true)
   })
 
-  it('gives each episode of a season its own state [spec: availability/season-episodes]', async () => {
+  it('gives each episode of a season its own state', async () => {
     const instance = await configureInstance()
     const member = await signIn('availability-series', 'user')
     for (const episode of [1, 2]) {
@@ -368,7 +368,7 @@ describe('availability', () => {
     ])
   })
 
-  it('lists every film and series the drive holds for any member [spec: films/library-lists-drive]', async () => {
+  it('lists every film and series the drive holds for any member [spec: library/lists-drive]', async () => {
     stubS3()
     const instance = await configureInstance()
     const member = await signIn('library-member', 'user')

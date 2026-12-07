@@ -143,7 +143,7 @@ describe('liked songs', () => {
     expect(result?.tracks).toEqual([])
   })
 
-  it('likes a MusicBrainz song on the item the catalog knows, and shows it held [spec: music/playlist-song-in-library]', async () => {
+  it('likes a MusicBrainz song on the item the catalog knows, and shows it held [spec: music/playlists/song-filed]', async () => {
     const { deps } = createDeps()
     const liked = await like(
       deps,
@@ -208,7 +208,7 @@ describe('the member’s playlists', () => {
 })
 
 describe('removing a synced playlist', () => {
-  it('ends its subscription, so it stops syncing and requesting, drops its list and keeps the playlist offered by its connector [spec: music/playlist-auto-download-matched]', async () => {
+  it('ends its subscription, so it stops syncing and requesting, drops its list and keeps the playlist offered by its connector [spec: music/playlists/auto-request-matched]', async () => {
     const { deps, lists, subscriptions } = createDeps()
     const list = await lists.repo.create('user-1', 'Road trip')
     const synced = await syncedPlaylist(subscriptions, list.id, 'request')

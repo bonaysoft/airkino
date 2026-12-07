@@ -46,7 +46,7 @@ describe('the inbox', () => {
     ])
   })
 
-  it('merges new episodes of one season within the hour into one unread message [spec: notifications/inbox-new-episodes]', async () => {
+  it('merges new episodes of one season within the hour into one unread message [spec: notifications/new-episodes-hourly]', async () => {
     const context = deps()
     const hour = 60 * 60 * 1000
     for (const [episode, at] of [

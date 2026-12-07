@@ -4,24 +4,21 @@ Feature: Playing
   the web player and every Jellyfin client.
 
   @playback/web-player @web
-  Scenario: The web player offers tracks, scrubbing with a preview, and keyboard control
+  Scenario: The web player offers tracks and scrubbing with a preview
     Given a film in the library whose version the browser plays, with a subtitle file stored next to it
     When a member plays it
     Then it plays full screen with the stored subtitle as a track they can switch, and audio tracks the browser reports
-    And until it can play the title's logo art, the one its pages show, pulses over its picture (a spinner when it has none), where its play and seek buttons come once it can
+    And until it can play, the title's logo art pulses over its picture (a spinner when it has none)
     And its Back returns to the page it was opened from, whose own Back then leaves in one press
     And hovering the scrub bar shows the time and a frame there, and clicking it seeks
-    And Space pauses, the arrow keys seek ten seconds, M mutes and C switches subtitles
 
   @playback/jellyfin-desktop-mpv @web
-  Scenario: In Jellyfin Desktop the web player plays every format through mpv
+  Scenario: In Jellyfin Desktop the web player plays every format through its own player
     Given Airkino opened in Jellyfin Desktop, and a film whose version a browser cannot play, with a stored subtitle
     When a member plays it
-    Then Jellyfin Desktop's mpv plays the file under the page, with its first audio track, behind the same controls, with no external player needed
+    Then Jellyfin Desktop plays the file under the page, behind the same controls, with no external player needed
     And the title page offers Play for every version, and names Jellyfin Desktop where it would name the browser
-    And the controls, keys and saved place work as in a browser, and the stored subtitle is drawn by the page
-    And the scrub preview shows the time without a frame, and nothing drawn before, by the page or by mpv for an earlier title, stays over the video
-    And there is no picture in picture or casting, and leaving stops mpv
+    And the controls, keys, saved place and stored subtitle work as in a browser, and nothing from an earlier title stays over the video
 
   @playback/keyboard @web
   Scenario: The player's keys map to its commands
@@ -57,7 +54,7 @@ Feature: Playing
     When the member taps the picture
     Then the controls show or hide, and playback does not pause
     And a double tap on the left or right side seeks ten seconds back or forward, with a mark showing which way
-    And taps and clicks on the control bar and panels, between their buttons included, touch only the controls, never the picture
+    And taps on the control bar and panels, between their buttons included, touch only the controls, never the picture
 
   @playback/media-session @web
   Scenario: The system's media controls show and steer what is playing
@@ -85,63 +82,50 @@ Feature: Playing
     And Watch credits cancels the countdown, while Play now plays it at once
 
   @playback/skip-intro @web
-  Scenario: Skip intro shows while the opening plays, when the media server has markers
+  Scenario: Skip intro shows while the opening plays, when the episode has markers
     Given an episode with an opening marker
     When the opening plays
     Then Skip intro shows and jumps to the end of the opening
     And without markers there is no Skip intro
 
-  @playback/play-while-downloading @web
-  Scenario: A title on its way plays in the same player, marked as arriving
-    Given a film downloading for the member who may watch it
-    When they play it
-    Then the web player shows how far it has arrived, and buffered stretches in amber
-
   @playback/player-switch @web
-  Scenario: The player switch changes what Play does and is remembered
+  Scenario: The player a member picks for Play is remembered
     Given a film in the library whose version the browser plays
-    When a member picks Infuse in the menu beside Play
+    When a member picks Infuse in the menu beside Play, or under Settings › Players
     Then the primary action becomes Play in Infuse, opening Infuse on a play address
     And the choice is saved for them, so the next title page opens with Infuse
-    And a version the browser cannot play shows the browser entry as not supported and falls back to IINA
+    And a version the browser cannot play shows the browser as not supported and falls back to IINA
 
-  @playback/external-player-urls @web
-  Scenario: Each external player opens through its documented URL scheme
+  @playback/external-players @web
+  Scenario: Each external player opens through its own link
     Given a play address
     When it is handed to a player
-    Then IINA opens iina://open?url=, Infuse opens infuse://x-callback-url/play?url= with the resume position
-    And VLC opens vlc-x-callback://x-callback-url/stream?url= on iPhone and iPad, and has no URL on the desktop
+    Then IINA and Infuse open it, Infuse at the place the member stopped
+    And VLC opens it on iPhone and iPad, and is not offered on the desktop
 
   @playback/resume @web
-  Scenario: A title half watched resumes, with the time left on the title page
-    Given a member who stopped a film part way, on the web or in a Jellyfin client
-    When they open its page
-    Then the primary action is Resume with the time left
+  Scenario: A half-watched title resumes where the member stopped, with the time left
+    Given a member who stopped a film or an episode part way, on the web or in a Jellyfin client
+    When they open its page, the series' page, or its Continue watching card on Home
+    Then the action reads Resume with the time left, naming the season and episode for a series
     And the web player starts where they stopped
 
   @playback/shared-progress @api
   Scenario: The web player and Jellyfin clients share one place in a title
-    Given a film in the library
-    When a member stops it part way in the web player
-    Then a Jellyfin client resumes it there
-    And where a Jellyfin client stops is where the web resumes
+    Given a film and a series in the library
+    When a member stops the film part way in the web player, and an episode of the series in a Jellyfin client
+    Then a Jellyfin client resumes the film there, and the web resumes the episode where the client stopped
 
-  @playback/progress-rules @unit
-  Scenario: Past nine tenths a title counts as watched, as in Jellyfin
+  @playback/watched-past-nine-tenths @unit
+  Scenario: Past nine tenths a title counts as watched
     Given a title with a known length
     When the player reports a position past nine tenths of it
-    Then the title is marked played, and a stop there starts it over next time
+    Then the title is marked watched, and a stop there starts it over next time
     And a series counts as watched when the series is marked or every catalogued episode is played
 
-  @playback/watched-sync @unit
-  Scenario: Watched is one mark for the library and Jellyfin clients
-    Given a film in the library
-    When a member finishes it in a Jellyfin client
-    Then the library lists it as watched
-    And marking it unwatched on the web marks it unplayed for Jellyfin clients, and marking it watched marks it played
-
-  @playback/subtitles-as-webvtt @unit
-  Scenario: Stored subtitles are served as WebVTT
-    Given SubRip, WebVTT and ASS subtitle files
-    When the browser asks for one
-    Then it receives WebVTT with the same cues, ASS without its styling
+  @playback/watched-shared @unit
+  Scenario: Watched is one mark for the web and Jellyfin clients
+    Given a film and an episode in the library
+    When a member finishes one in a Jellyfin client
+    Then the web shows it as watched
+    And marking one watched or unwatched on the web marks it played or unplayed in Jellyfin clients

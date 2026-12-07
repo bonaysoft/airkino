@@ -15,7 +15,7 @@ const artist = {
 }
 
 describe('AirMeta charts', () => {
-  it('reads the selected Deezer artist chart with its photos and links [spec: music/genre-artists-from-songs]', async () => {
+  it('reads the selected Deezer artist chart with its photos and links [spec: music/discover/charts-by-genre]', async () => {
     const fetch = vi.fn(async () =>
       Response.json({
         items: [artist, { ...artist, id: '400', artist: null, musicbrainz: null, imageUrl: null }],
@@ -64,7 +64,7 @@ describe('AirMeta charts', () => {
     )
   })
 
-  it('reads Spotify standings and ListenBrainz releases with one request per list [spec: music/charts-through-airmeta]', async () => {
+  it('reads Spotify standings and ListenBrainz releases with one request per list [spec: music/discover/charts-by-genre]', async () => {
     const fetch = vi.fn(async () =>
       Response.json({
         items: [

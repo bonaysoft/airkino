@@ -93,7 +93,7 @@ func TestPrioritizeRangeRaisesThePiecesOfTheRange(t *testing.T) {
 }
 
 func TestPrioritizeRangesKeepsEarlierRangesBehindTheNewest(t *testing.T) {
-	// [spec: downloads/stream-overlapping-readers]
+	// [spec: downloads/streaming/overlapping-readers]
 	sw := newSwarm(t)
 	e := newTestEngine(t, SeedPolicy{})
 	held := addOnly(t, e, sw, "task-r")

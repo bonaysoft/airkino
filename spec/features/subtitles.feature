@@ -1,0 +1,44 @@
+Feature: Subtitles
+  Airkino finds Chinese subtitles for what the library holds, fits them to its files and offers
+  them to every player. Administrators set the rules on Admin › Metadata › Subtitles.
+
+  @subtitles/fetched-for-new-films @unit
+  Scenario: A newly indexed film gets a Simplified Chinese subtitle on its own, selectable in players
+    Given an administrator who turned on a subtitle source
+    When a film is indexed and the subtitle search runs
+    Then the best Simplified Chinese subtitle is fetched and stored
+    And Jellyfin clients and the web player list it as a subtitle to choose
+
+  @subtitles/timings-fitted @unit
+  Scenario: A fetched subtitle's timings are fitted to the library's version
+    Given automatic timing is on and a subtitle timed for another release of the film
+    When the subtitle is fetched
+    Then it is shifted and, for another frame rate, stretched to match a subtitle timed for the library's release
+    And without such a subtitle only a frame-rate mismatch the film's runtime shows is corrected
+
+  @subtitles/missing-looked-for-again @unit
+  Scenario: A film without a Chinese subtitle is looked for again at the chosen frequency
+    Given subtitles are looked for daily for at most 30 days
+    When no source has a Chinese subtitle for a film
+    Then it is looked for again the next day, until 30 days after its first search
+    And Admin › Metadata › Subtitles lists it among the films and episodes still missing one
+
+  @subtitles/machine-translation-fills-in @unit
+  Scenario: Machine translation fills in until a human subtitle turns up
+    Given an administrator who turned on machine translation with an OpenAI-compatible service
+    When no source has a Chinese subtitle for a film, but there is an English one
+    Then the English subtitle is translated into Chinese and labelled "机翻"
+    And once a human Chinese subtitle is found it replaces the translation
+
+  @subtitles/coverage-shown @web
+  Scenario: Admin › Metadata › Subtitles shows how much of the library has Chinese subtitles
+    Given a library where some films have Chinese subtitles and some do not
+    When an administrator opens Admin › Metadata › Subtitles
+    Then it shows the share of films and episodes with Chinese subtitles and the ones still missing
+    And the rules, automatic timing and machine translation can be changed there
+
+  @subtitles/served-to-browsers @unit
+  Scenario: Every stored subtitle plays in the browser
+    Given SubRip, WebVTT and ASS subtitle files
+    When the browser asks for one
+    Then it receives one it can show, with the same cues, an ASS one without its styling

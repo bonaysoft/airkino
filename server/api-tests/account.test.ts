@@ -31,7 +31,7 @@ async function sessionLanguage(cookie: string) {
 }
 
 describe('Settings › Account › Interface language', () => {
-  it('keeps the chosen interface language on the account, so another device opens in it too [spec: settings/interface-language-account]', async () => {
+  it('keeps the chosen interface language on the account, so another device opens in it too [spec: languages/interface-follows-account]', async () => {
     const [laptop, phone] = await memberOnTwoDevices()
     expect(await sessionLanguage(phone)).toBeNull()
     expect(await (await request('/api/me/interface-language', { cookie: laptop })).json()).toEqual({ language: null })

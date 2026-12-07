@@ -113,7 +113,7 @@ async function waitFor<T>(predicate: () => Promise<T | null>): Promise<T> {
 }
 
 describe('download nodes', () => {
-  it('joins a node with a join code, opens its session with a proof and reports it online [spec: downloads/airkino-agent-session-health]', async () => {
+  it('joins a node with a join code, opens its session with a proof and reports it online [spec: downloads/nodes/online-while-connected]', async () => {
     const cookie = await createAdmin()
     const downloaderId = await createDownloader(cookie)
     const key = await nodeKey()
@@ -156,7 +156,7 @@ describe('download nodes', () => {
     ws.close(1000, 'bye')
   })
 
-  it('refuses a join code that was used, expired or replaced, and binds no key [spec: nodes/join-code-single-use]', async () => {
+  it('refuses a join code that was used, expired or replaced, and binds no key [spec: downloads/nodes/join-code-single-use]', async () => {
     const cookie = await createAdmin()
 
     const usedDownloader = await createDownloader(cookie)
@@ -208,7 +208,7 @@ describe('download nodes', () => {
     expect(await getNode(cookie, disabledDownloader)).toBeNull()
   })
 
-  it("opens the session only with a fresh proof from the joined key, and closes the old key's session on a new join [spec: nodes/session-requires-node-key]", async () => {
+  it("opens the session only with a fresh proof from the joined key, and closes the old key's session on a new join [spec: downloads/nodes/only-joined-node-connects]", async () => {
     const cookie = await createAdmin()
     const downloaderId = await createDownloader(cookie)
     const joinedKey = await nodeKey()
@@ -272,7 +272,7 @@ describe('download nodes', () => {
     )
   })
 
-  it('keeps a legacy agent connecting until its update exchanges the token for its own key once [spec: nodes/legacy-agent-migration]', async () => {
+  it('keeps a legacy agent connecting until its update exchanges the token for its own key once', async () => {
     const cookie = await createAdmin()
     const downloaderId = await createDownloader(cookie)
     const agentToken = await seedLegacyAgentToken(env.DB, downloaderId)
@@ -340,7 +340,7 @@ describe('download nodes', () => {
     ;(keyed.webSocket as WebSocket).close(1000, 'bye')
   })
 
-  it('offers no way to issue an agent token, only join codes [spec: nodes/no-agent-tokens]', async () => {
+  it('offers no way to issue an agent token, only join codes', async () => {
     const cookie = await createAdmin()
     const downloaderId = await createDownloader(cookie)
 

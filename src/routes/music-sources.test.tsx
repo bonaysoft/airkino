@@ -80,7 +80,7 @@ function serveSources(initial: MusicSourceSummary[]) {
   return { patches, signIns }
 }
 
-describe('Music sources [spec: music/sources-admin]', () => {
+describe('Music sources [spec: music/get/sources-set-up]', () => {
   it('signs NetEase in as the instance music source next to the indexers', async () => {
     const served = serveSources([])
     renderApp('/admin/indexers?tab=sources')

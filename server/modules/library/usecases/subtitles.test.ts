@@ -213,7 +213,7 @@ async function setup(
 }
 
 describe('subtitle search', () => {
-  it('fetches the best Chinese subtitle and the English one [spec: admin/subtitles-auto-fetch]', async () => {
+  it('fetches the best Chinese subtitle and the English one [spec: subtitles/fetched-for-new-films]', async () => {
     const { deps, fetched, searches, provider } = await setup({
       candidates: [
         candidate({ ref: 'hant', language: 'zh-Hant', downloads: 99 }),
@@ -249,7 +249,7 @@ describe('subtitle search', () => {
     expect(ignored.searches.get('file-1')).toMatchObject({ status: 'missing' })
   })
 
-  it('looks again daily until 30 days after the first search [spec: admin/subtitles-retry]', async () => {
+  it('looks again daily until 30 days after the first search [spec: subtitles/missing-looked-for-again]', async () => {
     const first = await setup()
     await searchSubtitles(first.deps, SECRET, NOW)
     expect(first.searches.get('file-1')).toEqual({
@@ -277,7 +277,7 @@ describe('subtitle search', () => {
     expect(last.searches.get('file-1')).toMatchObject({ attempts: 31, nextSearchAt: null })
   })
 
-  it('lists the films still missing a Chinese subtitle and can look for all of them again [spec: admin/subtitles-retry]', async () => {
+  it('lists the films still missing a Chinese subtitle and can look for all of them again [spec: subtitles/missing-looked-for-again]', async () => {
     const { deps } = await setup()
     const coverage = await getSubtitleCoverage(deps, NOW)
     expect(coverage).toMatchObject({ total: 10, withChinese: 7, external: 12, embedded: 2, missing: 3 })
@@ -351,7 +351,7 @@ describe('subtitle search', () => {
   })
 })
 
-describe('machine translation [spec: admin/subtitles-machine-translation]', () => {
+describe('machine translation [spec: subtitles/machine-translation-fills-in]', () => {
   async function withTranslation(options: Parameters<typeof setup>[0] = {}) {
     return setup({
       ...options,

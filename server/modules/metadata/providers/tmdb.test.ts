@@ -116,7 +116,7 @@ describe('TMDB genre lists', () => {
   })
 })
 
-describe('TMDB through a busy AirMeta [spec: title/metadata-busy]', () => {
+describe('TMDB through a busy AirMeta [spec: metadata/busy-reported]', () => {
   it('turns a 429 into the busy error with its Retry-After, asking once', async () => {
     const fetch = vi.fn(async () => new Response(null, { status: 429, headers: { 'Retry-After': '42' } }))
     vi.stubGlobal('fetch', fetch)

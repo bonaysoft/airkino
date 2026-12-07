@@ -307,7 +307,7 @@ function serveLibrary(likedSongs: MusicCollectionDetails['tracks'] = []) {
 }
 
 describe('Music', () => {
-  it('browses the drive by album, artist and song [spec: music/library-browse]', async () => {
+  it('browses the drive by album, artist and song [spec: music/library/browse]', async () => {
     serveLibrary()
     const { router } = renderApp('/music', { role: 'user' })
 
@@ -331,7 +331,7 @@ describe('Music', () => {
     expect(router.state.location.search).toBe('?view=songs')
   })
 
-  it('plays a held album and gets one the drive does not hold [spec: music/album-page]', async () => {
+  it('plays a held album and gets one the drive does not hold [spec: music/library/album-plays, music/get/request-shown-to-everyone]', async () => {
     serveLibrary()
     const asked: unknown[] = []
     server.use(
@@ -369,7 +369,7 @@ describe('Music', () => {
     expect(screen.queryByRole('button', { name: 'Shuffle' })).toBeNull()
   })
 
-  it('shows the album and its tracks from one detail request [spec: music/album-page-tracks-after]', async () => {
+  it('shows the album and its tracks from one detail request [spec: music/discover/album-page-at-once]', async () => {
     serveLibrary()
     const full = catalogAlbum(BLUE, 'The Bends', [['Planet Telex', null]])
     const albumReads = vi.fn(() => HttpResponse.json(full))
@@ -385,7 +385,7 @@ describe('Music', () => {
     expect(editionReads).not.toHaveBeenCalled()
   })
 
-  it('keeps the mini player and its song across pages [spec: music/mini-player]', async () => {
+  it('keeps the mini player and its song across pages [spec: music/library/mini-player]', async () => {
     serveLibrary()
     server.use(
       http.get('/api/catalog/albums/:key', () =>
@@ -420,7 +420,7 @@ describe('Music', () => {
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Now playing' })).toBeNull())
   })
 
-  it('lists a liked song in Saved and plays it from there [spec: music/liked-songs-saved]', async () => {
+  it('lists a liked song in Saved and plays it from there [spec: music/library/liked-songs]', async () => {
     const { likes } = serveLibrary()
     server.use(
       http.get('/api/catalog/albums/:key', () =>
@@ -447,7 +447,7 @@ describe('Music', () => {
     expect(within(bar).getByText('Paranoid Android')).toBeInTheDocument()
   })
 
-  it('shows who the artist is, their top songs, essential albums and whole discography by kind, and narrows it to what is missing [spec: music/artist-page]', async () => {
+  it('shows who the artist is, their top songs, essential albums and whole discography by kind, and narrows it to what is missing [spec: music/artists/page]', async () => {
     serveLibrary()
     const asked: unknown[] = []
     server.use(
@@ -543,7 +543,7 @@ describe('Music', () => {
     )
   })
 
-  it('links a band and its members, with how many listen to it, and a musician to their bands [spec: music/artist-members]', async () => {
+  it('links a band and its members, with how many listen to it, and a musician to their bands [spec: music/artists/members]', async () => {
     serveLibrary()
     const { router } = renderApp(`/music/artists/${RADIOHEAD_ID}`, { role: 'user' })
 
@@ -602,7 +602,7 @@ describe('Music', () => {
     )
   })
 
-  it('lists playlists synced from Netease in Saved [spec: music/synced-playlists]', async () => {
+  it('lists playlists synced from Netease in Saved [spec: music/playlists/synced]', async () => {
     serveLibrary()
     const { router } = renderApp('/music/saved?view=playlists', { role: 'user' })
     server.use(
@@ -629,7 +629,7 @@ describe('Music', () => {
     )
   })
 
-  it('marks a playlist song that is not on MusicBrainz, offers a matched one Get it and shows where a request stands [spec: music/playlist-unmatched-shown]', async () => {
+  it('marks a playlist song that is not on MusicBrainz, offers a matched one Get it and shows where a request stands [spec: music/playlists/unmatched-shown]', async () => {
     serveLibrary()
     const song = (
       id: string,
@@ -697,7 +697,7 @@ describe('Music', () => {
     await waitFor(() => expect(asked).toEqual([{ mediaKey: 'musicbrainz:recording:r1' }]))
   })
 
-  it('downloads a playlist song through the music source, and says when the administrator has not set one up [spec: music/playlist-song-download-source]', async () => {
+  it('downloads a playlist song through the music source, and says when the administrator has not set one up [spec: music/get/playlist-song-from-source]', async () => {
     serveLibrary()
     const asked: unknown[] = []
     let configured = true
@@ -804,7 +804,7 @@ describe('Music', () => {
     expect(screen.queryByRole('button', { name: 'Request' })).toBeNull()
   })
 
-  it('finds artists and songs in search, to follow and to get [spec: music/search-artists-songs]', async () => {
+  it('finds artists and songs in search, to follow and to get [spec: music/discover/search]', async () => {
     serveLibrary()
     const asked: unknown[] = []
     const recording = 'musicbrainz:recording:9a1c0ef2-0000-4000-8000-000000000001'
@@ -881,7 +881,7 @@ describe('Music', () => {
     await waitFor(() => expect(asked.at(-1)).toEqual({ followed: RADIOHEAD, mode: 'notify' }))
   })
 
-  it('shows an artist the member follows, clears their new albums, and changes or stops the follow [spec: music/search-artists-songs, follows/choice, follows/saved]', async () => {
+  it('shows an artist the member follows, clears their new albums, and changes or stops the follow [spec: music/discover/search, follows/choice, follows/saved]', async () => {
     serveLibrary()
     const writes: unknown[] = []
     let following: Subscription | null = artistFollow(RADIOHEAD, 'Radiohead', { mode: 'notify', newCount: 2 })
@@ -954,7 +954,7 @@ describe('Music', () => {
     expect(unfollowed).toEqual([RADIOHEAD])
   })
 
-  it('redirects to Discover when the music library is empty [spec: music/empty-library-discover]', async () => {
+  it('redirects to Discover when the music library is empty [spec: library/empty-opens-discover]', async () => {
     server.use(
       http.get('/api/music-library/albums', () => HttpResponse.json({ items: [] })),
       http.get('/api/library/music/collections', () => HttpResponse.json({ items: [] })),
@@ -1104,7 +1104,7 @@ describe('Music → Discover', () => {
     expect(await screen.findByRole('link', { name: 'Radiohead' })).toBeInTheDocument()
   })
 
-  it('shows Deezer charts as rails, turns into a grid once a genre is chosen, and clears back [spec: music/discover-charts-and-grid]', async () => {
+  it('shows Deezer charts as rails, turns into a grid once a genre is chosen, and clears back [spec: music/discover/rails-and-grid]', async () => {
     const observer = stubRailObserver({ autoIntersect: true })
     try {
       serveLibrary()
@@ -1157,7 +1157,7 @@ describe('Music → Discover', () => {
     }
   })
 
-  it('fetches rails below the fold only when they scroll into view [spec: music/rails-on-view]', async () => {
+  it('fetches rails below the fold only when they scroll into view [spec: music/discover/charts-load-in-view]', async () => {
     const observer = stubRailObserver({ autoIntersect: false })
     const languages = vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US'])
     try {
@@ -1205,7 +1205,7 @@ describe('Music → Discover', () => {
     }
   })
 
-  it('shows each genre as a tile in its own colour that opens its grid [spec: music/genre-tiles]', async () => {
+  it('shows each genre as a tile in its own colour that opens its grid [spec: music/discover/genre-tiles]', async () => {
     const observer = stubRailObserver({ autoIntersect: true })
     try {
       serveLibrary()
@@ -1398,7 +1398,7 @@ describe('Music addresses', () => {
     return { asked }
   }
 
-  it('links each chart entry straight to its page by its MusicBrainz id, else by its source id [spec: music/chart-links-by-id]', async () => {
+  it('links each chart entry straight to its page by its MusicBrainz id, else by its source id [spec: music/discover/chart-entries-link-directly]', async () => {
     serveLibrary()
     serveSongs()
     const SONG_ID = '4GvJskA0Jn4NorP2YWxuaf'
@@ -1456,7 +1456,7 @@ describe('Music addresses', () => {
     )
   })
 
-  it('opens albums, songs and artists at their MusicBrainz id, and older addresses at the new one [spec: music/pages-by-musicbrainz-id]', async () => {
+  it('opens albums, songs and artists at their MusicBrainz id, and older addresses at the new one [spec: music/discover/one-address]', async () => {
     serveLibrary()
     const { asked } = serveSongs()
     server.use(
@@ -1525,7 +1525,7 @@ describe('Music addresses', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Radiohead' })).toBeInTheDocument()
   })
 
-  it('links a synced playlist song MusicBrainz knows to its page [spec: music/pages-by-musicbrainz-id]', async () => {
+  it('links a synced playlist song MusicBrainz knows to its page [spec: music/discover/one-address]', async () => {
     serveLibrary()
     const song = (id: string, title: string, recordingKey: string | null): MusicLibraryTrack => ({
       id,
@@ -1567,7 +1567,7 @@ describe('Music addresses', () => {
     expect(screen.getByText('Unknown Demo').closest('a')).toBeNull()
   })
 
-  it("opens music MusicBrainz does not know yet by its service's id [spec: music/not-yet-in-musicbrainz]", async () => {
+  it("opens music MusicBrainz does not know yet by its service's id [spec: music/discover/not-yet-in-musicbrainz]", async () => {
     serveLibrary()
     serveSongs()
     server.use(

@@ -65,7 +65,7 @@ describe('songs, lists and synced playlists in D1', () => {
     expect(remaining).toEqual(offered.slice(0, 104))
   }, 15_000)
 
-  it("keeps a playlist's automatic requests as its subscription's action [spec: music/playlist-auto-download-matched]", async () => {
+  it("keeps a playlist's automatic requests as its subscription's action", async () => {
     const deps = createDeps(env)
     const { playlist, listId } = await chosenPlaylist(deps, USER_ID, CONNECTOR_ID, 'auto-requests')
     expect(playlist).toMatchObject({ action: 'mark', checkedAt: null })
@@ -126,7 +126,7 @@ describe('songs, lists and synced playlists in D1', () => {
     expect(await deps.songListsRepo.has(listId, [itemIds[0] as string, extra as string])).toEqual(new Set([extra]))
   })
 
-  it('keeps one answer per music source and song, which every member sees [spec: music/source-availability]', async () => {
+  it('keeps one answer per music source and song, which every member sees', async () => {
     const now = Date.now()
     await env.DB.batch([
       env.DB.prepare(

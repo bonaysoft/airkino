@@ -229,7 +229,7 @@ describe('book library', { timeout: 30_000 }, () => {
     expect(await response.json()).toMatchObject({ type: 'https://airkino.test/problems/metadata-busy' })
   })
 
-  it('holds a book as an ebook and an audiobook, each with its own progress [spec: books/two-formats]', async () => {
+  it('holds a book as an ebook and an audiobook, each with its own progress', async () => {
     stubUpstreams()
     const instance = await configureInstance()
     const reader = await signIn('book-reader', 'user')
@@ -402,7 +402,7 @@ describe('book library', { timeout: 30_000 }, () => {
     instance.ws.close(1000, 'done')
   })
 
-  it('gets, files and reads a book Open Library does not hold under its ISBN [spec: books/not-in-open-library]', async () => {
+  it('gets, files and reads a book Open Library does not hold under its ISBN', async () => {
     const { openLibraryRequests } = stubUpstreams()
     const instance = await configureInstance()
     const reader = await signIn('book-lacking', 'user')

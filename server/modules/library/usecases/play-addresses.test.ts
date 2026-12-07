@@ -18,7 +18,7 @@ function deps(files: MediaFileRecord[]): Deps {
 }
 
 describe('play addresses', () => {
-  it('signs a short-lived address of the file, named after it [spec: title/play-address]', async () => {
+  it('signs a short-lived address of the file, named after it', async () => {
     const nowMs = Date.parse('2026-12-02T00:00:00Z')
     const address = await issuePlayAddress(deps([file]), SECRET, {
       userId: 'member',

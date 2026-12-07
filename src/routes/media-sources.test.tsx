@@ -192,7 +192,7 @@ function useSourcesApi(overrides: { config?: AppRuntimeConfig; samples?: (provid
 }
 
 describe('MediaSourcesPage', () => {
-  it('offers the proxy connection only for providers the cloud lists [spec: admin/metadata-source-proxy-only-listed]', async () => {
+  it('offers the proxy connection only for providers the cloud lists [spec: metadata/proxy-only-when-listed]', async () => {
     useSourcesApi()
     renderApp('/admin/media-sources')
 
@@ -212,7 +212,7 @@ describe('MediaSourcesPage', () => {
     expect(within(dialog).getByRole('radio', { name: /^Direct/ })).toBeChecked()
   })
 
-  it('reads a sample through each source and reads it again after the connection changes, showing why a read failed [spec: admin/metadata-source-sample]', async () => {
+  it('reads a sample through each source and reads it again after the connection changes, showing why a read failed [spec: metadata/source-sample]', async () => {
     let reads = 0
     const { patches } = useSourcesApi({
       samples: (provider) => {
@@ -253,7 +253,7 @@ describe('MediaSourcesPage', () => {
     ])
   })
 
-  it('asks for the key when a source that needs one is turned on, and turns it on with the key [spec: admin/metadata-source-key-on-enable]', async () => {
+  it('asks for the key when a source that needs one is turned on, and turns it on with the key [spec: metadata/key-asked-on-enable]', async () => {
     useSourcesApi()
     const saved: unknown[] = []
     server.use(
@@ -299,7 +299,7 @@ describe('MediaSourcesPage', () => {
     expect(within(dialog).getByRole('radio', { name: /^Direct/ })).toBeEnabled()
   })
 
-  it('keeps every source in one list, primary sources first [spec: admin/metadata-sources-one-list]', async () => {
+  it('keeps every source in one list, primary sources first [spec: metadata/sources-one-list]', async () => {
     useSourcesApi()
     renderApp('/admin/media-sources')
 
@@ -362,7 +362,7 @@ describe('MediaSourcesPage', () => {
     ).toHaveAttribute('aria-disabled', 'true')
   })
 
-  it('lists the subtitle sources with the others, and asks for credentials when one is turned on [spec: admin/metadata-source-key-on-enable]', async () => {
+  it('lists the subtitle sources with the others, and asks for credentials when one is turned on [spec: metadata/key-asked-on-enable]', async () => {
     const { sourcePatches } = useSourcesApi()
     renderApp('/admin/media-sources')
 
@@ -489,7 +489,7 @@ describe('Admin › Metadata › Subtitles', () => {
     return { patches, searches: () => searches }
   }
 
-  it('shows the coverage and the missing titles, and changes the rules, timing and translation [spec: admin/subtitles-settings]', async () => {
+  it('shows the coverage and the missing titles, and changes the rules, timing and translation [spec: subtitles/coverage-shown]', async () => {
     const api = useSubtitlesApi()
     renderApp('/admin/media-sources?tab=subs')
 

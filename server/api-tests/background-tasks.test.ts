@@ -108,7 +108,7 @@ it('reports a dispatch failure and allows another attempt', async () => {
   expect((await run()).status).toBe(202)
 })
 
-it('reports the deferred run and resumes maintenance on a frequent pass [spec: admin/background-yields-when-busy]', async () => {
+it('reports the deferred run and resumes maintenance on a frequent pass', async () => {
   const deps = { jobsRepo: createJobsRepo(createDb(env)), jobQueue: createMemoryJobQueue() }
   const admin = await signIn('admin')
   const execute = vi.fn()

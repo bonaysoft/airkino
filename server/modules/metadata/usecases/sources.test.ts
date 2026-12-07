@@ -81,7 +81,7 @@ describe('resolveSourceTarget', () => {
     }
   })
 
-  it("reads in the member's own language, then the instance's default, then the interface language [spec: admin/metadata-member-language]", async () => {
+  it("reads in the member's own language, then the instance's default, then the interface language [spec: languages/member-display-language-first]", async () => {
     const members = { 'u-own': { metadata_language: 'original' as const } }
     const deps = (instanceLanguage: MetadataLanguage | null) =>
       ({

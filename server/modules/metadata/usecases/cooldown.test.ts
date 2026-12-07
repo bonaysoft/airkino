@@ -11,7 +11,7 @@ import {
 
 const settings = () => ({ siteSettings: createMemorySiteSettings() })
 
-describe("AirMeta's shared cooldown [spec: admin/background-yields-when-busy]", () => {
+describe("AirMeta's shared cooldown [spec: metadata/busy-pauses-background-work]", () => {
   it('holds until Retry-After has passed, is never shortened, and ends by itself', async () => {
     const deps = settings()
     const now = 1_000_000

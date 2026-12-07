@@ -9,7 +9,7 @@ function browserSpeaks(language: string) {
 }
 
 describe('the interface language without a choice', () => {
-  it('is Chinese in a Chinese browser and English in every other one [spec: settings/interface-language-browser]', () => {
+  it('is Chinese in a Chinese browser and English in every other one [spec: languages/interface-follows-browser]', () => {
     for (const chinese of ['zh-CN', 'zh-TW', 'zh-Hant-HK', 'zh']) {
       browserSpeaks(chinese)
       expect(browserLanguage()).toBe('zh-CN')

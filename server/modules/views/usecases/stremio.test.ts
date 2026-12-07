@@ -574,7 +574,7 @@ describe('streaming while downloading', () => {
     expect(f.downloads.map((d) => d.idempotencyKey)).toEqual([`stremio:${HASH_A}:1`, `stremio:${HASH_A}:2`])
   })
 
-  it('submits a hosted stream to the cloud queue rather than guessing its capacity, and a retry reuses it [spec: stremio/no-local-quota-guess]', async () => {
+  it('submits a hosted stream to the cloud queue rather than guessing its capacity, and a retry reuses it [spec: stremio/queued-stream]', async () => {
     const running = download({
       id: 'd1',
       downloaderId: 'hosted-1',

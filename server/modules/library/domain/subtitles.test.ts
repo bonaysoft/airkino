@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { canConvertToWebVtt, toWebVtt } from './subtitles'
 
 describe('subtitles as WebVTT', () => {
-  it('serves SubRip, WebVTT and ASS as WebVTT [spec: playback/subtitles-as-webvtt]', () => {
+  it('serves SubRip, WebVTT and ASS as WebVTT [spec: subtitles/served-to-browsers]', () => {
     expect(['srt', 'VTT', 'ass', 'ssa'].every(canConvertToWebVtt)).toBe(true)
     expect(canConvertToWebVtt('sup')).toBe(false)
 

@@ -61,7 +61,7 @@ describe('readTrackTitle', () => {
   })
 })
 
-describe('placeAudioFile [spec: music/album-auto-library]', () => {
+describe('placeAudioFile [spec: music/get/album-filed]', () => {
   it('matches a file to its track by title, whatever its number', () => {
     expect(placeAudioFile('Music/Radiohead/OK Computer (1997)/09 - Paranoid Android.flac', okComputer)).toEqual({
       discNumber: 1,

@@ -151,7 +151,7 @@ function media(id: number, title: string, kind: MediaSearchItem['kind'] = 'movie
 }
 
 describe('StoragesPage', () => {
-  it('shows a single Add storage button when no storages are configured [spec: storages/empty-state]', async () => {
+  it('shows a single Add storage button when no storages are configured', async () => {
     server.use(
       ...storageExtras(),
       http.get('/api/edition', () => HttpResponse.json(editionSummary())),
@@ -219,7 +219,7 @@ describe('StoragesPage', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Finish & connect' })).not.toBeInTheDocument())
   })
 
-  it('keeps the completion step after saving instead of starting the next storage [spec: storages/add-storage-wizard]', async () => {
+  it('keeps the completion step after saving instead of starting the next storage [spec: storages/add-guided]', async () => {
     const created: StorageSummary = {
       ...sampleStorages[0]!,
       id: '01950000-0000-7000-8000-0000000000aa',
@@ -264,7 +264,7 @@ describe('StoragesPage', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Done' })).not.toBeInTheDocument())
   })
 
-  it('offers ZPan first, with the official ZPan behind the advanced options [spec: storages/add-storage-wizard]', async () => {
+  it('offers ZPan first, with the official ZPan behind the advanced options [spec: storages/add-guided]', async () => {
     server.use(
       ...storageExtras(),
       http.get('/api/edition', () => HttpResponse.json(editionSummary())),
@@ -520,7 +520,7 @@ describe('StoragesPage', () => {
     ).toBeInTheDocument()
   })
 
-  it('pairs each unidentified file with the guesses, and matches or skips it [spec: storages/match-workspace]', async () => {
+  it('pairs each unidentified file with the guesses, and matches or skips it [spec: library/match-workspace]', async () => {
     const drive = sampleStorages[3]!
     let files = [
       scanFile('f1', 'Zone.of.Interest.2023.mkv', {
@@ -634,7 +634,7 @@ describe('StoragesPage', () => {
     expect(await screen.findByText('No files wait for a match')).toBeInTheDocument()
   })
 
-  it('guides adding a Cloudflare R2 storage through provider, credentials, location, and scan prompt [spec: storages/add-storage-wizard]', async () => {
+  it('guides adding a Cloudflare R2 storage through provider, credentials, location, and scan prompt [spec: storages/add-guided]', async () => {
     let createdBody: Record<string, unknown> | null = null
     let healthChecked = false
     const created: StorageSummary = {
@@ -743,7 +743,7 @@ describe('StoragesPage', () => {
     expect(screen.getByDisplayValue('oss-ak')).toBeInTheDocument()
   })
 
-  it('allows setting, updating, clearing, and displaying capacity limit on S3 storages [spec: storages/s3-capacity-limit-ui]', async () => {
+  it('allows setting, updating, clearing, and displaying capacity limit on S3 storages', async () => {
     const s3WithLimit: StorageSummary = {
       ...sampleStorages[0]!,
       capacityBytes: TB,

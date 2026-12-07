@@ -72,7 +72,7 @@ function serveOverview({ configured = true, active = false } = {}) {
 }
 
 describe('AdminOverviewPage', () => {
-  it('shows known service and member states with their management links [spec: admin/overview-architecture]', async () => {
+  it('shows known service and member states with their management links [spec: instance/overview-marks-missing-setup]', async () => {
     serveOverview()
     renderApp('/admin')
     const graph = within(await screen.findByRole('figure', { name: 'System architecture' }))
@@ -99,7 +99,7 @@ describe('AdminOverviewPage', () => {
     expect(graph.getByText('No recent activity')).toBeVisible()
   })
 
-  it('keeps setup links in the four missing nodes [spec: admin/overview-setup]', async () => {
+  it('keeps setup links in the four missing nodes [spec: instance/overview-marks-missing-setup]', async () => {
     serveOverview({ configured: false })
     renderApp('/admin')
     const graph = within(await screen.findByRole('figure'))
@@ -116,7 +116,7 @@ describe('AdminOverviewPage', () => {
     }
   })
 
-  it('lights the line backed by activity and updates a real upload from the live cache [spec: admin/overview-activity]', async () => {
+  it('lights the line backed by activity and updates a real upload from the live cache [spec: instance/overview-shows-activity]', async () => {
     serveOverview({ active: true })
     const { queryClient } = renderApp('/admin')
     const graph = await screen.findByRole('figure')

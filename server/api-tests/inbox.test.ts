@@ -39,7 +39,7 @@ async function inbox(session: Session, language = 'en'): Promise<InboxPage> {
 }
 
 describe('The inbox', () => {
-  it('gets every notification of whom it concerns, with no channel bound [spec: notifications/inbox-every-event]', async () => {
+  it('gets every notification of whom it concerns, with no channel bound', async () => {
     const first = await signIn('First admin', 'admin')
     const second = await signIn('Second admin', 'admin')
     const alice = await signIn('Alice', 'user')
@@ -167,7 +167,7 @@ describe('The inbox', () => {
     expect(second.nextCursor).toBe(null)
   })
 
-  it('keeps 90 days and at most 500 messages [spec: notifications/inbox-retention]', async () => {
+  it('keeps 90 days and at most 500 messages', async () => {
     const alice = await signIn('Alice', 'user')
     const bob = await signIn('Bob', 'user')
     const now = Date.now()

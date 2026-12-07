@@ -32,7 +32,7 @@ describe('music provider', () => {
     expect(fetch.mock.calls.map(([url]) => url.pathname)).toEqual(['/ws/2/artist', '/ws/2/recording'])
   })
 
-  it('searches MusicBrainz release groups as normalized music albums [spec: music/pages-read-airmeta-at-once]', async () => {
+  it('searches MusicBrainz release groups as normalized music albums', async () => {
     const fetch = vi.fn().mockImplementation(() =>
       jsonResponse({
         'release-groups': [
@@ -125,7 +125,7 @@ describe('music provider', () => {
     )
   })
 
-  it('loads release details with cover art, aliases, media formats, tracks, recordings, and isrcs [spec: music/pages-read-airmeta-at-once]', async () => {
+  it('loads release details with cover art, aliases, media formats, tracks, recordings, and isrcs', async () => {
     vi.stubGlobal('fetch', mockDetailsFetch())
 
     const item = await getMusicAlbumDetails(directMusic, `musicbrainz:release:${releaseMbid}`)
@@ -327,7 +327,7 @@ describe('music provider', () => {
     ])
   })
 
-  it('reads MusicBrainz through AirMeta without waiting between reads, and comes back when AirMeta is busy [spec: music/pages-read-airmeta-at-once]', async () => {
+  it('reads MusicBrainz through AirMeta without waiting between reads, and comes back when AirMeta is busy', async () => {
     const artistMbid = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
     let busy = true
     const fetch = vi.fn(async (input: URL | string) => {

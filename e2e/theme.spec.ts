@@ -8,7 +8,7 @@ const TITLE_ID = 693134
 
 const background = (page: Page) => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)
 
-test('the chosen appearance is applied before the app runs, and follows the device by default [spec: settings/appearance-first-paint]', async ({
+test('the chosen appearance is applied before the app runs, and follows the device by default [spec: appearance/first-paint]', async ({
   page,
 }) => {
   await page.goto('/')
@@ -43,7 +43,7 @@ test('the chosen appearance is applied before the app runs, and follows the devi
   await expect.poll(() => background(page)).toBe(DARK_GROUND)
 })
 
-test('artwork regions keep their dark scrim and light text in the light appearance [spec: settings/appearance-artwork-stays-dark]', async ({
+test('artwork regions keep their dark scrim and light text in the light appearance [spec: appearance/artwork-stays-dark]', async ({
   page,
 }) => {
   await page.emulateMedia({ colorScheme: 'light' })

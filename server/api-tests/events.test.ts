@@ -9,7 +9,7 @@ const NOW = 1_800_000_000_000
 const noteFiled = defineEvent<{ noteId: string }>('note.filed')
 
 describe('events over D1', () => {
-  it('retries a failed subscriber from jobs until it succeeds, without failing the publisher [spec: platform/event-subscriber-retried]', async () => {
+  it('retries a failed subscriber from jobs until it succeeds, without failing the publisher', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     vi.spyOn(console, 'info').mockImplementation(() => undefined)
     const deps = { jobsRepo: createJobsRepo(createDb(env)), jobQueue: createMemoryJobQueue() }

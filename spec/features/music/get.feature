@@ -1,0 +1,69 @@
+Feature: Getting music
+  A member gets an album or a song by requesting its MusicBrainz release or recording, the way a
+  film is got. The request fulfils itself from the indexers and from the music sources, music
+  service accounts the administrator signs in once, and what downloads is filed in the library
+  under its MusicBrainz album.
+
+  @music/get/album-plays-once-downloaded @e2e
+  Scenario: A member gets an album, and it plays from the library once it downloads
+    Given an instance with a download node, a storage and an indexer that lists the album
+    When a member chooses Request on the album page
+    Then the request is fulfilled on its own, and the album's track is filed in the storage
+    And the album page plays it in the mini player, which keeps playing on another page
+
+  @music/get/request-shown-to-everyone @web
+  Scenario: An album the drive does not hold offers Request, then shows how far it has come
+    Given an album the library does not hold
+    When a member opens its page and chooses Request
+    Then the album is requested, and its page says how far the request has come, to every member
+
+  @music/get/album-filed @unit
+  Scenario: A downloaded album is filed in the library on its MusicBrainz tracks
+    Given a member asked for an album and the request is approved
+    When its release downloads
+    Then its audio files are filed under the artist and the album with its year, each placed on its MusicBrainz track, and other files are left out
+    And the album, its artist and its songs are listed in Music → Library and play from the storage
+    And the request is completed
+
+  @music/get/song-requested @unit
+  Scenario: A song is got by requesting its MusicBrainz recording
+    Given a song on MusicBrainz, found by search, on an album page or in a synced playlist
+    When a member chooses Request
+    Then a request for the song's MusicBrainz recording is made, and the song is liked on their list
+    And a song from a connector is never downloaded outside a request
+
+  @music/get/song-from-source @unit
+  Scenario: A song request is fetched from the music sources
+    Given an approved request for a song
+    When it is fulfilled
+    Then the music sources that are on are searched in their order, and the first song with the same title, artist, length and version that a source serves in full is downloaded
+    And the song is filed under its MusicBrainz album, and its download completes the request
+    And a song the library holds completes the request at once, and one no source has waits and is searched again
+    And a member's own connected account is never used to fetch audio
+
+  @music/get/album-from-source @unit
+  Scenario: An album no indexer has is fetched song by song from the music sources
+    Given an approved request for an album that no indexer lists
+    When it is fulfilled
+    Then each song of the album the library does not hold is fetched from the music sources, a few at a time
+    And the request is completed once the library holds every song of the album
+
+  @music/get/sources-set-up @web
+  Scenario: The administrator signs in a music service as the instance's music source
+    Given an administrator on the music sources next to the indexers
+    When they add NetEase Cloud Music and sign in to its paid account
+    Then the source is listed with its account, its health, its priority and whether it is on
+
+  @music/get/source-availability @unit
+  Scenario: Whether a song can be fetched is checked once for the whole instance
+    Given a music source that is on
+    When the songs of synced playlists are checked
+    Then each song is checked with the source's account and every member sees the same result
+    And a source that must be signed in again is skipped, and its row says so
+
+  @music/get/playlist-song-from-source @web
+  Scenario: Downloading a playlist song uses the music source of its service
+    Given a member on a synced NetEase playlist
+    When they download one of its songs
+    Then the file comes through the NetEase music source
+    And without one the member is told the administrator has not set up a music source

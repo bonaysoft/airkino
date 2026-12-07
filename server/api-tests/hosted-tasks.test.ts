@@ -204,7 +204,7 @@ const started = (node: HostedNode, downloadId: string) =>
   node.frames.some((frame) => frame.type === 'task.start' && frame.downloadId === downloadId)
 
 describe('hosted tasks in the cloud queue', () => {
-  it('queues a hosted download past the account limit with its reason, and runs it once the cloud starts it and a node claims it [spec: hosted/queued-in-cloud]', async () => {
+  it('queues a hosted download past the account limit with its reason, and runs it once the cloud starts it and a node claims it [spec: downloads/hosted/waits-its-turn]', async () => {
     const instance = await hostedInstance()
     const node = await joinHostedNode(instance, 'node-a')
 
@@ -238,7 +238,7 @@ describe('hosted tasks in the cloud queue', () => {
     node.ws.close(1000, 'done')
   })
 
-  it('refuses a claim from a node not joined to the hosted downloader, and for a withdrawn or moved download [spec: hosted/claim-checks]', async () => {
+  it('refuses a claim from a node not joined to the hosted downloader, and for a withdrawn or moved download [spec: downloads/hosted/runs-only-on-hosted-nodes]', async () => {
     const instance = await hostedInstance()
     const waiting = await createDownload(instance)
     expect(waiting).toMatchObject({ status: 'queued', queueReason: 'pool-full' })
@@ -295,7 +295,7 @@ describe('hosted tasks in the cloud queue', () => {
     ownSession.ws.close(1000, 'done')
   })
 
-  it('issues another join code while the cloud wants more nodes, and keeps each download and its stream reads on the node that claimed it [spec: hosted/several-nodes]', async () => {
+  it('issues another join code while the cloud wants more nodes, and keeps each download and its stream reads on the node that claimed it', async () => {
     const instance = await hostedInstance()
     const first = await joinHostedNode(instance, 'node-a')
     const codes = () => instance.cloud.attachmentRequests.filter((request) => request.joinCode).length
@@ -381,7 +381,7 @@ describe('hosted tasks in the cloud queue', () => {
     second.ws.close(1000, 'done')
   })
 
-  it('submits a download to the cloud again when the node running it goes away [spec: hosted/node-lost]', async () => {
+  it('submits a download to the cloud again when the node running it goes away [spec: downloads/hosted/waits-again-without-node]', async () => {
     const instance = await hostedInstance()
     const node = await joinHostedNode(instance, 'node-a')
     const download = await createDownload(instance)
@@ -408,7 +408,7 @@ describe('hosted tasks in the cloud queue', () => {
     replacement.ws.close(1000, 'done')
   })
 
-  it('submits a live stream to the cloud queue rather than refusing it, and a player retry reuses it [spec: stremio/no-local-quota-guess]', async () => {
+  it('submits a live stream to the cloud queue rather than refusing it, and a player retry reuses it', async () => {
     const instance = await hostedInstance()
     const node = await joinHostedNode(instance, 'node-a')
     const running = await createDownload(instance)
@@ -475,7 +475,7 @@ async function setSuspension(instance: Instance, id: string, method: 'PUT' | 'DE
 }
 
 describe('routing, pause and resume', () => {
-  it("routes automatic downloads by the administrator's order, and moves one waiting in the cloud's queue to a self-hosted node once it is online [spec: downloads/routing-order]", async () => {
+  it("routes automatic downloads by the administrator's order, and moves one waiting in the cloud's queue to a self-hosted node once it is online", async () => {
     const instance = await hostedInstance()
     const hostedNode = await joinHostedNode(instance, 'node-a')
     const own = await ownNode(instance)
@@ -522,7 +522,7 @@ describe('routing, pause and resume', () => {
     ownSession.ws.close(1000, 'done')
   })
 
-  it('pauses a self-hosted download keeping its data, resumes it with a fresh assignment, and cancels it past the pause limit [spec: downloads/pause-limit]', async () => {
+  it('pauses a self-hosted download keeping its data, resumes it with a fresh assignment, and cancels it past the pause limit', async () => {
     const instance = await hostedInstance()
     const own = await ownNode(instance)
     const session = await own.open()
@@ -627,7 +627,7 @@ describe('routing, pause and resume', () => {
     node.ws.close(1000, 'done')
   })
 
-  it('queues a started download again when its node cannot reach the instance yet, and starts it once the node can claim it [spec: hosted/release-requeues]', async () => {
+  it('queues a started download again when its node cannot reach the instance yet, and starts it once the node can claim it [spec: downloads/hosted/waits-again-without-node]', async () => {
     const instance = await hostedInstance()
     const node = await joinHostedNode(instance, 'node-a')
     node.channel.close()
@@ -668,7 +668,7 @@ describe('Stremio streams on the downloaders', () => {
     exp: Math.floor(Date.now() / 1000) + 3600,
   })
 
-  it("pauses the user's earlier stream when they pick another release, and resumes it when they pick it again [spec: stremio/switch-release]", async () => {
+  it("pauses the user's earlier stream when they pick another release, and resumes it when they pick it again", async () => {
     const instance = await hostedInstance()
     const own = await ownNode(instance)
     const session = await own.open()
@@ -731,7 +731,7 @@ describe('Stremio streams on the downloaders', () => {
     session.ws.close(1000, 'done')
   })
 
-  it('answers a stream waiting in the cloud queue as queued, and the retry reuses its download [spec: stremio/queued-stream]', async () => {
+  it('answers a stream waiting in the cloud queue as queued, and the retry reuses its download', async () => {
     const instance = await hostedInstance()
     const node = await joinHostedNode(instance, 'node-a')
     const busy = await createDownload(instance)

@@ -73,7 +73,7 @@ const discography = {
 }
 
 describe('AirMeta artist albums', () => {
-  it("reads an artist's whole discography with each release's kind, listens and cover in one request [spec: music/artist-discography]", async () => {
+  it("reads an artist's whole discography with each release's kind, listens and cover in one request [spec: music/artists/discography]", async () => {
     const fetch = vi.fn(async () => Response.json(discography))
     const result = await createAirMetaArtistAlbums(origin, fetch).read(mbid.toUpperCase())
 

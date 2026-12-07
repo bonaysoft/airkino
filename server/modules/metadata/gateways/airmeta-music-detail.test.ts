@@ -134,7 +134,7 @@ describe('AirMeta music detail', () => {
     ])
   })
 
-  it("reads the artist's most listened songs in order, with their covers [spec: music/artist-top-songs]", async () => {
+  it("reads the artist's most listened songs in order, with their covers [spec: music/artists/top-songs]", async () => {
     const song = (recording: string, title: string, listenCount: number) => ({
       recording,
       title,

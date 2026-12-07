@@ -22,7 +22,7 @@ import (
 	"github.com/bonaysoft/airkino/downloader/internal/sessions"
 )
 
-// [spec: nodes/cloud-start-claim]
+// [spec: downloads/hosted/node-runs-only-given-tasks]
 func TestHostedNodeRunsOnlyTheTasksTheServiceStarts(t *testing.T) {
 	content := bytes.Repeat([]byte("claimed movie bytes\n"), 4096)
 	inst := newFakeInstance(t,
@@ -88,7 +88,7 @@ func TestHostedNodeRunsOnlyTheTasksTheServiceStarts(t *testing.T) {
 	}
 }
 
-// [spec: nodes/pause-keeps-data]
+// [spec: downloads/nodes/pause-keeps-data]
 func TestPausedTaskKeepsItsDataAndResumesWhereItStopped(t *testing.T) {
 	const size = 4 << 20
 	const pieceLength = 64 << 10

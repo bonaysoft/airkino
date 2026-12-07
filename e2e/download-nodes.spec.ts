@@ -105,7 +105,7 @@ async function handle(
   res.writeHead(200).end()
 }
 
-test('the join command an administrator copies joins a node, which shows online [spec: nodes/join-with-code]', async ({
+test('the join command an administrator copies joins a node, which shows online [spec: downloads/nodes/join-with-code]', async ({
   page,
   stack,
   rig,
@@ -140,7 +140,7 @@ test('the join command an administrator copies joins a node, which shows online 
   await expect(page.getByRole('article', { name: 'E2E node' }).getByText('Online')).toBeVisible({ timeout: 30_000 })
 })
 
-test('a torrent download on a joined node is archived to the storage [spec: nodes/join-with-code]', async ({
+test('a torrent download on a joined node is archived to the storage [spec: downloads/nodes/join-with-code]', async ({
   page,
   stack,
   rig,
@@ -158,7 +158,7 @@ test('a torrent download on a joined node is archived to the storage [spec: node
   expect(stored?.bytes).toBe(video.size)
 })
 
-test('a user pauses a download on a node, which keeps what it downloaded, and resumes it where it stopped [spec: downloads/pause-resume]', async ({
+test('a user pauses a download on a node, which keeps what it downloaded, and resumes it where it stopped [spec: downloads/tasks/pause-resume]', async ({
   page,
   stack,
   rig,

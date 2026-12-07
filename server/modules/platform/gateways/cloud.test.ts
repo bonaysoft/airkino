@@ -182,7 +182,7 @@ describe('The cloud gateway', () => {
     expect((await mixed.sync(key, INPUT)).services).toEqual([hosted])
   })
 
-  it('is built in at cloud.tftt.cc [spec: hosted/built-in-cloud]', () => {
+  it('is built in at cloud.tftt.cc', () => {
     expect(CLOUD_ORIGIN).toBe('https://cloud.tftt.cc')
   })
 

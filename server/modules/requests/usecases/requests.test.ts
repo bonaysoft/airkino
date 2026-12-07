@@ -152,7 +152,7 @@ describe('requests', () => {
     })
   })
 
-  it('refuses an artist or an author, which is followed, not requested [spec: music/artist-unfollow]', async () => {
+  it('refuses an artist or an author, which is followed, not requested [spec: follows/unfollow-withdraws-requests]', async () => {
     const { deps } = createDeps()
     await expect(
       createRequest(deps, alice, { mediaKey: 'musicbrainz:artist:a74b1b7f-71a5-4011-9441-d0b5e4122711' }),

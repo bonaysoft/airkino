@@ -1,0 +1,39 @@
+Feature: Synced playlists
+  A music connector such as NetEase Cloud Music only brings in the member's playlists. Their songs
+  are matched to MusicBrainz, and a matched song can be requested and filed in the library.
+
+  @music/playlists/synced @web
+  Scenario: Playlists synced from NetEase are in Music → Saved
+    Given a member whose NetEase playlists are synced
+    When they open Saved → Playlists
+    Then each playlist is listed with its song count and owner, and opens its track list
+
+  @music/playlists/songs-matched @unit
+  Scenario: Songs of a synced playlist are matched to MusicBrainz
+    Given a member whose NetEase playlists are synced
+    When their songs are matched
+    Then each song MusicBrainz knows, by title, artist and length, is tied to its MusicBrainz recording and album
+    And a live, instrumental or remixed version is only tied to the same kind of version
+    And a song MusicBrainz does not know is marked as not found, and is looked up again a week later
+
+  @music/playlists/unmatched-shown @web
+  Scenario: A playlist shows which songs are not matched to MusicBrainz
+    Given a synced playlist with a song MusicBrainz does not know
+    When a member opens the playlist
+    Then that song is marked as not on MusicBrainz and cannot be requested
+    And a matched song offers Request, or shows where its request stands
+
+  @music/playlists/auto-request-matched @unit
+  Scenario: Automatic requests of a playlist request only the songs matched to MusicBrainz
+    Given a synced playlist with songs that are matched and songs that are not
+    When the member turns on automatic requests
+    Then each matched song is requested as the member, under their approval and weekly quota
+    And the others are counted as not matched and are not requested
+    And a song that is matched later is requested the next time the playlist is checked
+
+  @music/playlists/song-filed @unit
+  Scenario: A downloaded playlist song is filed on its MusicBrainz album
+    Given a playlist song tied to a MusicBrainz recording and album
+    When it downloads
+    Then it is filed under that album and placed on its MusicBrainz track, and plays from Music → Library
+    And a song downloaded before it was matched moves onto its album and track once it is matched, where its file already is

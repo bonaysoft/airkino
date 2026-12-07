@@ -113,7 +113,7 @@ async function refresh(itemIds: string[], episodes: ScheduledEpisode[], releases
 const DECEMBER = '/api/library/calendar-entries?from=2026-12-01&to=2026-12-31'
 
 describe('library calendar', () => {
-  it('shows each member the films they saved and the episodes of the series they follow [spec: calendar/own-only, calendar/language-shared]', async () => {
+  it('shows each member the films they saved and the episodes of the series they follow [spec: calendar/own-only, calendar/shown-from-kept-dates]', async () => {
     const alice = await signIn('calendar-alice', 'admin')
     const bob = await signIn('calendar-bob', 'user')
     await saveFilm('calendar-alice', 550, '2026-12-11')
@@ -171,7 +171,7 @@ describe('library calendar', () => {
     expect(await january.json()).toMatchObject({ items: [{ id: 'tmdb:tv:1399:s2e5' }] })
   })
 
-  it('reads a series a member starts following once, card and episodes, and shows its episodes [spec: series/follow-new-seasons]', async () => {
+  it('reads a series a member starts following once, card and episodes, and shows its episodes', async () => {
     const cookie = await signIn('calendar-follower', 'user')
     await addTmdbSource()
     const base = createDeps(env)
@@ -256,7 +256,7 @@ describe('library calendar', () => {
     })
   })
 
-  it('shows a large library and what it holds, and keeps showing it and Saved while AirMeta is away [spec: calendar/large-library, calendar/reuse-schedules, calendar/background-refresh, library/saved-list-from-instance]', async () => {
+  it('shows a large library and what it holds, and keeps showing it and Saved while AirMeta is away [spec: calendar/large-library, calendar/shown-from-kept-dates, metadata/held-works-shown-without-the-service]', async () => {
     const userId = 'calendar-large-library'
     const cookie = await signIn(userId, 'user')
     for (let tmdbId = 1000; tmdbId < 1101; tmdbId += 1) {

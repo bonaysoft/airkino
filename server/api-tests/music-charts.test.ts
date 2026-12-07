@@ -29,7 +29,7 @@ function request(path: string, cookie: string) {
   })
 }
 
-it('reads a chart page and its artwork from AirMeta in one request each time, keeping no copy [spec: music/charts-from-snapshot]', async () => {
+it('reads a chart page and its artwork from AirMeta in one request each time, keeping no copy', async () => {
   const cookie = await signInMember()
   const charts: string[] = []
   vi.stubGlobal(

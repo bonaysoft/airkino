@@ -135,7 +135,7 @@ describe('series page', () => {
     expect(screen.getByRole('link', { name: 'Back to the season' })).toHaveAttribute('href', `/series/${SEVERANCE}?s=2`)
   })
 
-  it('shows Watched and Resume per episode, and Play goes on where the member left off [spec: series/resume]', async () => {
+  it('shows Watched and Resume per episode, and Play goes on where the member left off [spec: playback/resume]', async () => {
     browserPlaysMp4()
     const held = (episodeNumber: number) => ({
       episodeNumber,
@@ -186,7 +186,7 @@ describe('series page', () => {
     )
   })
 
-  it('follows an airing series to be told of new seasons or to request them, and offers no Follow once it has ended [spec: series/follow, follows/choice]', async () => {
+  it('follows an airing series to be told of new seasons or to request them, and offers no Follow once it has ended [spec: follows/choice]', async () => {
     const requested: unknown[] = []
     serveSeries(series({ status: 'Returning Series' }), noAvailability(KEY))
     serveSeason(1, [episode(1)], seasonAvailability(1, {}))

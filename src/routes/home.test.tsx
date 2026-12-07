@@ -227,7 +227,7 @@ describe('Home', () => {
     expect(within(stage).getByRole('link', { name: 'Details' })).toHaveAttribute('href', '/series/95396')
   })
 
-  it('opens the title from a Continue watching card, and resumes from its play button [spec: home/continue-resumes]', async () => {
+  it('opens the title from a Continue watching card, and resumes from its play button [spec: playback/resume]', async () => {
     serveHome({ continueWatching: [severanceEpisode, duneFilm] })
     const { router } = renderApp('/', { role: 'user' })
 

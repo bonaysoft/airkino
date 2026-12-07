@@ -10,7 +10,7 @@ import {
 } from './availability'
 
 describe('availability state', () => {
-  it('takes the most advanced fact: files, then a download, then an open request [spec: availability/title-state]', () => {
+  it('takes the most advanced fact: files, then a download, then an open request [spec: title/state]', () => {
     expect(availabilityState({ hasFiles: true, downloading: true, requestStatuses: ['pending'] })).toBe('available')
     expect(availabilityState({ hasFiles: false, downloading: true, requestStatuses: ['pending'] })).toBe('downloading')
     expect(availabilityState({ hasFiles: false, downloading: false, requestStatuses: ['pending'] })).toBe('requested')
@@ -27,7 +27,7 @@ describe('availability state', () => {
 describe('playing a download while it runs', () => {
   const download = { userId: 'owner' }
 
-  it('is for its owner, an administrator, or the member whose request it fulfils [spec: availability/play-requested-download]', () => {
+  it('is for its owner, an administrator, or the member whose request it fulfils [spec: downloads/streaming/requester-may-play]', () => {
     expect(mayOpenDownload({ userId: 'owner', isAdmin: false }, download, [])).toBe(true)
     expect(mayOpenDownload({ userId: 'admin', isAdmin: true }, download, [])).toBe(true)
     expect(mayOpenDownload({ userId: 'member', isAdmin: false }, download, ['member'])).toBe(true)
@@ -60,7 +60,7 @@ describe('seasons and episodes of a download', () => {
     expect(downloadHoldsSeason({ releaseTitle: null, requestSeasons: [null] }, 2)).toBe(false)
   })
 
-  it("places episodes from the torrent's files, largest video per episode [spec: availability/season-episodes]", () => {
+  it("places episodes from the torrent's files, largest video per episode [spec: title/state]", () => {
     const files = [
       { fileIdx: 0, path: 'Show/Show.S01E01.mkv', length: 100 },
       { fileIdx: 1, path: 'Show/Show.S01E01.sample.mkv', length: 5 },

@@ -330,7 +330,7 @@ func waitClosed(t *testing.T, what string, ch <-chan struct{}) {
 	}
 }
 
-// [spec: nodes/many-instances]
+// [spec: downloads/nodes/many-instances]
 func TestOneNodeServesTwoInstancesAtOnce(t *testing.T) {
 	n := newNode(t)
 	hubA := newFakeHub(t, "alpha", "dl-a", n.key)

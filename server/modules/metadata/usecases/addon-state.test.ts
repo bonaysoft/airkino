@@ -42,7 +42,7 @@ const record = (id: MetadataAddonRecord['id'], enabled: boolean): MetadataAddonR
 })
 
 describe('outside sources are seen on Admin › Metadata › Sources before they are read', () => {
-  it('reads where AirMeta serves each provider only through the add-on state [spec: admin/metadata-source-before-use]', () => {
+  it('reads where AirMeta serves each provider only through the add-on state [spec: metadata/source-listed-before-use, metadata/keyed-source-on-with-key, metadata/title-changing-source-starts-off]', () => {
     const allowed = new Set(['modules/metadata/usecases/addon-state.ts', 'modules/metadata/usecases/sources.ts'])
     const files = useCasesAndRoutes()
     expect(files.length).toBeGreaterThan(100)

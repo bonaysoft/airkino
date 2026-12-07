@@ -233,7 +233,7 @@ it('scores password strength from length and variety', () => {
 })
 
 describe('language before signing in', () => {
-  it('switches the sign-in page’s language and keeps it in this browser [spec: auth/sign-in-language]', async () => {
+  it('switches the sign-in page’s language and keeps it in this browser [spec: languages/signed-out-pages]', async () => {
     renderApp('/login', { session: signedOut })
 
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()

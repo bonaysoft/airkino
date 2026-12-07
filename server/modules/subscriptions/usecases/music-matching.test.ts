@@ -61,7 +61,7 @@ function fixture(tracks: SongRecord[], search: (title: string) => Promise<Record
   return { deps, listTracksToMatch, setMusicBrainzMatch, findRecordings }
 }
 
-describe('matchMusicTracks [spec: music/playlist-songs-matched]', () => {
+describe('matchMusicTracks [spec: music/playlists/songs-matched]', () => {
   it('ties a known song to its recording and album, marks an unknown one, and looks unknown ones up again after a week', async () => {
     const f = fixture([song('1', 'Paranoid Android'), song('2', 'Unknown Demo')], async (title) =>
       title === 'Paranoid Android' ? [paranoid] : [],
@@ -93,7 +93,7 @@ describe('matchMusicTracks [spec: music/playlist-songs-matched]', () => {
     )
   })
 
-  it('then checks each playlist with automatic requests, also when no song was left to match [spec: music/playlist-auto-download-matched]', async () => {
+  it('then checks each playlist with automatic requests, also when no song was left to match [spec: music/playlists/auto-request-matched]', async () => {
     const f = fixture([song('1', 'Paranoid Android')], async () => [paranoid])
     await matchMusicTracks(f.deps, NOW)
     expect(checkRequestingPlaylists).toHaveBeenCalledWith(f.deps)

@@ -1,0 +1,31 @@
+Feature: Music library
+  Music → Library browses the albums, artists and songs the drive holds, and Music → Saved the
+  songs a member liked. A persistent mini player plays the library's songs while the member moves
+  around the app.
+
+  @music/library/browse @web
+  Scenario: Music → Library browses the drive by album, artist and song
+    Given albums by an artist in the library
+    When a member opens Music
+    Then the Library tab shows the albums as square covers with a count
+    And Artists lists each artist, and Songs lists every track, the choice kept in the address
+
+  @music/library/album-plays @web
+  Scenario: A held album plays from its page, and a track the drive lacks cannot
+    Given an album the library holds all but one track of
+    When a member opens its page
+    Then it offers Play and Shuffle and shows each held track's quality
+    And the track the drive does not hold cannot play
+
+  @music/library/mini-player @web
+  Scenario: The mini player stays while the member moves around the app
+    Given a member who plays an album from its page
+    When they go to another page
+    Then the mini player stays at the bottom with the song, and the song keeps playing without reloading
+    And next, pause and close work from the bar
+
+  @music/library/liked-songs @web
+  Scenario: A liked song is in Music → Saved
+    Given a member on an album page
+    When they like a track
+    Then Saved → Liked songs lists it, and plays it when the drive holds it

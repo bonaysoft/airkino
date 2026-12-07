@@ -45,7 +45,7 @@ async function derivedAuthSecret(testEnv: RawEnv, origin: string): Promise<strin
 }
 
 describe('Admin › Instance', () => {
-  it('takes the first administrator’s origin until an administrator changes it [spec: admin/site-origin-api]', async () => {
+  it('takes the first administrator’s origin until an administrator changes it [spec: instance/site-origin-changed]', async () => {
     const testEnv = rawEnv({})
     const cookie = await adminCookie(await derivedAuthSecret(testEnv, 'https://stray.airkino.test'))
     const background = await import('@server/composition').then((m) => m.resolveRuntimeEnv(testEnv))
@@ -78,7 +78,7 @@ describe('Admin › Instance', () => {
     expect(await contract.json()).toMatchObject({ servers: [{ url: 'https://media.airkino.test/api' }] })
   })
 
-  it('shows PUBLIC_APP_ORIGIN and refuses to change it [spec: admin/site-origin-from-environment]', async () => {
+  it('shows PUBLIC_APP_ORIGIN and refuses to change it [spec: instance/site-origin-fixed-by-deployment]', async () => {
     const testEnv = rawEnv({ PUBLIC_APP_ORIGIN: 'https://airkino.test' })
     const cookie = await adminCookie(await derivedAuthSecret(testEnv, 'https://airkino.test'))
 
@@ -92,7 +92,7 @@ describe('Admin › Instance', () => {
     expect(change.status).toBe(409)
   })
 
-  it('applies the mail sender, Trakt app, music tagging and Stremio limit to the next request [spec: admin/instance-settings-api]', async () => {
+  it('applies the mail sender, Trakt app, music tagging and Stremio limit to the next request [spec: instance/settings-apply-at-once]', async () => {
     const testEnv = rawEnv({ PUBLIC_APP_ORIGIN: 'https://airkino.test' })
     const cookie = await adminCookie(await derivedAuthSecret(testEnv, 'https://airkino.test'))
 
@@ -129,7 +129,7 @@ describe('Admin › Instance', () => {
     expect(plain.status).toBe(415)
   })
 
-  it('lets an administrator order the downloaders and set the pause limit [spec: downloads/routing-order, downloads/pause-limit]', async () => {
+  it('lets an administrator order the downloaders and set the pause limit', async () => {
     const testEnv = rawEnv({ PUBLIC_APP_ORIGIN: 'https://airkino.test' })
     const cookie = await adminCookie(await derivedAuthSecret(testEnv, 'https://airkino.test'))
     const api = (path: string, init: RequestInit = {}) => call(testEnv, 'https://airkino.test', path, cookie, init)
@@ -174,7 +174,7 @@ describe('Admin › Instance', () => {
     expect(tooLong.status).toBe(422)
   })
 
-  it('keeps the generated instance secret in D1 when AIRKINO_SECRET is unset [spec: admin/instance-secret-stored]', async () => {
+  it('keeps the generated instance secret in D1 when AIRKINO_SECRET is unset', async () => {
     const testEnv = rawEnv({ PUBLIC_APP_ORIGIN: 'https://airkino.test', AIRKINO_SECRET: '' })
     const authSecret = await derivedAuthSecret(testEnv, 'https://airkino.test')
     expect(authSecret).not.toBe(TEST_AUTH_SECRET)

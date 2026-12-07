@@ -9,7 +9,7 @@ function layout(element: HTMLElement, { scrollLeft, clientWidth, scrollWidth }: 
 }
 
 describe('ScrollRow', () => {
-  it('pages with an arrow on each side that has more to see [spec: navigation/media-rails]', () => {
+  it('pages with an arrow on each side that has more to see [spec: films/rails-scroll-sideways]', () => {
     render(
       <ScrollRow as="ul" label="Trending">
         <li>One</li>

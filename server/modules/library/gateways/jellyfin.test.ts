@@ -138,7 +138,7 @@ describe('Jellyfin host adapters', () => {
 })
 
 describe('fetched subtitles in the Jellyfin storage registry', () => {
-  it('reads a fetched subtitle from the database, and plays nothing from it [spec: admin/subtitles-auto-fetch]', async () => {
+  it('reads a fetched subtitle from the database, and plays nothing from it [spec: subtitles/fetched-for-new-films]', async () => {
     const deps = {
       fetchedSubtitlesRepo: {
         get: async (id: string) =>

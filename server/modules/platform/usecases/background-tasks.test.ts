@@ -214,7 +214,7 @@ const METADATA_STEPS = [
   'refresh-library-metadata',
 ]
 
-describe('background work while AirMeta is busy [spec: admin/background-yields-when-busy]', () => {
+describe('background work while AirMeta is busy [spec: metadata/busy-pauses-background-work]', () => {
   it('skips every step that reads AirMeta until the cooldown ends, then runs them again', async () => {
     const settings = { siteSettings: createMemorySiteSettings() }
     let now = Date.UTC(2026, 11, 5, 8)

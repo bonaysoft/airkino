@@ -82,7 +82,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, video: Video, s
   res.writeHead(200).end()
 }
 
-test('a user plays a download while it downloads and seeks to a part not downloaded yet [spec: downloads/stream-while-downloading]', async ({
+test('a user plays a download while it downloads and seeks to a part not downloaded yet [spec: downloads/streaming/play-while-downloading]', async ({
   page,
   stack,
   rig,

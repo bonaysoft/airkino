@@ -318,7 +318,7 @@ describe('video requests', () => {
     expect(schedule).not.toHaveBeenCalled()
   })
 
-  it('makes a series it does not know from one read of its card, and its episodes when asked [spec: series/follow-new-seasons]', async () => {
+  it('makes a series it does not know from one read of its card, and its episodes when asked [spec: follows/series-new-seasons]', async () => {
     const { deps, libraryCatalog, details } = requestDeps()
     const schedule = vi.fn(async () => ({
       title: 'Severance',

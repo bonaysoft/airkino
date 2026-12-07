@@ -178,7 +178,7 @@ describe('unified download management', () => {
     expect(created[0]?.requestHash).toBe(created[1]?.requestHash)
   })
 
-  it('refuses to download a connector song directly, as a song is got by request [spec: music/song-requested]', async () => {
+  it('refuses to download a connector song directly, as a song is got by request [spec: music/get/song-requested]', async () => {
     const create = vi.fn(async () => true)
     const deps = {
       ...agentDeps(),
@@ -194,7 +194,7 @@ describe('unified download management', () => {
     expect(create).not.toHaveBeenCalled()
   })
 
-  it('retries a failed download as a new download that takes over its request [spec: downloads/retry-takes-over]', async () => {
+  it('retries a failed download as a new download that takes over its request [spec: downloads/tasks/retry-takes-over]', async () => {
     const failed: DownloadRecord = {
       ...download(),
       storageId: 'storage-1',
@@ -249,7 +249,7 @@ describe('unified download management', () => {
     await expect(retryDownload(deps, env, failed.userId, retried.id)).rejects.toThrow('Only a failed or canceled')
   })
 
-  it('retries only a release download whose downloader and storage are still enabled [spec: downloads/retry-takes-over]', async () => {
+  it('retries only a release download whose downloader and storage are still enabled [spec: downloads/tasks/retry-takes-over]', async () => {
     const failed: DownloadRecord = { ...download(), storageId: 'storage-1', status: 'failed' }
     const env = testEnv('download-retry-test-secret')
     const depsWith = (overrides: object) =>
@@ -317,7 +317,7 @@ describe('unified download management', () => {
     )
   })
 
-  it('cancels the downloads paused longer than the pause limit [spec: downloads/pause-limit]', async () => {
+  it('cancels the downloads paused longer than the pause limit [spec: downloads/tasks/pause-limit]', async () => {
     const t = pauseFixture({ ...download(), status: 'paused', suspensionCreatedAt: '2026-08-05T00:00:00.000Z' })
     const listPausedBefore = vi.fn(async (before: string) =>
       (t.current().suspensionCreatedAt ?? '') < before ? [t.current()] : [],
@@ -569,7 +569,7 @@ describe('airkino_agent download dispatch and cancellation', () => {
     const canceled = await cancelDownload(deps, 'user-1', created.id)
     expect(canceled.status).toBe('canceled')
     expect(cancelTask).toHaveBeenCalledWith(agentDownloader.id, created.id, 'Canceled by user.')
-    // [spec: downloads/stream-buffer-cleanup]
+    // [spec: downloads/streaming/buffer-cleanup]
     expect(deleteDownload).toHaveBeenCalledWith(created.id)
     expect(releaseStream).toHaveBeenCalledWith(agentDownloader.id, created.id)
 

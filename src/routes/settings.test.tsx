@@ -7,7 +7,7 @@ import { renderApp } from '@/test/render-app'
 const emptyStorages = { items: [], pagination: { page: 1, pageSize: 50, totalItems: 0, totalPages: 0 } }
 
 describe('personal settings', () => {
-  it('holds only the profile and connectors, and the old storages address opens the system Storages page [spec: settings/personal-only]', async () => {
+  it('holds only the profile and connectors, and the old storages address opens the system Storages page', async () => {
     server.use(
       http.get('/api/connectors', () => HttpResponse.json({ items: [] })),
       http.get('/api/stremio-addon', () => HttpResponse.json(stremioLink('first'))),
@@ -148,7 +148,7 @@ describe('Settings › Account › Appearance', () => {
     delete document.documentElement.dataset.theme
   })
 
-  it('follows the system by default and remembers Light or Dark [spec: settings/appearance]', async () => {
+  it('follows the system by default and remembers Light or Dark [spec: appearance/follows-device-until-chosen]', async () => {
     serveAccount()
     server.use(
       http.get('/api/connectors', () => HttpResponse.json({ items: [] })),
@@ -196,7 +196,7 @@ describe('the Stremio addon card', () => {
 })
 
 describe('Settings › Players', () => {
-  it('copies the server address, creates and revokes app passwords, and picks the default player [spec: settings/players]', async () => {
+  it('copies the server address, creates and revokes app passwords, and picks the default player [spec: playback/player-switch]', async () => {
     const passwords = [
       {
         id: 'ap-1',
@@ -284,7 +284,7 @@ function stremioLink(token: string) {
 }
 
 describe('system pages for regular users', () => {
-  it('hides Downloaders and Storages and refuses their pages [spec: admin/system-group-admin-only]', async () => {
+  it('hides Downloaders and Storages and refuses their pages [spec: auth/admin-pages-hidden]', async () => {
     server.use(http.get('/api/*', () => HttpResponse.json({ items: [] })))
 
     for (const path of ['/admin/downloaders', '/admin/storages']) {
@@ -654,7 +654,7 @@ describe('Settings › Account › Language', () => {
     }
   }
 
-  it('saves the interface language on the account, and Browser goes back to the browser’s language [spec: settings/interface-language]', async () => {
+  it('saves the interface language on the account, and Browser goes back to the browser’s language [spec: languages/interface-chosen]', async () => {
     const { interfacePuts } = serveLanguage()
     renderApp('/settings', { session: member(null) })
 
@@ -692,7 +692,7 @@ describe('Settings › Account › Language', () => {
     await waitFor(() => expect(interfacePuts).toEqual([{ language: 'zh-CN' }]))
   })
 
-  it('sets the display language of titles apart from the interface language [spec: settings/display-language]', async () => {
+  it('sets the display language of titles apart from the interface language [spec: languages/display-apart-from-interface]', async () => {
     const { displayPuts, interfacePuts } = serveLanguage()
     renderApp('/settings', { session: member(null) })
 

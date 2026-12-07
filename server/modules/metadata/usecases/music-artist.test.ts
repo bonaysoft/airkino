@@ -40,7 +40,7 @@ function fixture(providers: string[], proxy = true) {
 }
 
 describe('composed artist page', () => {
-  it('uses the requested ID for the header and the canonical ID for both shelves [spec: music/artist-photo-deezer-first]', async () => {
+  it('uses the requested ID for the header and the canonical ID for both shelves', async () => {
     const { deps, artist, similar, discography } = fixture(['musicbrainz', 'fanart'])
     const page = await getMusicArtistPage(deps, `musicbrainz:artist:${requested}`, 'member')
     expect(artist).toHaveBeenCalledOnce()
@@ -112,7 +112,7 @@ describe('without AirMeta music detail', () => {
 })
 
 describe('top songs', () => {
-  it('lists them from one read with the canonical ID, and leaves them out when AirMeta cannot rank them [spec: music/artist-top-songs]', async () => {
+  it('lists them from one read with the canonical ID, and leaves them out when AirMeta cannot rank them [spec: music/artists/top-songs]', async () => {
     const { deps, topTracks } = fixture(['musicbrainz'])
     const key = `musicbrainz:artist:${requested}`
     await expect(getMusicArtistPage(deps, key)).resolves.toMatchObject({ topTracks: [{ title: 'Karma Police' }] })
@@ -127,7 +127,7 @@ describe('top songs', () => {
   })
 })
 
-describe('essential albums [spec: music/artist-essential-albums]', () => {
+describe('essential albums [spec: music/artists/essential-albums]', () => {
   const release = (
     title: string,
     listenCount: number | null,

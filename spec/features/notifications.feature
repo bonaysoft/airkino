@@ -18,13 +18,6 @@ Feature: Notifications
     Then each service receives the title and text in the request it expects
     And a service that refuses the message is reported with its reason
 
-  @notifications/admin-only @api
-  Scenario: Only administrators manage the channels and the matrix
-    Given a member who is not an administrator
-    When they read or change Admin › Notifications
-    Then they are refused
-    And they can still bind their own channel under Settings › Notifications
-
   @notifications/requester-ready @unit
   Scenario: The requester hears on their own channel when their request is in the library
     Given a member who bound their own channel and wants to hear when requests are ready
@@ -71,7 +64,8 @@ Feature: Notifications
   Scenario: New episodes of one series within an hour arrive as one message
     Given a member following a season
     When three of its episodes arrive within an hour
-    Then their channel gets one "New episodes" message an hour after the first, naming all three
+    Then their inbox holds one unread "New episodes" message naming all three
+    And their channel gets that one message an hour after the first episode
 
   @notifications/health-three-failures @unit
   Scenario: A health problem is told after three failed checks in a row, once
@@ -107,12 +101,6 @@ Feature: Notifications
     Then the top bar shows search and the bell, and the bell shows 2 unread
     And opening it lists the messages newest first with the unread marked, and choosing one opens the page it is about and marks it read
     And "Mark all read" clears the count, and a message that arrives while the page is open raises it without a reload
-
-  @notifications/inbox-new-episodes @unit
-  Scenario: New episodes within the hour update one inbox message
-    Given a member following a season
-    When three of its episodes arrive within an hour
-    Then their inbox holds one unread "New episodes" message naming all three
 
   @notifications/inbox-retention @unit
   Scenario: The inbox keeps 90 days and at most 500 messages

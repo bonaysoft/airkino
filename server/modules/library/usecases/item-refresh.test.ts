@@ -40,7 +40,7 @@ describe('following a series', () => {
     expect(deferred).toHaveLength(1)
   })
 
-  it('reads a new series once and records its episodes after the answer [spec: series/follow-new-seasons]', async () => {
+  it('reads a new series once and records its episodes after the answer [spec: follows/series-new-seasons]', async () => {
     const { deps, deferred, deferRefresh } = followDeps()
     const recordEpisodes = vi.fn(async () => undefined)
     vi.mocked(describeNewSeries).mockResolvedValue({ itemId: 'item-1', recordEpisodes })

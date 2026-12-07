@@ -603,7 +603,7 @@ func waitUntil(t *testing.T, what string, cond func() bool) {
 	poll.Require(t, 15*time.Second, what, cond)
 }
 
-// [spec: nodes/cloud-join-request]
+// [spec: downloads/hosted/node-joins-on-request]
 func TestCloudJoinRequestJoinsTheInstanceAndServesItsDownloads(t *testing.T) {
 	content := bytes.Repeat([]byte("joined movie bytes\n"), 4096)
 	inst := newFakeInstance(t, &fakeTask{id: "dl-join", content: content})
@@ -648,7 +648,7 @@ func TestCloudJoinRequestJoinsTheInstanceAndServesItsDownloads(t *testing.T) {
 	}
 }
 
-// [spec: nodes/cloud-usage-and-abort]
+// [spec: downloads/hosted/stopped-with-reason]
 func TestCloudServiceMetersTasksAndAbortsOne(t *testing.T) {
 	metered := bytes.Repeat([]byte("m"), 48*4096)
 	aborted := bytes.Repeat([]byte("a"), 16*4096)
@@ -780,7 +780,7 @@ func (r *recordingTransport) RoundTrip(req *http.Request) (*http.Response, error
 	return r.next.RoundTrip(req)
 }
 
-// [spec: nodes/no-cloud-without-config]
+// [spec: downloads/nodes/no-cloud-without-config]
 func TestNodeWithoutCloudConfigNeverContactsACloud(t *testing.T) {
 	if cfg, err := parseNodeConfig(nil, env(map[string]string{})); err != nil || cfg.Cloud != nil {
 		t.Fatalf("no CLOUD_URL: cloud = %+v err=%v, want no channel", cfg.Cloud, err)

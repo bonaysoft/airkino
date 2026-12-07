@@ -262,7 +262,7 @@ describe('edition summary', () => {
   })
 })
 
-describe('hosted-download metering [spec: editions/hosted-metering]', () => {
+describe('hosted-download metering', () => {
   it('adds the growth of downloaded and uploaded bytes on the hosted downloader to this month', async () => {
     const { deps, usage } = setup({ license: proLicense })
     await meterHostedTraffic(

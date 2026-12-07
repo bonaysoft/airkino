@@ -123,7 +123,7 @@ describe('library resources', () => {
     expect(response.status).toBe(422)
   })
 
-  it('serves the book/music library kinds without a TMDB source [spec: library/book-music-no-tmdb]', async () => {
+  it('serves the book/music library kinds without a TMDB source [spec: library/music-and-books-without-tmdb]', async () => {
     const cookie = await setupAdmin()
     const response = await request('/api/library/items?kind=book', { cookie })
     expect(response.status).toBe(200)
@@ -223,7 +223,7 @@ describe('admin-managed connectors', () => {
     expect(crossOwner.headers.get('content-type')).toContain('application/problem+json')
   })
 
-  it('runs the media source crud lifecycle [spec: admin/media-source-crud]', async () => {
+  it('runs the media source crud lifecycle [spec: metadata/credentials-hidden]', async () => {
     const cookie = await setupAdmin()
     const input = {
       description: 'TMDB main',

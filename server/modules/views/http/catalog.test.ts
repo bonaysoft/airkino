@@ -655,7 +655,7 @@ describe('catalog resources and parent relationships', () => {
     expect(deps.composedBooks.read).toHaveBeenLastCalledWith('page', 'charts/douban-new', expect.anything(), undefined)
   })
 
-  it('serves Deezer charts by genre, with their totals [spec: music/charts-from-deezer]', async () => {
+  it('serves Deezer charts by genre, with their totals [spec: music/discover/charts-by-genre]', async () => {
     const { request, deps } = fixture()
     expect(await (await request('/charts/albums-top')).json()).toMatchObject({
       id: 'albums-top',
@@ -682,7 +682,7 @@ describe('catalog resources and parent relationships', () => {
     expect((await request('/charts/album-editions-popular/entries?genre=152')).status).toBe(422)
   })
 
-  it("serves a country's Apple Music chart, with its total [spec: music/charts-by-country]", async () => {
+  it("serves a country's Apple Music chart, with its total [spec: music/discover/charts-by-country]", async () => {
     const { request, deps } = fixture()
     expect(await (await request('/charts/songs-country')).json()).toMatchObject({
       countries: true,
@@ -707,7 +707,7 @@ describe('catalog resources and parent relationships', () => {
     expect((await request('/charts/albums-top/entries?country=cn')).status).toBe(422)
   })
 
-  it("serves a country's Spotify chart from kworb.net, but not for a country Spotify does not chart [spec: music/charts-spotify-by-country]", async () => {
+  it("serves a country's Spotify chart from kworb.net, but not for a country Spotify does not chart [spec: music/discover/charts-by-country]", async () => {
     const { request, deps } = fixture()
     const response = await request('/charts/songs-spotify/entries?country=jp&pageSize=20')
     expect(deps.spotifyCharts.chart).toHaveBeenCalledExactlyOnceWith({ country: 'jp', page: 1, pageSize: 20 })

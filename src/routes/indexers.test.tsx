@@ -262,7 +262,7 @@ describe('Indexing', () => {
     await waitFor(() => expect(within(knaben).getByRole('switch')).not.toBeChecked())
   })
 
-  it('opens the create flow from the header primary action [spec: navigation/admin-actions]', async () => {
+  it('opens the create flow from the header primary action', async () => {
     serveIndexing()
     renderApp('/admin/indexers')
 
@@ -278,7 +278,7 @@ describe('Indexing', () => {
     expect(within(dialog).getByText('Used for')).toBeInTheDocument()
   })
 
-  it('shows only one add button in the top bar and no duplicate Indexers heading below it [spec: indexing/single-header-action]', async () => {
+  it('shows only one add button in the top bar and no duplicate Indexers heading below it', async () => {
     serveIndexing()
     renderApp('/admin/indexers')
 

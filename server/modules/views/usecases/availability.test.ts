@@ -182,7 +182,7 @@ function fakeDeps(state: {
 }
 
 describe('title availability', () => {
-  it('answers many titles in one call, in the order asked [spec: availability/title-state]', async () => {
+  it('answers many titles in one call, in the order asked [spec: title/state]', async () => {
     const { deps } = fakeDeps({
       files: [
         file({ id: 'sd', fileName: 'Fight Club 720p WEB-DL.mp4', quality: { resolution: '720p', source: 'webdl' } }),
@@ -226,7 +226,7 @@ describe('title availability', () => {
     expect(items[3]?.requests).toEqual([{ id: 'mine', status: 'pending', seasonNumber: null, rejectionReason: null }])
   })
 
-  it("lets the member play someone else's download only when it fulfils their request [spec: availability/play-requested-download]", async () => {
+  it("lets the member play someone else's download only when it fulfils their request [spec: downloads/streaming/requester-may-play]", async () => {
     const fulfilled = fakeDeps({
       downloads: [download()],
       requests: [request({ downloadId: 'download-1' })],
@@ -323,7 +323,7 @@ describe('season availability', () => {
   const series = (overrides: Partial<MediaFileRecord>) =>
     file({ tmdbId: 1399, mediaType: 'series', seasonNumber: 1, ...overrides })
 
-  it('gives each episode its own state [spec: availability/season-episodes]', async () => {
+  it('gives each episode its own state [spec: title/state]', async () => {
     const { deps } = fakeDeps({
       files: [
         series({ id: 'e1', episodeNumber: 1 }),

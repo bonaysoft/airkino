@@ -436,7 +436,7 @@ describe('books', () => {
     await waitFor(() => expect(followed).toEqual([{ mode: 'auto', bookFormats: 'both' }]))
   })
 
-  it('follows an author from their page, told of new books by default or requesting them [spec: books/followed-authors, follows/choice]', async () => {
+  it('follows an author from their page, told of new books by default or requesting them [spec: follows/choice, follows/saved]', async () => {
     const asked: Array<Record<string, unknown>> = []
     let follow: Subscription | null = null
     server.use(
@@ -498,7 +498,7 @@ describe('books', () => {
     await waitFor(() => expect(asked.at(-1)).toEqual({ changed: true, mode: 'notify' }))
   })
 
-  it('lists the followed authors in Books › Saved with their new books, and stops one [spec: books/followed-authors, follows/saved]', async () => {
+  it('lists the followed authors in Books › Saved with their new books, and stops one [spec: follows/choice, follows/saved]', async () => {
     const unfollowed: string[] = []
     const subjects: Array<string | null> = []
     server.use(
@@ -815,7 +815,7 @@ describe('books', () => {
     expect(within(bar).getByRole('button', { name: 'Sleep timer' })).toBeInTheDocument()
   })
 
-  it('gives each book one clean address, and moves an ISBN or Douban address to its Open Library work [spec: books/clean-address]', async () => {
+  it('gives each book one clean address, and moves an ISBN or Douban address to its Open Library work [spec: books/one-address]', async () => {
     serveBook()
     const asked: string[] = []
     server.use(
@@ -883,7 +883,7 @@ describe('books', () => {
     expect(within(grid).queryByRole('link', { name: /Three-Body/ })).not.toBeNull()
   })
 
-  it('redirects to Discover when the books library is empty [spec: books/empty-library-discover]', async () => {
+  it('redirects to Discover when the books library is empty [spec: library/empty-opens-discover]', async () => {
     server.use(
       http.get('/api/book-library/books', () => HttpResponse.json({ items: [] })),
       http.get('/api/catalog/books', () => HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 24 } })),

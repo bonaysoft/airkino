@@ -47,7 +47,7 @@ describe('stored subtitles', () => {
     ).rejects.toBeInstanceOf(ResourceNotFoundError)
   })
 
-  it('lists the subtitles Airkino fetched, before and after the media server catalogues the file [spec: admin/subtitles-auto-fetch]', async () => {
+  it('lists the subtitles Airkino fetched, before and after the media server catalogues the file [spec: subtitles/fetched-for-new-films]', async () => {
     const fetched = {
       id: 'fetched-1',
       mediaFileId: 'file-1',
@@ -85,7 +85,7 @@ describe('stored subtitles', () => {
     expect(after.map((item) => item.id)).toEqual(['fetched-1', 'fetched-2'])
   })
 
-  it('reads a fetched subtitle from the database as WebVTT [spec: admin/subtitles-auto-fetch]', async () => {
+  it('reads a fetched subtitle from the database as WebVTT [spec: subtitles/fetched-for-new-films]', async () => {
     const record = { id: 'fetched-1', format: 'srt', content: '1\n00:00:01,000 --> 00:00:02,000\n你好\n' }
     const deps = (catalogued: SubtitleRecord | null) =>
       ({
