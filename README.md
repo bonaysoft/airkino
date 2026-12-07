@@ -94,8 +94,7 @@ node scripts/e2e-self-hosted-stack.mjs
 ### 4. Deploy to Cloudflare
 
 ```bash
-pnpm db:migrate:remote
-pnpm deploy
+pnpm deploy   # applies pending D1 migrations, then deploys the Worker
 ```
 
 No secret is required. To keep the instance secret out of D1, set one as a Worker secret before the first deploy; the session, credential and download-reference secrets are derived from it:
@@ -106,7 +105,7 @@ wrangler secret put AIRKINO_SECRET   # at least 32 random characters
 
 Password-reset and notification mail goes out through [Cloudflare Email Service](https://developers.cloudflare.com/email-service/) (the `EMAIL` binding in `wrangler.toml`): onboard the sending domain, then set the sender address in Admin › Instance.
 
-An instance from before the instance secret sealed its credentials with `CONNECTOR_CREDENTIALS_SECRET`. After `pnpm db:migrate:remote`, seal them again with the derived secret, once, then delete the old Worker secrets (`BETTER_AUTH_SECRET`, `CONNECTOR_CREDENTIALS_SECRET`, `DOWNLOAD_RESOURCE_REF_SECRET`, `RESEND_API_KEY`, `MAIL_FROM`, `TRAKT_CLIENT_ID`, `TRAKT_CLIENT_SECRET`); everyone signs in again:
+An instance from before the instance secret sealed its credentials with `CONNECTOR_CREDENTIALS_SECRET`. After deploying, seal them again with the derived secret, once, then delete the old Worker secrets (`BETTER_AUTH_SECRET`, `CONNECTOR_CREDENTIALS_SECRET`, `DOWNLOAD_RESOURCE_REF_SECRET`, `RESEND_API_KEY`, `MAIL_FROM`, `TRAKT_CLIENT_ID`, `TRAKT_CLIENT_SECRET`); everyone signs in again:
 
 ```bash
 # The Worker has no AIRKINO_SECRET and keeps its secret in D1:
