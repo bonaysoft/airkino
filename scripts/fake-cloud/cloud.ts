@@ -189,10 +189,10 @@ export function createFakeCloud({ origin, clock = Date.now, schedulingDelayMs = 
     return {
       manage: `${origin}/instances`,
       editions: {
-        plus: `${origin}/products/airkino?edition=plus&instance=${instance.instanceId}#editions`,
-        pro: `${origin}/products/airkino?edition=pro&instance=${instance.instanceId}#editions`,
+        plus: `${origin}/products/airtrove?edition=plus&instance=${instance.instanceId}#editions`,
+        pro: `${origin}/products/airtrove?edition=pro&instance=${instance.instanceId}#editions`,
       },
-      services: { hosted_download: `${origin}/products/airkino?instance=${instance.instanceId}#service-hosted_download` },
+      services: { hosted_download: `${origin}/products/airtrove?instance=${instance.instanceId}#service-hosted_download` },
     }
   }
 
