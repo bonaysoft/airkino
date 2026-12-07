@@ -143,9 +143,9 @@ jobs:
 
   # The vitest projects run as parallel jobs; each uploads a blob report, which
   # the inventory job merges into the one report the quality inventory reads,
-  # and a JUnit report, which the slow-cases job reads. The api project keeps
-  # one workerd runtime per vitest worker and applies the migrations once per
-  # file, so it fits in one job.
+  # and a JUnit report, which the bstack-lint job reads. Each project fits in
+  # one job: the api project keeps one workerd runtime per vitest worker and
+  # applies the migrations once per file, and web takes about 20s locally.
   test:
     name: test (${{ matrix.name }})
     runs-on: ubuntu-latest
@@ -154,8 +154,7 @@ jobs:
       matrix:
         include:
           - { name: api, blob: api, args: --project api }
-          - { name: web 1/2, blob: web-1, args: --project web --shard=1/2 }
-          - { name: web 2/2, blob: web-2, args: --project web --shard=2/2 }
+          - { name: web, blob: web, args: --project web }
           - { name: browser, blob: browser, args: --project browser, browser: true }
     steps:
       - uses: actions/checkout@v4
