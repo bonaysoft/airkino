@@ -74,6 +74,14 @@ describe('download resource references', () => {
     })
   })
 
+  it('files a release with no media key and no target under other', async () => {
+    const issued = await issueTorrentResourceRef(secret, 'user-1', '', item)
+
+    await expect(resolveTorrentResourceRef(secret, 'user-1', issued.resourceRef)).resolves.toMatchObject({
+      category: 'media:other',
+    })
+  })
+
   it('uses the magnet info hash for stable identity when providers use different GUIDs', async () => {
     const first = await issueTorrentResourceRef(secret, 'user-1', 'tmdb:tv:44652', {
       ...item,
