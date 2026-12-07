@@ -1,3 +1,18 @@
+export function pathBelow(path: string, root: string): string {
+  const parts = segments(path)
+  const top = segments(root)
+  const inside = parts.length > top.length && top.every((part, index) => parts[index] === part)
+  return (inside ? parts.slice(top.length) : parts).join('/')
+}
+
+const VIDEO_SHELF_FOLDER = /^(?:movies?|films?|series|shows?|tv|tv\s*shows?|电影|剧集)$/iu
+
+export function videoScanPath(path: string, root: string): string {
+  const parts = segments(pathBelow(path, root))
+  if (parts.length > 1 && VIDEO_SHELF_FOLDER.test(String(parts[0]))) parts.shift()
+  return parts.join('/')
+}
+
 export function foldersBelow(path: string, root: string): string[] {
   const folders = segments(path).slice(0, -1)
   const top = segments(root)

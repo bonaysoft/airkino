@@ -9,7 +9,7 @@ import {
   setPageLinks,
 } from '@server/kernel/http'
 import { credentialsSecret } from '@server/modules/storage'
-import { STORAGE_SCAN_COLLECTION_TYPES, type StorageScan, type StorageScanFile } from '@shared/types/library'
+import type { StorageScan, StorageScanFile } from '@shared/types/library'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { StorageScanFileRecord } from '../ports'
@@ -21,8 +21,6 @@ import type { StorageScanEnv } from './env'
 const createSchema = z
   .object({
     storageId: z.string().trim().min(1).max(200),
-    path: z.string().trim().max(1000).default(''),
-    collectionType: z.enum(STORAGE_SCAN_COLLECTION_TYPES),
   })
   .strict()
 const listQuerySchema = z
@@ -140,8 +138,6 @@ function representation(record: StorageScanRecord): StorageScan {
   return {
     id: record.id,
     storageId: record.storageId,
-    path: record.path,
-    collectionType: record.collectionType,
     status: record.status,
     addedCount: record.addedCount,
     updatedCount: record.updatedCount,

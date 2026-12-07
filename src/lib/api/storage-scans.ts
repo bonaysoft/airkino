@@ -1,7 +1,6 @@
 import type {
   Paged,
   StorageScan,
-  StorageScanCollectionType,
   StorageScanFile,
   StorageScanFileCandidate,
   StorageScanFileMatch,
@@ -17,11 +16,7 @@ export async function listStorageScans(input: { page: number; pageSize: number }
   return result.items
 }
 
-export function createStorageScan(input: {
-  storageId: string
-  path: string
-  collectionType: StorageScanCollectionType
-}) {
+export function createStorageScan(input: { storageId: string }) {
   return apiRequest<StorageScan>('/api/storage-scans', 'Failed to start the scan.', jsonBody(input))
 }
 

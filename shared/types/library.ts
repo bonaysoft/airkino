@@ -185,8 +185,6 @@ export type StorageScanStatus = (typeof STORAGE_SCAN_STATUSES)[number]
 export interface StorageScan {
   id: string
   storageId: string
-  path: string
-  collectionType: StorageScanCollectionType
   status: StorageScanStatus
   addedCount: number
   updatedCount: number

@@ -1,0 +1,238 @@
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { HeldPort } from './support/held-port'
+import { expect, test } from './support/test'
+
+const RELEASE_GROUP = 'b1392450-e666-3926-a536-22c65f834433'
+const RELEASE = '0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29'
+const ARTIST = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
+
+const STORED = [
+  { key: 'Airtrove/Movies/Inception (2010)/Inception (2010).mkv', size: 4_000 },
+  { key: 'Airtrove/Movies/Inception (2010)/movie.nfo', size: 10 },
+  { key: 'Airtrove/Series/Game of Thrones/Season 1/S01E01.mkv', size: 5_000 },
+  { key: 'Airtrove/Music/Radiohead/OK Computer/01 Airbag.flac', size: 3_000 },
+  { key: 'Airtrove/Books/Dune - Frank Herbert.epub', size: 2_000 },
+  { key: 'Airtrove/Movies/Mystery Home Video.mkv', size: 7_000 },
+  { key: 'Outside/Other (2001).mkv', size: 4_000 },
+]
+
+const BOOK_WORK = {
+  work: 'OL893415W',
+  title: 'Dune',
+  localizedTitle: null,
+  authors: [{ id: null, name: 'Frank Herbert' }],
+  languages: ['eng'],
+  firstPublishYear: 1965,
+  coverUrl: null,
+  isbns13: ['9780441013593'],
+}
+
+function serveScanUpstreams(outside: HeldPort, outsideOrigin: string) {
+  return outside.lend((req: IncomingMessage, res: ServerResponse) => {
+    const url = new URL(req.url ?? '/', outsideOrigin)
+    const path = decodeURIComponent(url.pathname)
+    const json = (status: number, body: unknown) => {
+      res.writeHead(status, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify(body))
+    }
+
+    if (path === '/s3/media' && req.method === 'HEAD') {
+      res.writeHead(200)
+      res.end()
+      return
+    }
+    if (path === '/s3/media' && req.method === 'GET' && url.searchParams.get('list-type') === '2') {
+      const prefix = url.searchParams.get('prefix') ?? ''
+      const contents = STORED.filter((item) => item.key.startsWith(prefix))
+        .map((item) => `<Contents><Key>${item.key}</Key><Size>${item.size}</Size></Contents>`)
+        .join('')
+      res.writeHead(200, { 'Content-Type': 'application/xml' })
+      res.end(`<ListBucketResult><IsTruncated>false</IsTruncated>${contents}</ListBucketResult>`)
+      return
+    }
+    if (path === '/api/mirrors/providers') {
+      return json(200, {
+        items: [
+          { id: 'tmdb', name: 'TMDB', basePath: '/api/mirrors/tmdb' },
+          { id: 'musicbrainz', name: 'MusicBrainz', basePath: '/api/mirrors/musicbrainz' },
+          { id: 'openlibrary', name: 'Open Library', basePath: '/api/mirrors/openlibrary' },
+        ],
+      })
+    }
+    if (path === '/api/mirrors/tmdb/search/multi') {
+      const query = url.searchParams.get('query') ?? ''
+      if (/inception/iu.test(query)) {
+        return json(200, {
+          results: [{ id: 27205, media_type: 'movie', title: 'Inception', release_date: '2010-07-16' }],
+        })
+      }
+      if (/game of thrones/iu.test(query)) {
+        return json(200, {
+          results: [{ id: 1399, media_type: 'tv', name: 'Game of Thrones', first_air_date: '2011-04-17' }],
+        })
+      }
+      return json(200, { results: [] })
+    }
+    if (path === '/api/mirrors/tmdb/movie/27205') {
+      return json(200, { id: 27205, title: 'Inception', release_date: '2010-07-16', runtime: 148, genres: [] })
+    }
+    if (path === '/api/mirrors/tmdb/movie/27205/external_ids') {
+      return json(200, { id: 27205, imdb_id: 'tt1375666' })
+    }
+    if (path === '/api/mirrors/tmdb/tv/1399') {
+      return json(200, { id: 1399, name: 'Game of Thrones', first_air_date: '2011-04-17', genres: [] })
+    }
+    if (path === '/api/mirrors/tmdb/tv/1399/external_ids') {
+      return json(200, { id: 1399, imdb_id: 'tt0944947' })
+    }
+    if (path === '/api/mirrors/tmdb/tv/1399/season/1') {
+      return json(200, {
+        id: 3624,
+        name: 'Season 1',
+        season_number: 1,
+        episodes: [{ id: 63056, season_number: 1, episode_number: 1, name: 'Winter Is Coming', runtime: 62 }],
+      })
+    }
+    if (path.startsWith('/api/mirrors/tmdb/genre/')) return json(200, { genres: [] })
+    if (path === '/api/music/albums') {
+      const items =
+        url.searchParams.get('q') === 'OK Computer'
+          ? [
+              {
+                releaseGroup: RELEASE_GROUP,
+                title: 'OK Computer',
+                artist: 'Radiohead',
+                artists: [{ mbid: ARTIST, name: 'Radiohead' }],
+                firstReleaseDate: '1997-05-21',
+                primaryType: 'Album',
+                secondaryTypes: [],
+                imageUrl: null,
+                thumbnailUrl: null,
+                fallbackImageUrl: null,
+              },
+            ]
+          : []
+      return json(200, { items, pagination: { page: 1, total: items.length, totalPages: 1 }, degraded: false })
+    }
+    if (path === `/api/music/albums/${RELEASE_GROUP}`) {
+      const edition = { mbid: RELEASE, title: 'OK Computer', date: '1997-05-21', country: null, status: 'Official' }
+      return json(200, {
+        requestedId: RELEASE_GROUP,
+        releaseGroup: RELEASE_GROUP,
+        title: 'OK Computer',
+        artist: 'Radiohead',
+        artists: [{ mbid: ARTIST, name: 'Radiohead', joinPhrase: '' }],
+        firstReleaseDate: '1997-05-21',
+        primaryType: 'Album',
+        secondaryTypes: [],
+        genres: ['alternative rock'],
+        preferredRelease: { ...edition, barcode: null, formats: ['CD'] },
+        editions: [edition],
+        discs: [{ discNumber: 1, title: null, format: 'CD' }],
+        tracks: [
+          {
+            discNumber: 1,
+            position: 1,
+            title: 'Airbag',
+            length: 284_000,
+            recording: '11111111-1111-4111-8111-111111111111',
+          },
+        ],
+        imageUrl: null,
+        thumbnailUrl: null,
+        fallbackImageUrl: null,
+        backImageUrl: null,
+        degraded: false,
+      })
+    }
+    if (path === '/api/book/works') {
+      const items = (url.searchParams.get('q') ?? '').startsWith('Dune') ? [BOOK_WORK] : []
+      return json(200, { items, pagination: { page: 1, pageSize: 10, total: items.length, totalPages: 1 } })
+    }
+    if (path === '/api/book/works/OL893415W') {
+      return json(200, {
+        ...BOOK_WORK,
+        requestedId: 'OL893415W',
+        degraded: false,
+        originalTitle: null,
+        description: null,
+        subjects: ['Science fiction'],
+        thumbnailUrl: null,
+        pages: 412,
+        publisher: null,
+        series: null,
+        translators: [],
+        rating: null,
+        editions: [],
+      })
+    }
+    res.writeHead(404)
+    res.end('not found')
+  })
+}
+
+test('scanning a storage starts in one click and files every media kind under its root [spec: library/scan-one-click]', async ({
+  page,
+  request,
+  stack,
+}) => {
+  const releaseOutside = serveScanUpstreams(stack.outside, stack.outsideOrigin)
+  try {
+    const created = await request.post('/api/storages', {
+      data: {
+        name: 'Scan S3',
+        kind: 's3',
+        endpoint: `${stack.outsideOrigin}/s3`,
+        bucket: 'media',
+        prefix: 'Airtrove',
+        isDefault: true,
+        credentials: { accessKeyId: 'AKIA_SCAN', secretAccessKey: 'SECRET_SCAN' },
+      },
+    })
+    expect(created.status(), await created.text()).toBe(201)
+    const storage = (await created.json()) as { id: string }
+
+    await page.goto('/admin/storages')
+    const card = page.getByRole('article', { name: 'Scan S3' })
+    await expect(card).toBeVisible()
+    await card.getByRole('button', { name: 'Scan', exact: true }).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(card.getByText(/4 files imported/)).toBeVisible({ timeout: 15_000 })
+    await expect(card.getByText('1 not identified')).toBeVisible()
+    await expect(card.getByRole('link', { name: 'Match them' })).toHaveAttribute(
+      'href',
+      `/admin/storages?match=1&storage=${storage.id}`,
+    )
+
+    const movies = (await (await request.get('/api/library/titles?kind=movie')).json()) as {
+      items: Array<{ mediaKey: string }>
+    }
+    const series = (await (await request.get('/api/library/titles?kind=tv')).json()) as {
+      items: Array<{ mediaKey: string }>
+    }
+    const albums = (await (await request.get('/api/music-library/albums')).json()) as {
+      items: Array<{ mediaKey: string }>
+    }
+    const books = (await (await request.get('/api/book-library/books')).json()) as {
+      items: Array<{ mediaKey: string }>
+    }
+    const unidentified = (await (await request.get(`/api/storage-scan-files?storageId=${storage.id}`)).json()) as {
+      items: Array<{ path: string; collectionType: string }>
+    }
+    expect({
+      movies: movies.items.map((item) => item.mediaKey),
+      series: series.items.map((item) => item.mediaKey),
+      albums: albums.items.map((item) => item.mediaKey),
+      books: books.items.map((item) => item.mediaKey),
+      unidentified: unidentified.items.map((item) => [item.path, item.collectionType]),
+    }).toEqual({
+      movies: ['tmdb:movie:27205'],
+      series: ['tmdb:tv:1399'],
+      albums: [`musicbrainz:release-group:${RELEASE_GROUP}`],
+      books: ['openlibrary:work:OL893415W'],
+      unidentified: [['Airtrove/Movies/Mystery Home Video.mkv', 'movies']],
+    })
+  } finally {
+    await releaseOutside()
+  }
+})

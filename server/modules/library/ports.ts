@@ -270,8 +270,10 @@ export interface LibraryUsage {
   library: { movies: number; series: number; episodes: number }
 }
 
+export type ScannedFileKind = StorageScanCollectionType | 'subtitle' | 'other'
+
 export interface ScannedFiles {
-  classify(collectionType: StorageScanCollectionType, path: string): 'media' | 'subtitle' | 'other'
+  classify(path: string, root?: string): ScannedFileKind
   read(collectionType: StorageScanCollectionType, path: string, root: string): StorageScanFileGuess | null
 }
 

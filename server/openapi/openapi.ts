@@ -5798,12 +5798,11 @@ function schemas() {
     StorageScan: {
       type: 'object',
       additionalProperties: false,
-      description: 'A scan of a storage folder that adds the videos found there to the Jellyfin libraries.',
+      description:
+        'A scan of a storage that identifies films, series, music and books under its root and adds them to the library.',
       required: [
         'id',
         'storageId',
-        'path',
-        'collectionType',
         'status',
         'addedCount',
         'updatedCount',
@@ -5816,12 +5815,6 @@ function schemas() {
       properties: {
         id: { type: 'string', format: 'uuid' },
         storageId: { type: 'string' },
-        path: {
-          type: 'string',
-          description:
-            'The scanned folder from the storage root (bucket, drive, or Google Drive folder); empty for all.',
-        },
-        collectionType: { type: 'string', enum: [...STORAGE_SCAN_COLLECTION_TYPES] },
         status: { type: 'string', enum: [...STORAGE_SCAN_STATUSES] },
         addedCount: { type: 'integer', minimum: 0 },
         updatedCount: { type: 'integer', minimum: 0 },
@@ -5829,7 +5822,7 @@ function schemas() {
         unidentifiedCount: {
           type: 'integer',
           minimum: 0,
-          description: 'Video files the scan could not identify; they wait in the match workspace.',
+          description: 'Media files the scan could not identify; they wait in the match workspace.',
         },
         lastError: { ...nullableString, description: 'Why the scan failed, or the last file that could not be added.' },
         createdAt: dateTime,
@@ -5839,11 +5832,9 @@ function schemas() {
     StorageScanInput: {
       type: 'object',
       additionalProperties: false,
-      required: ['storageId', 'collectionType'],
+      required: ['storageId'],
       properties: {
         storageId: { type: 'string', minLength: 1, maxLength: 200 },
-        path: { type: 'string', maxLength: 1000, default: '' },
-        collectionType: { type: 'string', enum: [...STORAGE_SCAN_COLLECTION_TYPES] },
       },
     },
     StorageScanCollection: collection('#/components/schemas/StorageScan'),
@@ -5885,7 +5876,7 @@ function schemas() {
     StorageScanFile: {
       type: 'object',
       additionalProperties: false,
-      description: 'A video file a storage scan could not identify as a TMDB title.',
+      description: 'A media file a storage scan could not identify.',
       required: [
         'id',
         'scanId',
@@ -5910,7 +5901,11 @@ function schemas() {
         path: { type: 'string', description: 'The file from the storage root.' },
         name: { type: 'string' },
         sizeBytes: { type: 'integer', minimum: 0 },
-        collectionType: { type: 'string', enum: [...STORAGE_SCAN_COLLECTION_TYPES] },
+        collectionType: {
+          type: 'string',
+          enum: [...STORAGE_SCAN_COLLECTION_TYPES],
+          description: 'The media kind detected from the file.',
+        },
         status: {
           type: 'string',
           enum: [...STORAGE_SCAN_FILE_STATUSES],

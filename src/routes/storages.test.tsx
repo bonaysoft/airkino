@@ -463,8 +463,6 @@ describe('StoragesPage', () => {
           {
             id: 'scan-1',
             storageId: drive.id,
-            path: 'Movies',
-            collectionType: 'movies',
             status: 'completed',
             addedCount: 128,
             updatedCount: 0,
@@ -477,8 +475,6 @@ describe('StoragesPage', () => {
           {
             id: 'scan-2',
             storageId: sampleStorages[0]!.id,
-            path: '',
-            collectionType: 'movies',
             status: 'completed',
             addedCount: 1204,
             updatedCount: 0,
@@ -805,7 +801,76 @@ describe('StoragesPage', () => {
     })
 
     expect(await screen.findByText('"Cloudflare R2" added')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Scan now' })).toBeInTheDocument()
+    const scanBodies: unknown[] = []
+    server.use(
+      http.post('/api/storage-scans', async ({ request }) => {
+        const body = await request.json()
+        scanBodies.push(body)
+        return HttpResponse.json(
+          {
+            id: 'scan-created',
+            storageId: created.id,
+            status: 'queued',
+            addedCount: 0,
+            updatedCount: 0,
+            failedCount: 0,
+            unidentifiedCount: 0,
+            lastError: null,
+            createdAt: new Date().toISOString(),
+            finishedAt: null,
+          },
+          { status: 201 },
+        )
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Scan now' }))
+    await waitFor(() => expect(scanBodies).toEqual([{ storageId: created.id }]))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('starts a storage scan in one click from the card and shows progress', async () => {
+    const drive = sampleStorages[3]!
+    const scanBodies: unknown[] = []
+    let scans: StorageScan[] = []
+    server.use(
+      http.get('/api/storages', () =>
+        HttpResponse.json({ items: [drive], pagination: { page: 1, pageSize: 50, totalItems: 1, totalPages: 1 } }),
+      ),
+      http.get('/api/storage-scans', () =>
+        HttpResponse.json({
+          items: scans,
+          pagination: { page: 1, pageSize: 20, totalItems: scans.length, totalPages: scans.length ? 1 : 0 },
+        }),
+      ),
+      http.post('/api/storage-scans', async ({ request }) => {
+        const body = await request.json()
+        scanBodies.push(body)
+        const queued: StorageScan = {
+          id: 'scan-9',
+          storageId: drive.id,
+          status: 'running',
+          addedCount: 0,
+          updatedCount: 0,
+          failedCount: 0,
+          unidentifiedCount: 0,
+          lastError: null,
+          createdAt: new Date(now).toISOString(),
+          finishedAt: null,
+        }
+        scans = [queued]
+        return HttpResponse.json(queued, { status: 201 })
+      }),
+      ...storageExtras(),
+    )
+
+    renderApp('/admin/storages')
+    const card = await screen.findByRole('article', { name: 'Media OneDrive' })
+    fireEvent.click(within(card).getByRole('button', { name: 'Scan' }))
+
+    await waitFor(() => expect(scanBodies).toEqual([{ storageId: drive.id }]))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(await within(card).findByText('Scanning…')).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: 'Scanning' })).toBeDisabled()
   })
 
   it('imports an rclone section and pre-fills credentials in the drawer [spec: storages/rclone-import]', async () => {
