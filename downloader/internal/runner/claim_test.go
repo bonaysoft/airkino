@@ -2,7 +2,6 @@ package runner
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"sync"
@@ -10,6 +9,7 @@ import (
 	"time"
 
 	"github.com/bonaysoft/airkino/downloader/internal/engine"
+	"github.com/bonaysoft/airkino/downloader/internal/poll"
 	"github.com/bonaysoft/airkino/downloader/internal/protocol"
 	"github.com/bonaysoft/airkino/downloader/internal/uploader"
 )
@@ -23,17 +23,20 @@ func (s *recordingSender) sent() []any {
 // waitSent waits for the first message that matches.
 func (s *recordingSender) waitSent(t *testing.T, what string, match func(any) bool) any {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
+	var found any
+	sentIt := poll.Within(5*time.Second, func() bool {
 		for _, msg := range s.sent() {
 			if match(msg) {
-				return msg
+				found = msg
+				return true
 			}
 		}
-		time.Sleep(5 * time.Millisecond)
+		return false
+	})
+	if !sentIt {
+		t.Fatalf("timed out waiting for %s; sent %+v", what, s.sent())
 	}
-	t.Fatalf("timed out waiting for %s; sent %+v", what, s.sent())
-	return nil
+	return found
 }
 
 func control(kind, downloadID string) func(any) bool {
@@ -243,18 +246,15 @@ func TestHostedRunnerRunsOnlyTheTasksItClaimed(t *testing.T) {
 	if err := r.Claim(ctx, "task-4"); err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(5 * time.Second)
-	for {
+	bothReleased := poll.Within(5*time.Second, func() bool {
 		mu.Lock()
-		done := released["task-3"] == protocol.ReleasedRefused && released["task-4"] == protocol.ReleasedClaimTimeout
-		mu.Unlock()
-		if done {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("released = %v, want task-3 refused and task-4 claim_timeout", released)
-		}
-		time.Sleep(5 * time.Millisecond)
+		defer mu.Unlock()
+		return released["task-3"] == protocol.ReleasedRefused && released["task-4"] == protocol.ReleasedClaimTimeout
+	})
+	if !bothReleased {
+		mu.Lock()
+		defer mu.Unlock()
+		t.Fatalf("released = %v, want task-3 refused and task-4 claim_timeout", released)
 	}
 	// The given-up claim no longer admits an assign.
 	r.OnTaskAssign(ctx, assignOf("task-4"))
@@ -271,20 +271,13 @@ func TestHostedRunnerRunsOnlyTheTasksItClaimed(t *testing.T) {
 
 func waitCount(t *testing.T, s *recordingSender, match func(any) bool, n int) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for {
+	poll.Require(t, 5*time.Second, "a repeated message", func() bool {
 		count := 0
 		for _, msg := range s.sent() {
 			if match(msg) {
 				count++
 			}
 		}
-		if count >= n {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatal(errors.New("timed out waiting for a repeated message"))
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+		return count >= n
+	})
 }

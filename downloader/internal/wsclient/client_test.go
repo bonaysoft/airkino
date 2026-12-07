@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bonaysoft/airkino/downloader/internal/poll"
 	"github.com/bonaysoft/airkino/downloader/internal/protocol"
 	"github.com/coder/websocket"
 )
@@ -252,13 +253,7 @@ func TestClientConnectsHelloPingPongAndTaskSignaling(t *testing.T) {
 	}
 
 	// Wait for at least one ping/pong cycle.
-	deadline := time.Now().Add(2 * time.Second)
-	for pingCount.Load() == 0 && time.Now().Before(deadline) {
-		time.Sleep(15 * time.Millisecond)
-	}
-	if pingCount.Load() == 0 {
-		t.Fatal("expected at least one ping frame")
-	}
+	poll.Require(t, 2*time.Second, "at least one ping frame", func() bool { return pingCount.Load() > 0 })
 
 	cancel()
 	<-runDone

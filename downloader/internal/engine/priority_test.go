@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/anacrolix/torrent"
+	"github.com/bonaysoft/airkino/downloader/internal/poll"
 )
 
 func TestPieceSpanMapsFileBytesToPieces(t *testing.T) {
@@ -53,17 +54,14 @@ func addOnly(t *testing.T, e *TorrentEngine, sw swarm, id string) *torrentEntry 
 	}
 	// Until the engine knows each piece's completion it requests none, and
 	// reports every priority as none.
-	deadline := time.Now().Add(10 * time.Second)
-	for piece := 0; piece < held.torrent.NumPieces(); {
-		if state := held.torrent.PieceState(piece); state.Ok && !state.Checking && !state.Marking {
-			piece++
-			continue
+	poll.Require(t, 10*time.Second, "the completion of every piece is known", func() bool {
+		for piece := 0; piece < held.torrent.NumPieces(); piece++ {
+			if state := held.torrent.PieceState(piece); !state.Ok || state.Checking || state.Marking {
+				return false
+			}
 		}
-		if time.Now().After(deadline) {
-			t.Fatalf("completion of piece %d is still unknown", piece)
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+		return true
+	})
 	return held
 }
 
