@@ -66,7 +66,12 @@ export async function startStack(): Promise<Stack> {
     {
       detached: true,
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, CI: 'true', WRANGLER_LOG_PATH: wranglerLog },
+      env: {
+        ...process.env,
+        CI: 'true',
+        WRANGLER_LOG_PATH: wranglerLog,
+        WRANGLER_REGISTRY_PATH: join(dir, 'registry'),
+      },
     },
   )
   const keep = (chunk: Buffer) => {
