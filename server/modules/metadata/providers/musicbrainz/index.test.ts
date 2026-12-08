@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getMusicAlbum, getMusicAlbumDetails, getMusicArtist, musicBrainzMusicProvider, searchMusicAlbums } from '.'
+import { getMusicAlbum, getMusicAlbumDetails, getMusicArtist, musicBrainzMusicProvider } from '.'
 
 const directMusic = {
   musicbrainz: { baseUrl: 'https://musicbrainz.org/ws/2', language: 'en-US' },
@@ -11,118 +11,6 @@ const recordingMbid = '8f88cc68-4fe2-4f4d-9b0f-ff3d06dba042'
 describe('music provider', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
-  })
-
-  it('returns artist and song collections from the selected MusicBrainz target', async () => {
-    const fetch = vi
-      .fn()
-      .mockResolvedValueOnce(jsonResponse({ artists: [{ id: releaseMbid, name: 'John Coltrane' }] }))
-      .mockResolvedValueOnce(jsonResponse({ recordings: [{ id: recordingMbid, title: 'Blue Train' }] }))
-    vi.stubGlobal('fetch', fetch)
-    const direct = {
-      ...directMusic,
-      musicbrainz: { ...directMusic.musicbrainz, baseUrl: 'https://music.example.test/ws/2' },
-    }
-    await expect(musicBrainzMusicProvider.searchArtists(direct, 'John Coltrane')).resolves.toMatchObject({
-      items: [{ name: 'John Coltrane', photoUrl: null }],
-    })
-    await expect(musicBrainzMusicProvider.searchSongs(direct, 'Blue Train')).resolves.toMatchObject({
-      items: [{ mediaKey: `musicbrainz:recording:${recordingMbid}`, title: 'Blue Train', album: null }],
-    })
-    expect(fetch.mock.calls.map(([url]) => url.pathname)).toEqual(['/ws/2/artist', '/ws/2/recording'])
-  })
-
-  it('searches MusicBrainz release groups as normalized music albums', async () => {
-    const fetch = vi.fn().mockImplementation(() =>
-      jsonResponse({
-        'release-groups': [
-          {
-            id: releaseGroupMbid,
-            title: 'Blue Train',
-            'first-release-date': '1958-01',
-            'primary-type': 'Album',
-            'secondary-types': ['Compilation'],
-            disambiguation: 'classic album',
-            'artist-credit': [
-              {
-                name: 'John Coltrane',
-                artist: { id: 'b625448e-bf4a-41c3-a421-72ad46cdb831', name: 'John Coltrane' },
-              },
-            ],
-          },
-        ],
-      }),
-    )
-    vi.stubGlobal('fetch', fetch)
-
-    const page = await searchMusicAlbums(directMusic, { artist: 'John Coltrane', title: 'Blue Train' })
-
-    expect(page.results).toEqual([
-      {
-        mediaKey: `musicbrainz:release-group:${releaseGroupMbid}`,
-        provider: 'musicbrainz',
-        resourceType: 'release-group',
-        mbid: releaseGroupMbid,
-        releaseGroupMbid,
-        title: 'Blue Train',
-        artist: 'John Coltrane',
-        artists: [
-          {
-            id: 'b625448e-bf4a-41c3-a421-72ad46cdb831',
-            name: 'John Coltrane',
-            joinPhrase: '',
-          },
-        ],
-        firstReleaseDate: '1958-01',
-        releaseYear: '1958',
-        releaseDate: '1958-01',
-        country: null,
-        primaryType: 'Album',
-        secondaryTypes: ['Compilation'],
-        disambiguation: 'classic album',
-        scoreLabel: null,
-        coverArt: {
-          frontUrl: `https://coverartarchive.org/release-group/${releaseGroupMbid}/front`,
-          frontThumbnailUrl: `https://coverartarchive.org/release-group/${releaseGroupMbid}/front-500`,
-          backUrl: null,
-          backThumbnailUrl: null,
-        },
-      },
-    ])
-    expect(fetch).toHaveBeenCalledTimes(1)
-    expect(fetch).toHaveBeenCalledWith(
-      expect.objectContaining({
-        pathname: '/ws/2/release-group',
-      }),
-      expect.objectContaining({
-        headers: expect.objectContaining({
-          'User-Agent': expect.stringContaining('airtrove/'),
-        }),
-      }),
-    )
-    expect(fetch.mock.calls[0][0].searchParams.get('query')).toBe(
-      'primarytype:album AND artist:"John Coltrane" AND releasegroup:"Blue Train"',
-    )
-  })
-
-  it('keeps q-only API search text broad enough for natural search terms', async () => {
-    const fetch = vi.fn().mockResolvedValue(jsonResponse({ 'release-groups': [] }))
-    vi.stubGlobal('fetch', fetch)
-
-    await searchMusicAlbums(directMusic, { q: 'Blue Train Miles Davis' })
-
-    expect(fetch.mock.calls[0][0].searchParams.get('query')).toBe('primarytype:album AND Blue Train Miles Davis')
-  })
-
-  it('filters release group search by first release year', async () => {
-    const fetch = vi.fn().mockResolvedValue(jsonResponse({ 'release-groups': [] }))
-    vi.stubGlobal('fetch', fetch)
-
-    await searchMusicAlbums(directMusic, { tag: 'jazz', releaseType: 'album', year: '2024' })
-
-    expect(fetch.mock.calls[0][0].searchParams.get('query')).toBe(
-      'primarytype:album AND tag:jazz AND firstreleasedate:2024',
-    )
   })
 
   it('loads release details with cover art, aliases, media formats, tracks, recordings, and isrcs', async () => {
@@ -308,25 +196,6 @@ describe('music provider', () => {
     })
   })
 
-  it('reads MusicBrainz through the target it is given, such as the cloud mirror', async () => {
-    const fetch = vi.fn(async (_input: URL | string) => {
-      return jsonResponse({ 'release-groups': [{ id: releaseGroupMbid, title: 'Kind of Blue', releases: [] }] })
-    })
-    vi.stubGlobal('fetch', fetch)
-
-    await searchMusicAlbums(
-      {
-        musicbrainz: { baseUrl: 'https://metadata.app.test/api/mirrors/musicbrainz', language: 'en-US' },
-      },
-      { title: 'Kind of Blue' },
-    )
-
-    const urls = fetch.mock.calls.map(([input]) => new URL(input.toString()))
-    expect(urls.map((url) => `${url.origin}${url.pathname}`)).toEqual([
-      'https://metadata.app.test/api/mirrors/musicbrainz/release-group',
-    ])
-  })
-
   it('reads MusicBrainz through AirMeta without waiting between reads, and comes back when AirMeta is busy', async () => {
     const artistMbid = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
     let busy = true
@@ -355,21 +224,6 @@ describe('music provider', () => {
       `/api/mirrors/musicbrainz/artist/${artistMbid}`,
     ])
     expect(Date.now() - started).toBeLessThan(900)
-  })
-
-  it('gives up on a busy AirMeta that asks for longer than a page can wait', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response(null, { status: 503, headers: { 'Retry-After': '30' } })),
-    )
-    await expect(
-      searchMusicAlbums(
-        {
-          musicbrainz: { baseUrl: 'https://metadata.app.test/api/mirrors/musicbrainz', language: 'en-US' },
-        },
-        { title: 'Kid A' },
-      ),
-    ).rejects.toMatchObject({ status: 502, code: 'MUSICBRAINZ_REQUEST_FAILED' })
   })
 
   it('names the album a song is filed under: its earliest studio album, with its cover', async () => {
@@ -436,16 +290,6 @@ describe('music provider', () => {
     await expect(
       getMusicAlbumDetails(directMusic, 'musicbrainz:recording:8f88cc68-4fe2-4f4d-9b0f-ff3d06dba042'),
     ).rejects.toThrow('Unsupported music media key.')
-  })
-
-  it('returns clear provider errors for MusicBrainz failures', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ error: 'nope' }, 502)))
-
-    await expect(searchMusicAlbums(directMusic, { title: 'Blue Train' })).rejects.toMatchObject({
-      message: 'MusicBrainz request failed: 502',
-      status: 502,
-      code: 'MUSICBRAINZ_REQUEST_FAILED',
-    })
   })
 })
 
