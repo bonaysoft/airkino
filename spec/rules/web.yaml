@@ -12,6 +12,34 @@
   scope: {include: ["src/**/*.ts", "src/**/*.tsx", "public/**/*.js", "index.html"]}
   check: {engine: grep, pattern: "serviceWorker\\.register|navigator\\.serviceWorker|workbox"}
 
+- id: app/phone-field-text-size
+  level: error
+  source: frontend@3
+  message: "A field keeps 16px text on a touch screen, so a smaller size is written with the mouse: variant."
+  scope: {include: ["src/**/*.tsx"]}
+  check:
+    engine: ast-grep
+    rule:
+      kind: jsx_attribute
+      all:
+        - has: {kind: property_identifier, regex: "^className$"}
+        - has:
+            stopBy: end
+            kind: string
+            regex: "(^|[\\s'\"`]|(?:sm|md|lg|xl|2xl|max-sm|max-md|max-lg|max-xl|max-2xl|dark):)text-(\\[(?:[0-9]|1[0-5])px\\]|sm|xs)"
+      inside:
+        any:
+          - kind: jsx_self_closing_element
+            has:
+              any:
+                - {kind: identifier, regex: "^(input|textarea|select|Input|Textarea)$"}
+                - {kind: member_expression, regex: "\\.(Input|Textarea)$"}
+          - kind: jsx_opening_element
+            has:
+              any:
+                - {kind: identifier, regex: "^(input|textarea|select|Input|Textarea)$"}
+                - {kind: member_expression, regex: "\\.(Input|Textarea)$"}
+
 - id: app/live-hub-hibernates
   level: error
   source: adr:0027

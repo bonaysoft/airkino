@@ -170,7 +170,7 @@ export function AuthField({
           aria-invalid={error || invalid ? true : undefined}
           aria-describedby={described}
           className={cn(
-            'h-11 w-full rounded-[11px] border border-line bg-ground/35 px-3.5 font-medium text-[15px] text-ink outline-none transition-[border-color,box-shadow] focus:border-ink/45 focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--brand)_10%,transparent)]',
+            'h-11 w-full rounded-[11px] border border-line bg-ground/35 px-3.5 font-medium text-base mouse:text-[15px] text-ink outline-none transition-[border-color,box-shadow] focus:border-ink/45 focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--brand)_10%,transparent)]',
             password && 'pr-11',
             (error || invalid) && 'border-danger',
           )}
