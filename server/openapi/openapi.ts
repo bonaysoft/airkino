@@ -366,6 +366,9 @@ export function openapiDocument(config: { resourceUrl: string }) {
       '/storages/zpan/callback': zpanCallbackPath(),
       '/storages/google-drive/authorizations': googleDriveAuthorizationCollectionPath(),
       '/storages/google-drive/callback': googleDriveCallbackPath(),
+      '/storages/onedrive/authorizations': oneDriveAuthorizationCollectionPath(),
+      '/storages/onedrive/callback': oneDriveCallbackPath(),
+      '/storages/folder-listings': storageFolderListingPath(),
       '/downloaders/{downloaderId}/join-codes': downloaderJoinCodesPath(),
       '/downloaders/{downloaderId}/join-codes/{codeId}': downloaderJoinCodePath(),
       '/downloaders/{downloaderId}/nodes/{keyThumbprint}': downloaderNodePath(),
@@ -6356,6 +6359,70 @@ function schemas() {
         authorizationUrl: { type: 'string', format: 'uri' },
       },
     },
+    OneDriveAuthorizationInput: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['clientId'],
+      properties: {
+        clientId: { type: 'string', minLength: 1, maxLength: 512 },
+        clientSecret: { type: 'string', maxLength: 512 },
+        tenantId: {
+          type: 'string',
+          maxLength: 256,
+          description: 'The Microsoft tenant to sign in to, such as organizations or a tenant id. Defaults to common.',
+        },
+      },
+    },
+    OneDriveAuthorization: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['authorizationUrl'],
+      properties: {
+        authorizationUrl: { type: 'string', format: 'uri' },
+      },
+    },
+    StorageFolderListingInput: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['kind', 'credentials'],
+      properties: {
+        kind: { type: 'string', enum: ['zpan', 'google_drive', 'onedrive'] },
+        endpoint: { type: 'string', format: 'uri' },
+        bucket: { type: 'string', maxLength: 255 },
+        parent: {
+          type: 'string',
+          maxLength: 4096,
+          description: 'The folder to list: a folder id for Google Drive, a folder path for ZPan and OneDrive.',
+        },
+        credentials: { $ref: '#/components/schemas/StorageCredentialsInput' },
+      },
+    },
+    StorageFolderListing: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['items'],
+      properties: {
+        items: { type: 'array', items: { $ref: '#/components/schemas/StorageFolder' } },
+        authorization: {
+          type: 'string',
+          description:
+            'ZPan: the sealed authorization as it stands after this listing, since ZPan renews its refresh token. Replace the one the storage form holds with it.',
+        },
+      },
+    },
+    StorageFolder: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['name', 'locator'],
+      properties: {
+        name: { type: 'string' },
+        locator: {
+          type: 'string',
+          description:
+            'What the folder is called in the storage: a folder id for Google Drive, a path for ZPan and OneDrive.',
+        },
+      },
+    },
     StorageHealth: {
       type: 'object',
       additionalProperties: false,
@@ -7837,6 +7904,85 @@ function googleDriveCallbackPath() {
         '200': googleDriveAuthorizationPage,
         ...errors,
       },
+    },
+  }
+}
+
+const oneDriveAuthorizationPage = {
+  description:
+    'A page that posts `{ type: "onedrive-authorization", refreshToken, account }`, or `{ type, error }` when the authorization failed, to the window that opened it, on this site’s origin only, and closes',
+  headers: headers(),
+  content: { 'text/html': { schema: { type: 'string' } } },
+}
+
+function oneDriveAuthorizationCollectionPath() {
+  return {
+    post: {
+      operationId: 'createOneDriveAuthorization',
+      summary: 'Start authorizing a Microsoft account for a OneDrive storage',
+      description:
+        'Called by the storage form before it opens the consent page in a popup. Starts the authorization code flow with PKCE for the caller’s own Microsoft OAuth app, keeps it in a sealed cookie, and answers with the page the browser continues at.',
+      tags: ['configuration'],
+      security: sessionSecurity,
+      'x-local-role': 'admin',
+      parameters,
+      requestBody: {
+        required: true,
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/OneDriveAuthorizationInput' } } },
+      },
+      responses: {
+        '201': {
+          ...success('#/components/schemas/OneDriveAuthorization'),
+          description: 'The authorization, which continues at the consent page in Location',
+          headers: { ...headers(), Location: { $ref: '#/components/headers/Location' } },
+        },
+        ...errors,
+      },
+    },
+  }
+}
+
+function oneDriveCallbackPath() {
+  return {
+    get: {
+      operationId: 'getOneDriveAuthorizationCallback',
+      summary: 'Finish authorizing a Microsoft account for a OneDrive storage',
+      description:
+        'The OAuth redirect URI. Redeems the code for a refresh token and hands it to the storage form that started the authorization.',
+      tags: ['configuration'],
+      security: sessionSecurity,
+      'x-local-role': 'admin',
+      parameters: [
+        ...parameters,
+        queryParameter('code', { type: 'string' }),
+        queryParameter('state', { type: 'string' }),
+        queryParameter('error', { type: 'string' }),
+        queryParameter('error_description', { type: 'string' }),
+      ],
+      responses: {
+        '200': oneDriveAuthorizationPage,
+        ...errors,
+      },
+    },
+  }
+}
+
+function storageFolderListingPath() {
+  return {
+    post: {
+      operationId: 'createStorageFolderListing',
+      summary: 'List the folders of a drive the storage form has credentials for but has not saved',
+      description:
+        'The storage form browses the drive before the storage exists, so this read is a POST: the credentials travel in the body, never in a URL. Nothing is stored and no resource is created, which is why it answers 200 instead of 201.',
+      tags: ['configuration'],
+      security: sessionSecurity,
+      'x-local-role': 'admin',
+      parameters,
+      requestBody: {
+        required: true,
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/StorageFolderListingInput' } } },
+      },
+      responses: { '200': success('#/components/schemas/StorageFolderListing'), ...errors },
     },
   }
 }

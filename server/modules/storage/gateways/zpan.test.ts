@@ -296,4 +296,47 @@ describe('ZPan storage gateway', () => {
       }),
     ).rejects.toThrow('ZPan presigned parts payload is invalid.')
   })
+
+  it('lists the folders of one directory, following every page and leaving files out', async () => {
+    const requested: string[] = []
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      requested.push(url)
+      if (url.includes('pageToken=page-2')) {
+        return Response.json({ items: [{ id: 'o-3', name: 'TV', dirtype: 1 }], nextPageToken: null })
+      }
+      return Response.json({
+        items: [
+          { id: 'o-1', name: 'Movies', dirtype: 1 },
+          { id: 'o-2', name: 'readme.txt', dirtype: 0 },
+        ],
+        nextPageToken: 'page-2',
+      })
+    })
+    const gateway = createZpanStorageGateway(fetchMock as typeof fetch)
+
+    expect(await gateway.listFolders?.(baseConfig, { parent: 'media' })).toEqual([
+      { name: 'Movies', locator: 'media/Movies' },
+      { name: 'TV', locator: 'media/TV' },
+    ])
+    expect(requested[0]).toBe('https://zpan.example.test/api/objects?parent=media&pageSize=100')
+    expect(requested[1]).toBe('https://zpan.example.test/api/objects?parent=media&pageSize=100&pageToken=page-2')
+  })
+
+  it('lists the workspace root, and fails loudly when ZPan refuses the listing', async () => {
+    let response = Response.json({ items: [{ id: 'o-1', name: 'Movies', dirtype: 1 }] })
+    const requested: string[] = []
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      requested.push(url)
+      return response
+    })
+    const gateway = createZpanStorageGateway(fetchMock as typeof fetch)
+
+    expect(await gateway.listFolders?.(baseConfig, { parent: '' })).toEqual([{ name: 'Movies', locator: 'Movies' }])
+    expect(requested[0]).toBe('https://zpan.example.test/api/objects?parent=&pageSize=100')
+
+    response = new Response('denied', { status: 403 })
+    await expect(gateway.listFolders?.(baseConfig, { parent: '' })).rejects.toThrow('ZPan list objects failed')
+  })
 })

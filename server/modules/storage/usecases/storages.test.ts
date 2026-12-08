@@ -11,6 +11,7 @@ import {
   getStorage,
   getStorageChoice,
   listStorageChoices,
+  listStorageFolders,
   listStorages,
   parseStorageEtag,
   StorageValidationError,
@@ -412,5 +413,101 @@ describe('storages usecases', () => {
         credentials: { authorization: await authorizeZpan(deps, 'https://drive.zpan.space') },
       }),
     ).rejects.toThrow('not https://other.zpan.test')
+  })
+})
+
+describe('listing the folders of a drive the storage form has not saved', () => {
+  it("asks the kind's gateway with the draft credentials and the drive it will save into", async () => {
+    const listFolders = vi.fn(async () => [{ name: 'Movies', locator: 'f-movies' }])
+    const configs: unknown[] = []
+    const deps = {
+      storageGateways: {
+        google_drive: {
+          listFolders: async (config: unknown, input: unknown) => {
+            configs.push({ config, input })
+            return listFolders()
+          },
+        },
+      },
+      siteSettings: proSiteSettings(),
+    } as unknown as Deps
+
+    const listing = await listStorageFolders(deps, SECRET, {
+      kind: 'google_drive',
+      parent: 'f-parent',
+      credentials: { clientId: 'gd-client', clientSecret: 'gd-secret', refreshToken: 'gd-refresh' },
+    })
+
+    expect(listing).toEqual({ items: [{ name: 'Movies', locator: 'f-movies' }], authorization: null })
+    expect(configs).toEqual([
+      {
+        config: {
+          kind: 'google_drive',
+          endpoint: 'https://www.googleapis.com',
+          bucket: 'root',
+          region: 'auto',
+          prefix: null,
+          credentials: { clientId: 'gd-client', clientSecret: 'gd-secret', refreshToken: 'gd-refresh' },
+          options: { forcePathStyle: true },
+        },
+        input: { parent: 'f-parent' },
+      },
+    ])
+  })
+
+  it('lists a ZPan workspace through the grant and hands back the authorization as it now stands', async () => {
+    const endpoint = 'https://drive.zpan.space'
+    const deps = {
+      ...createInMemoryDeps().deps,
+      zpanOAuth: {
+        register: async () => ({ clientId: 'client-1', clientSecret: 'client-secret-1' }),
+        authorizationUrl: async (origin: string, input: { state: string }) =>
+          `${origin}/api/auth/oauth2/authorize?state=${input.state}`,
+        redeemCode: async () => ({ accessToken: 'a', refreshToken: 'refresh-1', expiresAt: Date.now() + 900_000 }),
+        refresh: async () => ({ accessToken: 'access-2', refreshToken: 'refresh-2', expiresAt: Date.now() + 900_000 }),
+      } satisfies ZpanOAuth,
+      storageGateways: {
+        zpan: {
+          listFolders: async (config: { session?: { accessToken(): Promise<string> } }) => {
+            expect(await config.session?.accessToken()).toBe('access-2')
+            return [{ name: 'Movies', locator: 'Movies' }]
+          },
+        },
+      },
+    } as unknown as Deps
+
+    const authorization = await authorizeZpan(deps, endpoint)
+    const listing = await listStorageFolders(deps, SECRET, {
+      kind: 'zpan',
+      endpoint,
+      parent: '',
+      credentials: { authorization },
+    })
+
+    expect(listing.items).toEqual([{ name: 'Movies', locator: 'Movies' }])
+    const renewed = (await decryptConnectorPayload(SECRET, listing.authorization ?? '')) as Record<string, unknown>
+    expect(renewed).toMatchObject({ purpose: 'zpan-grant', refreshToken: 'refresh-2' })
+  })
+
+  it('refuses a kind that cannot list folders, and a ZPan drive with no authorization', async () => {
+    const deps = {
+      ...createInMemoryDeps().deps,
+      storageGateways: { ...createInMemoryDeps().deps.storageGateways, zpan: { listFolders: async () => [] } },
+    } as unknown as Deps
+    await expect(
+      listStorageFolders(deps, SECRET, {
+        kind: 's3',
+        parent: '',
+        credentials: { accessKeyId: 'a', secretAccessKey: 'b' },
+      }),
+    ).rejects.toThrow('This storage cannot list its folders.')
+    await expect(
+      listStorageFolders(deps, SECRET, {
+        kind: 'zpan',
+        endpoint: 'https://drive.zpan.space',
+        parent: '',
+        credentials: {},
+      }),
+    ).rejects.toThrow('Authorize Airtrove in ZPan before saving the storage.')
   })
 })

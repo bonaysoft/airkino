@@ -1,5 +1,5 @@
 import type { DownloadUploadPartGrant, StorageScanFileMedia } from '@shared/types/storage'
-import type { StorageConfig, StorageGateway } from '../ports'
+import type { StorageConfig, StorageFolder, StorageGateway } from '../ports'
 import { baseName, joinPath, trimPath, walkFolders } from './folder-walk'
 
 const DEFAULT_API_ENDPOINT = 'https://www.googleapis.com'
@@ -169,6 +169,25 @@ export function createGoogleDriveStorageGateway(
           next: result.nextPageToken,
         }
       })
+    },
+
+    async listFolders(config, input) {
+      const accessToken = await exchangeRefreshToken(fetchImpl, config)
+      const drive = new DriveFiles(fetchImpl, apiBaseUrl(config), accessToken)
+      const parent = input.parent.trim() || 'root'
+      const folders: StorageFolder[] = []
+      let page: string | null = null
+      do {
+        const result = await drive.list(
+          `'${escapeQueryValue(parent)}' in parents and mimeType = '${FOLDER_MIME_TYPE}' and trashed = false`,
+          page,
+        )
+        for (const file of result.files) {
+          if (file.mimeType === FOLDER_MIME_TYPE) folders.push({ name: file.name, locator: file.id })
+        }
+        page = result.nextPageToken
+      } while (page)
+      return folders
     },
 
     async createDownloadRequest(config, input) {

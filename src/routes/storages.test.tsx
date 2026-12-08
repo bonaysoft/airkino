@@ -474,6 +474,105 @@ describe('StoragesPage', () => {
     open.mockRestore()
   })
 
+  it('authorizes a OneDrive storage with Microsoft and picks its folder from the drive rather than pasting it', async () => {
+    const created: StorageSummary = {
+      id: '01950000-0000-7000-8000-000000000099',
+      name: 'OneDrive',
+      kind: 'onedrive',
+      endpoint: 'https://graph.microsoft.com',
+      bucket: 'me/drive',
+      region: 'auto',
+      prefix: 'Movies',
+      capacityBytes: null,
+      forcePathStyle: true,
+      isDefault: true,
+      isEnabled: true,
+      credentialsConfigured: true,
+      healthStatus: 'online',
+      healthMessage: 'Connection check succeeded.',
+      healthCheckedAt: now,
+      createdAt: now,
+      updatedAt: now,
+    }
+    let startBody: unknown = null
+    const listed: unknown[] = []
+    let createBody: Record<string, unknown> | null = null
+    server.use(
+      ...storageExtras(),
+      http.get('/api/storages', () =>
+        HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 50, totalItems: 0, totalPages: 0 } }),
+      ),
+      http.post('/api/storages/onedrive/authorizations', async ({ request }) => {
+        startBody = await request.json()
+        return HttpResponse.json(
+          { authorizationUrl: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize?state=s1' },
+          { status: 201 },
+        )
+      }),
+      http.post('/api/storages/folder-listings', async ({ request }) => {
+        listed.push(await request.json())
+        return HttpResponse.json({
+          items: [
+            { name: 'Movies', locator: 'Movies' },
+            { name: 'Shows', locator: 'Shows' },
+          ],
+        })
+      }),
+      http.post('/api/storages', async ({ request }) => {
+        createBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json(created, { status: 201 })
+      }),
+      http.get(`/api/storages/${created.id}/health`, () =>
+        HttpResponse.json({ status: 'online', message: 'Connection check succeeded.', checkedAt: now }),
+      ),
+    )
+    const popup = { closed: false, close: vi.fn(), location: { replace: vi.fn() } }
+    const open = vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window)
+
+    renderApp('/admin/storages')
+    const addButtons = await screen.findAllByRole('button', { name: 'Add storage' })
+    fireEvent.click(addButtons[0]!)
+    fireEvent.click(await screen.findByRole('button', { name: /OneDrive/ }))
+    fireEvent.change(screen.getByPlaceholderText('OAuth Client ID'), { target: { value: 'onedrive-client-id' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Authorize' }))
+
+    await waitFor(() =>
+      expect(popup.location.replace).toHaveBeenCalledWith(
+        'https://login.microsoftonline.com/common/oauth2/v2.0/authorize?state=s1',
+      ),
+    )
+    expect(startBody).toEqual({ clientId: 'onedrive-client-id' })
+
+    const message = new MessageEvent('message', {
+      origin: window.location.origin,
+      data: { type: 'onedrive-authorization', refreshToken: 'onedrive-refresh-1', account: 'owner@example.test' },
+    })
+    Object.defineProperty(message, 'source', { value: popup })
+    window.dispatchEvent(message)
+
+    expect(await screen.findByText('Authorized as owner@example.test')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Choose a folder/ }))
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Movies' }))
+    expect(listed[0]).toMatchObject({
+      kind: 'onedrive',
+      bucket: 'me/drive',
+      parent: '',
+      credentials: { clientId: 'onedrive-client-id', refreshToken: 'onedrive-refresh-1' },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Finish & connect' }))
+    await waitFor(() => {
+      expect(createBody).toMatchObject({
+        kind: 'onedrive',
+        prefix: 'Movies',
+        credentials: { clientId: 'onedrive-client-id', refreshToken: 'onedrive-refresh-1' },
+      })
+    })
+    open.mockRestore()
+  })
+
   it('opens edit sheet with blank credential fields and sends merge-patch with If-Match', async () => {
     let patchMethod = ''
     let patchContentType = ''

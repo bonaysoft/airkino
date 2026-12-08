@@ -268,4 +268,57 @@ describe('Google Drive storage gateway', () => {
       }),
     ).rejects.toThrow('outside totalBytes')
   })
+
+  it('lists the folders of one directory, following every page and leaving files out', async () => {
+    const requested: string[] = []
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url === 'https://oauth2.googleapis.com/token') return Response.json({ access_token: 'token' })
+      requested.push(url)
+      const page = new URL(url).searchParams.get('pageToken')
+      if (!page) {
+        return Response.json({
+          files: [
+            { id: 'f-movies', name: 'Movies', mimeType: 'application/vnd.google-apps.folder' },
+            { id: 'x-1', name: 'readme.txt', mimeType: 'text/plain' },
+          ],
+          nextPageToken: 'page-2',
+        })
+      }
+      return Response.json({
+        files: [{ id: 'f-tv', name: 'TV', mimeType: 'application/vnd.google-apps.folder' }],
+      })
+    })
+    const gateway = createGoogleDriveStorageGateway(fetchMock as typeof fetch)
+
+    expect(await gateway.listFolders?.(baseConfig, { parent: 'folder_abc' })).toEqual([
+      { name: 'Movies', locator: 'f-movies' },
+      { name: 'TV', locator: 'f-tv' },
+    ])
+    expect(requested).toHaveLength(2)
+    expect(new URL(requested[0]!).searchParams.get('q')).toBe(
+      "'folder_abc' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false",
+    )
+    expect(new URL(requested[1]!).searchParams.get('pageToken')).toBe('page-2')
+  })
+
+  it('lists the root of My Drive, and fails loudly when Google refuses the listing', async () => {
+    const requested: string[] = []
+    let response = Response.json({ files: [] })
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url === 'https://oauth2.googleapis.com/token') return Response.json({ access_token: 'token' })
+      requested.push(url)
+      return response
+    })
+    const gateway = createGoogleDriveStorageGateway(fetchMock as typeof fetch)
+
+    expect(await gateway.listFolders?.(baseConfig, { parent: '' })).toEqual([])
+    expect(new URL(requested[0]!).searchParams.get('q')).toContain("'root' in parents")
+
+    response = new Response('denied', { status: 403 })
+    await expect(gateway.listFolders?.(baseConfig, { parent: 'folder_abc' })).rejects.toThrow(
+      'Google Drive list files failed with HTTP 403.',
+    )
+  })
 })

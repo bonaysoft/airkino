@@ -88,7 +88,7 @@ import {
 import { createRequests } from './modules/requests/wiring'
 import { forgetMember } from './modules/shelf'
 import { createShelf } from './modules/shelf/wiring'
-import { createGoogleDriveOAuth, createStorage, createZpanOAuth } from './modules/storage/wiring'
+import { createGoogleDriveOAuth, createOneDriveOAuth, createStorage, createZpanOAuth } from './modules/storage/wiring'
 import {
   createImportListFetcher,
   createSubscriptions,
@@ -261,6 +261,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: AppDeps['defe
     ...createStorage(db, secretSealer),
     zpanOAuth: createZpanOAuth(),
     googleDriveOAuth: createGoogleDriveOAuth(),
+    oneDriveOAuth: createOneDriveOAuth(),
     streamBuffer: createStreamBuffer(env.STREAM_BUFFER),
     ...subscriptions,
     libraryImporters: { douban: doubanLibraryImporter },

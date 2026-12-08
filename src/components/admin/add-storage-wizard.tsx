@@ -20,8 +20,10 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { AdminGlyph, GlyphTile } from '@/components/admin/admin-glyphs'
 import { adminButtonClass, adminButtonLightClass, DotLabel } from '@/components/admin/admin-ui'
+import { FolderBrowser } from '@/components/admin/folder-browser'
 import { authorizeGoogleDrive } from '@/components/admin/google-drive-authorization'
 import { AuthorizationCancelled } from '@/components/admin/oauth-popup'
+import { authorizeOneDrive } from '@/components/admin/onedrive-authorization'
 import {
   buildWizardStorageInput,
   type CapacityUnit,
@@ -92,9 +94,8 @@ export function AddStorageWizard({
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [showSecret, setShowSecret] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
-  const [oauthHint, setOauthHint] = useState<string | null>(null)
-  const [googleDriveAuthorizing, setGoogleDriveAuthorizing] = useState(false)
-  const [googleDriveError, setGoogleDriveError] = useState<string | null>(null)
+  const [oauthAuthorizing, setOauthAuthorizing] = useState(false)
+  const [oauthError, setOauthError] = useState<string | null>(null)
   const [authorizedAccount, setAuthorizedAccount] = useState<string | null>(null)
   const [zpanAuthorizing, setZpanAuthorizing] = useState(false)
   const [zpanError, setZpanError] = useState<string | null>(null)
@@ -119,9 +120,8 @@ export function AddStorageWizard({
       setAdvancedOpen(false)
       setShowSecret(false)
       setFieldErrors({})
-      setOauthHint(null)
-      setGoogleDriveAuthorizing(false)
-      setGoogleDriveError(null)
+      setOauthAuthorizing(false)
+      setOauthError(null)
       setAuthorizedAccount(null)
       setZpanAuthorizing(false)
       setZpanError(null)
@@ -141,8 +141,7 @@ export function AddStorageWizard({
   function selectPreset(presetId: StoragePresetId) {
     setForm(createWizardForm(presetId, isFirstStorage))
     setFieldErrors({})
-    setOauthHint(null)
-    setGoogleDriveError(null)
+    setOauthError(null)
     setAuthorizedAccount(null)
     setZpanError(null)
     setTestStatus({ state: 'idle' })
@@ -249,13 +248,17 @@ export function AddStorageWizard({
     }
     setFieldErrors(errors)
     if (Object.keys(errors).length > 0) return
-    if (preset.kind !== 'google_drive') {
-      setOauthHint(t('storageWizardOAuthAwaitingProvider'))
-      return
-    }
-    setGoogleDriveError(null)
-    setGoogleDriveAuthorizing(true)
-    authorizeGoogleDrive({ clientId: form.clientId.trim(), clientSecret: form.clientSecret.trim() })
+    setOauthError(null)
+    setOauthAuthorizing(true)
+    const granted =
+      preset.kind === 'google_drive'
+        ? authorizeGoogleDrive({ clientId: form.clientId.trim(), clientSecret: form.clientSecret.trim() })
+        : authorizeOneDrive({
+            clientId: form.clientId.trim(),
+            ...(form.clientSecret.trim() ? { clientSecret: form.clientSecret.trim() } : {}),
+            ...(form.tenantId.trim() ? { tenantId: form.tenantId.trim() } : {}),
+          })
+    granted
       .then((granted) => {
         clearFieldError('refreshToken')
         setAuthorizedAccount(granted.account)
@@ -263,10 +266,10 @@ export function AddStorageWizard({
       })
       .catch((error: unknown) => {
         if (!(error instanceof AuthorizationCancelled)) {
-          setGoogleDriveError(error instanceof Error ? error.message : t('storageHealthCheckFailed'))
+          setOauthError(error instanceof Error ? error.message : t('storageHealthCheckFailed'))
         }
       })
-      .finally(() => setGoogleDriveAuthorizing(false))
+      .finally(() => setOauthAuthorizing(false))
   }
 
   async function handleZpanAuthorize() {
@@ -309,8 +312,8 @@ export function AddStorageWizard({
       onCreated(item)
 
       setCheckingCreated(true)
-      try {
-        const health = await checkStorageHealth(item.id)
+      const health = await checkStorageHealth(item.id).catch(() => null)
+      if (health) {
         setCreatedHealth(health)
         onCreated(
           {
@@ -321,10 +324,8 @@ export function AddStorageWizard({
           },
           health,
         )
-      } catch {
-      } finally {
-        setCheckingCreated(false)
       }
+      setCheckingCreated(false)
     } catch (error) {
       if (onCreateError?.(error)) return
       setSubmitError(error instanceof Error ? error.message : t('storageCreateFailed'))
@@ -761,7 +762,7 @@ export function AddStorageWizard({
                         <button
                           type="button"
                           onClick={handleOAuthAuthorize}
-                          disabled={googleDriveAuthorizing}
+                          disabled={oauthAuthorizing}
                           className={adminButtonClass}
                         >
                           <ExternalLink className="size-3.5" aria-hidden="true" />
@@ -781,25 +782,22 @@ export function AddStorageWizard({
                         <button
                           type="button"
                           onClick={handleOAuthAuthorize}
-                          disabled={googleDriveAuthorizing}
+                          disabled={oauthAuthorizing}
                           className={adminButtonLightClass}
                         >
-                          {googleDriveAuthorizing ? (
+                          {oauthAuthorizing ? (
                             <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />
                           ) : (
                             <ExternalLink className="size-3.5" aria-hidden="true" />
                           )}
-                          {googleDriveAuthorizing ? t('storageWizardAuthorizing') : t('storageWizardAuthorizeAction')}
+                          {oauthAuthorizing ? t('storageWizardAuthorizing') : t('storageWizardAuthorizeAction')}
                         </button>
                       </div>
                     )}
                     {fieldErrors.refreshToken ? (
                       <p className="text-[12px] text-danger">{fieldErrors.refreshToken}</p>
                     ) : null}
-                    {oauthHint ? (
-                      <p className="rounded-lg bg-ground px-3 py-2 text-[12px] text-ink-2">{oauthHint}</p>
-                    ) : null}
-                    {googleDriveError ? <p className="text-[12px] text-danger">{googleDriveError}</p> : null}
+                    {oauthError ? <p className="text-[12px] text-danger">{oauthError}</p> : null}
                   </div>
                 </div>
               ) : null}
@@ -942,41 +940,7 @@ export function AddStorageWizard({
                 />
               </WizardField>
 
-              {preset.kind === 'google_drive' ? (
-                <div className="flex flex-col gap-2.5">
-                  <span className="font-medium text-[12px] text-ink-3 uppercase tracking-[0.08em]">
-                    {t('storageWizardLocationLabel')}
-                  </span>
-                  <div className="grid gap-2.5 sm:grid-cols-2">
-                    <LocationOptionCard
-                      selected={form.locationMode === 'root'}
-                      title={t('storageWizardLocationRoot')}
-                      description={t('storageWizardGdriveRootDesc')}
-                      onClick={() => updateForm({ locationMode: 'root', bucket: 'root' })}
-                    />
-                    <LocationOptionCard
-                      selected={form.locationMode === 'custom'}
-                      title={t('storageWizardGdriveCustom')}
-                      description={t('storageWizardGdriveCustomDesc')}
-                      onClick={() =>
-                        updateForm({
-                          locationMode: 'custom',
-                          bucket: form.bucket === 'root' ? '' : form.bucket,
-                        })
-                      }
-                    />
-                  </div>
-                  {form.locationMode === 'custom' ? (
-                    <WizardField label={t('storageFolderId')} hint={t('storageWizardGdrivePasteHint')}>
-                      <Input
-                        value={form.bucket}
-                        onChange={(event) => updateForm({ bucket: extractGoogleDriveFolderId(event.target.value) })}
-                        placeholder="1A2B3C... 或粘贴 Google Drive 文件夹链接"
-                      />
-                    </WizardField>
-                  ) : null}
-                </div>
-              ) : (
+              {preset.kind === 's3' ? (
                 <div className="flex flex-col gap-2.5">
                   <span className="font-medium text-[12px] text-ink-3 uppercase tracking-[0.08em]">
                     {t('storageWizardLocationLabel')}
@@ -1011,14 +975,82 @@ export function AddStorageWizard({
                       />
                     </WizardField>
                   ) : null}
-                  <div className="flex items-center gap-2 rounded-lg bg-glass px-3 py-2 text-[12px] text-ink-2">
-                    <Folder className="size-3.5 shrink-0 text-ink-3" aria-hidden="true" />
-                    <span className="truncate">
-                      {t('storageWizardPathPreview', {
-                        path: resolvedPrefix ? `/${resolvedPrefix}/Movies/...` : '/Movies/...',
-                      })}
-                    </span>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2.5">
+                  <span className="font-medium text-[12px] text-ink-3 uppercase tracking-[0.08em]">
+                    {t('storageWizardLocationLabel')}
+                  </span>
+                  <div
+                    className={cn('grid gap-2.5', preset.kind === 'google_drive' ? 'sm:grid-cols-2' : 'sm:grid-cols-3')}
+                  >
+                    {preset.kind === 'google_drive' ? null : (
+                      <LocationOptionCard
+                        selected={form.locationMode === 'app-folder'}
+                        badge={t('storageWizardRecommended')}
+                        title="/Airtrove"
+                        description={t('storageWizardLocationAppFolderDesc')}
+                        onClick={() => updateForm({ locationMode: 'app-folder' })}
+                      />
+                    )}
+                    <LocationOptionCard
+                      selected={form.locationMode === 'root'}
+                      title={t('storageWizardLocationRoot')}
+                      description={
+                        preset.kind === 'google_drive'
+                          ? t('storageWizardGdriveRootDesc')
+                          : t('storageWizardLocationRootDesc')
+                      }
+                      onClick={() =>
+                        updateForm({
+                          locationMode: 'root',
+                          ...(preset.kind === 'google_drive' ? { bucket: 'root' } : { prefix: '', folderPath: '' }),
+                        })
+                      }
+                    />
+                    <LocationOptionCard
+                      selected={form.locationMode === 'custom'}
+                      title={t('storageWizardLocationBrowse')}
+                      description={t('storageWizardLocationBrowseDesc')}
+                      onClick={() =>
+                        updateForm({
+                          locationMode: 'custom',
+                          ...(preset.kind === 'google_drive' ? {} : { prefix: '' }),
+                        })
+                      }
+                    />
                   </div>
+                  {form.locationMode === 'custom' ? (
+                    <FolderBrowser
+                      kind={preset.kind}
+                      endpoint={resolvedEndpoint}
+                      bucket={preset.kind === 'onedrive' ? form.bucket : preset.defaultBucket}
+                      credentials={buildWizardStorageInput(form).credentials}
+                      value={preset.kind === 'google_drive' ? form.bucket : form.prefix}
+                      onSelect={({ locator, path }) =>
+                        updateForm({
+                          folderPath: path.join(' / '),
+                          ...(preset.kind === 'google_drive'
+                            ? { bucket: locator || 'root' }
+                            : { prefix: locator, ...(locator ? {} : { folderPath: '' }) }),
+                        })
+                      }
+                      onAuthorization={(authorization) =>
+                        setForm((current) => ({ ...current, zpanAuthorization: authorization }))
+                      }
+                    />
+                  ) : null}
+                </div>
+              )}
+
+              {preset.kind === 's3' ? null : (
+                <div className="flex items-center gap-2 rounded-lg bg-glass px-3 py-2 text-[12px] text-ink-2">
+                  <Folder className="size-3.5 shrink-0 text-ink-3" aria-hidden="true" />
+                  <span className="truncate">
+                    {t('storageWizardPathPreview', {
+                      path: resolvedPrefix ? `/${resolvedPrefix}/Movies/...` : '/Movies/...',
+                    })}
+                  </span>
                 </div>
               )}
 
@@ -1473,9 +1505,4 @@ function isValidHttpUrl(value: string): boolean {
   } catch {
     return false
   }
-}
-
-function extractGoogleDriveFolderId(raw: string): string {
-  const match = /\/folders\/([a-zA-Z0-9_-]+)/u.exec(raw)
-  return match ? match[1]! : raw.trim()
 }

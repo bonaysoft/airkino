@@ -89,6 +89,36 @@ export class GoogleDriveOAuthError extends Error {
   }
 }
 
+export interface OneDriveGrant {
+  refreshToken: string
+  account: string | null
+}
+
+export interface OneDriveOAuth {
+  authorizationUrl(input: {
+    tenantId: string
+    clientId: string
+    redirectUri: string
+    state: string
+    codeChallenge: string
+  }): string
+  redeemCode(input: {
+    tenantId: string
+    clientId: string
+    clientSecret: string | null
+    code: string
+    redirectUri: string
+    codeVerifier: string
+  }): Promise<OneDriveGrant>
+}
+
+export class OneDriveOAuthError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
+    this.name = 'OneDriveOAuthError'
+  }
+}
+
 export interface StorageRecord {
   id: string
   name: string
@@ -203,8 +233,14 @@ export interface StorageGateway {
   createDownloadLink?(config: StorageConfig, input: { objectKey: string; expiresInSeconds: number }): Promise<string>
   createDownloadRequest?(config: StorageConfig, input: { objectKey: string }): Promise<StoredFileRequest>
   listFiles(config: StorageConfig, input: { path: string; cursor: string | null }): Promise<StoredFilePage>
+  listFolders?(config: StorageConfig, input: { parent: string }): Promise<StorageFolder[]>
   locateUpload(config: StorageConfig, objectKey: string): Promise<string | null>
   readQuota?(config: StorageConfig): Promise<{ totalBytes: number; usedBytes: number } | null>
+}
+
+export interface StorageFolder {
+  name: string
+  locator: string
 }
 
 export interface StoredFile {
@@ -241,6 +277,7 @@ export interface StorageDeps {
   storedFileAccessCache?: StoredFileAccessCache
   zpanOAuth?: ZpanOAuth
   googleDriveOAuth?: GoogleDriveOAuth
+  oneDriveOAuth?: OneDriveOAuth
   leases: Leases
   siteSettings: SiteSettings
 }

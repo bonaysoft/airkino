@@ -1,4 +1,11 @@
-import type { StorageChoice, StorageHealth, StorageInput, StoragePatch, StorageSummary } from '@shared/types/storage'
+import type {
+  StorageChoice,
+  StorageCredentialsInput,
+  StorageHealth,
+  StorageInput,
+  StoragePatch,
+  StorageSummary,
+} from '@shared/types/storage'
 import { ApiError, type ApiPage, apiRequest, jsonBody, mergePatch } from './client'
 
 export interface StorageWithEtag {
@@ -55,6 +62,37 @@ export async function startGoogleDriveAuthorization(input: { clientId: string; c
   )
 }
 
+export async function startOneDriveAuthorization(input: {
+  clientId: string
+  clientSecret?: string
+  tenantId?: string
+}) {
+  return apiRequest<{ authorizationUrl: string }>(
+    '/api/storages/onedrive/authorizations',
+    'Failed to start the Microsoft authorization.',
+    jsonBody(input),
+  )
+}
+
+export interface StorageFolderListing {
+  items: { name: string; locator: string }[]
+  authorization?: string
+}
+
+export async function listStorageFolders(input: {
+  kind: 'zpan' | 'google_drive' | 'onedrive'
+  endpoint?: string
+  bucket?: string
+  parent: string
+  credentials: StorageCredentialsInput
+}) {
+  return apiRequest<StorageFolderListing>(
+    '/api/storages/folder-listings',
+    'Failed to list the folders.',
+    jsonBody(input),
+  )
+}
+
 async function requestWithEtag<T>(
   path: string,
   fallbackMessage: string,
@@ -69,14 +107,11 @@ async function requestWithEtag<T>(
     },
   })
   if (!response.ok) {
-    let message = fallbackMessage
-    let problem: Record<string, unknown> | undefined
-    try {
-      const payload = (await response.clone().json()) as { detail?: string }
-      message = payload.detail || fallbackMessage
-      problem = payload as Record<string, unknown>
-    } catch {}
-    throw new ApiError(message, response.status, problem)
+    const payload = (await response
+      .clone()
+      .json()
+      .catch(() => null)) as { detail?: string } | null
+    throw new ApiError(payload?.detail || fallbackMessage, response.status, payload ?? undefined)
   }
   const item = (await response.json()) as T
   return { item, etag: response.headers.get('ETag') }

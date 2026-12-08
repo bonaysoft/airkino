@@ -12,12 +12,17 @@ import type { StorageChoice, StorageSummary } from '@shared/types/storage'
 import { type Context, Hono } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
-import { ZpanOAuthError } from '../ports'
+import { type StorageFolder, ZpanOAuthError } from '../ports'
 import {
   completeGoogleDriveAuthorization,
   GoogleDriveAuthorizationError,
   startGoogleDriveAuthorization,
 } from '../usecases/google-drive-authorization'
+import {
+  completeOneDriveAuthorization,
+  OneDriveAuthorizationError,
+  startOneDriveAuthorization,
+} from '../usecases/onedrive-authorization'
 import {
   checkStorageHealth,
   createStorage,
@@ -25,6 +30,7 @@ import {
   getStorage,
   getStorageChoice,
   listStorageChoices,
+  listStorageFolders,
   listStorages,
   parseStorageEtag,
   StorageValidationError,
@@ -52,6 +58,14 @@ const googleDriveAuthorizationSchema = z
   })
   .strict()
 
+const oneDriveAuthorizationSchema = z
+  .object({
+    clientId: z.string().trim().min(1).max(512),
+    clientSecret: z.string().trim().max(512).optional(),
+    tenantId: z.string().trim().max(256).optional(),
+  })
+  .strict()
+
 const credentialsSchema = z
   .object({
     accessKeyId: z.string().trim().min(1).max(256).optional(),
@@ -63,6 +77,16 @@ const credentialsSchema = z
     refreshToken: z.string().trim().min(1).max(4096).optional(),
     tenantId: z.string().trim().max(256).optional(),
     tokenEndpoint: z.string().trim().url().optional(),
+  })
+  .strict()
+
+const folderListingSchema = z
+  .object({
+    kind: z.enum(['zpan', 'google_drive', 'onedrive']),
+    endpoint: z.string().trim().url().optional(),
+    bucket: z.string().trim().max(255).optional(),
+    parent: z.string().trim().max(4096).default(''),
+    credentials: credentialsSchema,
   })
   .strict()
 
@@ -229,6 +253,55 @@ function registerStorageRoutes(routes: Hono<StorageEnv>) {
     }
   })
 
+  routes.post('/storages/onedrive/authorizations', requireAdminMiddleware, async (c) => {
+    const body = await readJsonBody(c)
+    if (body === INVALID_JSON) return problem(c, 400, 'invalid-json', 'Request body must be valid JSON')
+    const parsed = oneDriveAuthorizationSchema.safeParse(body)
+    if (!parsed.success) return validationProblem(c, parsed.error, 'body')
+    const { appOrigin } = readResourceConfig(c.env)
+    const started = await startOneDriveAuthorization(c.get('deps'), credentialsSecret(c), {
+      tenantId: parsed.data.tenantId?.trim() || ONEDRIVE_DEFAULT_TENANT_ID,
+      clientId: parsed.data.clientId,
+      clientSecret: parsed.data.clientSecret?.trim() || null,
+      redirectUri: oneDriveRedirectUri(appOrigin),
+    })
+    setCookie(c, ONEDRIVE_AUTHORIZATION_COOKIE, started.transaction, {
+      path: ONEDRIVE_COOKIE_PATH,
+      httpOnly: true,
+      secure: appOrigin.startsWith('https:'),
+      sameSite: 'Lax',
+      maxAge: Math.floor((started.expiresAt - Date.now()) / 1000),
+    })
+    c.header('Location', started.authorizationUrl)
+    c.header('Cache-Control', 'no-store')
+    return c.json({ authorizationUrl: started.authorizationUrl }, 201)
+  })
+
+  routes.get('/storages/onedrive/callback', requireAdminMiddleware, async (c) => {
+    const { appOrigin } = readResourceConfig(c.env)
+    const transaction = getCookie(c, ONEDRIVE_AUTHORIZATION_COOKIE)
+    deleteCookie(c, ONEDRIVE_AUTHORIZATION_COOKIE, { path: ONEDRIVE_COOKIE_PATH })
+    try {
+      const granted = await completeOneDriveAuthorization(c.get('deps'), credentialsSecret(c), {
+        transaction,
+        state: c.req.query('state'),
+        code: c.req.query('code'),
+        error: c.req.query('error'),
+        errorDescription: c.req.query('error_description'),
+        redirectUri: oneDriveRedirectUri(appOrigin),
+      })
+      return authorizationPage(c, appOrigin, ONEDRIVE_AUTHORIZATION_CHANNEL, 'Microsoft authorization', {
+        type: ONEDRIVE_AUTHORIZATION_CHANNEL,
+        ...granted,
+      })
+    } catch (error) {
+      return authorizationPage(c, appOrigin, ONEDRIVE_AUTHORIZATION_CHANNEL, 'Microsoft authorization', {
+        type: ONEDRIVE_AUTHORIZATION_CHANNEL,
+        error: oneDriveAuthorizationFailure(error),
+      })
+    }
+  })
+
   routes.get('/storages/zpan/authorize', requireAdminMiddleware, async (c) => {
     const { appOrigin } = readResourceConfig(c.env)
     try {
@@ -268,6 +341,30 @@ function registerStorageRoutes(routes: Hono<StorageEnv>) {
     }
   })
 
+  routes.post('/storages/folder-listings', requireAdminMiddleware, async (c) => {
+    const body = await readJsonBody(c)
+    if (body === INVALID_JSON) return problem(c, 400, 'invalid-json', 'Request body must be valid JSON')
+    const parsed = folderListingSchema.safeParse(body)
+    if (!parsed.success) return validationProblem(c, parsed.error, 'body')
+    let listing: { items: StorageFolder[]; authorization: string | null }
+    try {
+      listing = await listStorageFolders(c.get('deps'), credentialsSecret(c), parsed.data)
+    } catch (error) {
+      return problem(
+        c,
+        502,
+        'storage-unavailable',
+        'The storage is unavailable',
+        error instanceof Error ? error.message : 'The drive did not answer.',
+      )
+    }
+    c.header('Cache-Control', 'no-store')
+    return c.json(
+      { items: listing.items, ...(listing.authorization ? { authorization: listing.authorization } : {}) },
+      200,
+    )
+  })
+
   routes.get('/storages', async (c) => {
     const parsed = listQuerySchema.safeParse(c.req.query())
     if (!parsed.success) return validationProblem(c, parsed.error, 'query')
@@ -291,7 +388,7 @@ function registerStorageRoutes(routes: Hono<StorageEnv>) {
     if (!parsed.success) return validationProblem(c, parsed.error, 'body')
 
     const item = await createStorage(c.get('deps'), credentialsSecret(c), parsed.data)
-    c.header('Location', `${new URL(c.req.url).origin}/api/storages/${item.id}`)
+    c.header('Location', `${readResourceConfig(c.env).appOrigin}/api/storages/${item.id}`)
     c.header('ETag', storageEtag(item))
     c.header('Cache-Control', 'no-transform')
     if (prefersMinimal(c)) {
@@ -394,6 +491,10 @@ const ZPAN_COOKIE_PATH = '/api/storages/zpan'
 const GOOGLE_DRIVE_AUTHORIZATION_COOKIE = 'google_drive_authorization'
 const GOOGLE_DRIVE_AUTHORIZATION_CHANNEL = 'google-drive-authorization'
 const GOOGLE_DRIVE_COOKIE_PATH = '/api/storages/google-drive'
+const ONEDRIVE_AUTHORIZATION_COOKIE = 'onedrive_authorization'
+const ONEDRIVE_AUTHORIZATION_CHANNEL = 'onedrive-authorization'
+const ONEDRIVE_COOKIE_PATH = '/api/storages/onedrive'
+const ONEDRIVE_DEFAULT_TENANT_ID = 'common'
 
 function zpanRedirectUri(appOrigin: string): string {
   return `${appOrigin}/api/storages/zpan/callback`
@@ -401,6 +502,10 @@ function zpanRedirectUri(appOrigin: string): string {
 
 function googleDriveRedirectUri(appOrigin: string): string {
   return `${appOrigin}/api/storages/google-drive/callback`
+}
+
+function oneDriveRedirectUri(appOrigin: string): string {
+  return `${appOrigin}/api/storages/onedrive/callback`
 }
 
 function zpanAuthorizationFailure(error: unknown): string {
@@ -413,6 +518,12 @@ function googleDriveAuthorizationFailure(error: unknown): string {
   if (error instanceof GoogleDriveAuthorizationError) return error.message
   logAuthorizationFailure('storage.google-drive.authorization.failed', error)
   return 'The Google authorization could not be completed.'
+}
+
+function oneDriveAuthorizationFailure(error: unknown): string {
+  if (error instanceof OneDriveAuthorizationError) return error.message
+  logAuthorizationFailure('storage.onedrive.authorization.failed', error)
+  return 'The Microsoft authorization could not be completed.'
 }
 
 function logAuthorizationFailure(event: string, error: unknown): void {
@@ -483,39 +594,19 @@ function prefersMinimal(c: Context<StorageEnv>): boolean {
 }
 
 function fieldValidationProblem(c: Context<StorageEnv>, field: string, detail: string) {
-  const requestId = c.get('requestId') ?? crypto.randomUUID()
-  const origin = new URL(c.req.url).origin
   const escaped = field.replaceAll('~', '~0').replaceAll('/', '~1')
-  return c.json(
-    {
-      type: `${origin}/problems/validation-error`,
-      title: 'Request validation failed',
-      status: 422,
-      detail: 'One or more request values are invalid.',
-      instance: `urn:request:${requestId}`,
-      errors: [{ pointer: `#/body/${escaped}`, detail }],
-    },
-    422,
-    { 'Content-Type': 'application/problem+json', 'Request-Id': requestId },
-  )
+  return problem(c, 422, 'validation-error', 'Request validation failed', VALIDATION_DETAIL, {
+    errors: [{ pointer: `#/body/${escaped}`, detail }],
+  })
 }
 
 function validationProblem(c: Context<StorageEnv>, error: z.ZodError, section: 'body' | 'query' | 'path') {
-  const requestId = c.get('requestId') ?? crypto.randomUUID()
-  const origin = new URL(c.req.url).origin
-  return c.json(
-    {
-      type: `${origin}/problems/validation-error`,
-      title: 'Request validation failed',
-      status: 422,
-      detail: 'One or more request values are invalid.',
-      instance: `urn:request:${requestId}`,
-      errors: error.issues.map((issue) => ({
-        pointer: `#/${section}${issue.path.length ? `/${issue.path.map((segment) => String(segment).replaceAll('~', '~0').replaceAll('/', '~1')).join('/')}` : ''}`,
-        detail: issue.message,
-      })),
-    },
-    422,
-    { 'Content-Type': 'application/problem+json', 'Request-Id': requestId },
-  )
+  return problem(c, 422, 'validation-error', 'Request validation failed', VALIDATION_DETAIL, {
+    errors: error.issues.map((issue) => ({
+      pointer: `#/${section}${issue.path.length ? `/${issue.path.map((segment) => String(segment).replaceAll('~', '~0').replaceAll('/', '~1')).join('/')}` : ''}`,
+      detail: issue.message,
+    })),
+  })
 }
+
+const VALIDATION_DETAIL = 'One or more request values are invalid.'

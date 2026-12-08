@@ -4,6 +4,7 @@ import { issueTorrentResourceRef } from '@server/modules/acquisition/usecases/do
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMockGoogleDrive, GOOGLE_CLIENT } from './google-drive-oauth'
 import { connectNode } from './node-session'
+import { createMockOneDrive, ONEDRIVE_CLIENT } from './onedrive-oauth'
 import { seedProLicense } from './pro-license'
 import { sessionCookie, sessionInsert } from './sessions'
 import { authorizeZpanStorage, createMockZpanOAuth } from './zpan-oauth'
@@ -1961,5 +1962,139 @@ describe('storages and agent upload end-to-end slice', () => {
       totalBytes: null,
       usedBytes: null,
     })
+  })
+
+  it('[spec: storages/onedrive-authorized] authorizes a OneDrive storage with Microsoft OAuth and keeps the granted refresh token sealed', async () => {
+    const { cookie } = await createAuthedUser('onedrive-oauth', 'admin')
+    const onedrive = createMockOneDrive()
+    const originalFetch = globalThis.fetch
+
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = input instanceof Request ? input : new Request(input, init)
+      const handled = await onedrive.handle(request)
+      if (handled) return handled
+      return originalFetch(input, init)
+    })
+
+    const start = await apiFetch('/api/storages/onedrive/authorizations', {
+      method: 'POST',
+      cookie,
+      body: JSON.stringify({ ...ONEDRIVE_CLIENT, tenantId: 'common' }),
+    })
+    expect(start.status).toBe(201)
+    const { authorizationUrl } = (await start.json()) as { authorizationUrl: string }
+    expect(start.headers.get('Location')).toBe(authorizationUrl)
+    const transactionCookie = (start.headers.get('set-cookie') ?? '').split(';', 1)[0]
+    expect(transactionCookie).toMatch(/^onedrive_authorization=/u)
+
+    const callback = await apiFetch(onedrive.approve(authorizationUrl), { cookie: `${cookie}; ${transactionCookie}` })
+    const page = await callback.text()
+    expect(callback.status, page).toBe(200)
+    const granted = JSON.parse(page.match(/var m=(\{.*?\});/u)?.[1] ?? 'null') as Record<string, unknown>
+    expect(granted).toEqual({
+      type: 'onedrive-authorization',
+      refreshToken: 'onedrive-refresh-1',
+      account: 'owner@example.test',
+    })
+
+    const created = await apiFetch('/api/storages', {
+      method: 'POST',
+      cookie,
+      body: JSON.stringify({
+        name: 'OneDrive',
+        kind: 'onedrive',
+        endpoint: 'https://graph.microsoft.com',
+        bucket: 'me/drive',
+        credentials: {
+          clientId: ONEDRIVE_CLIENT.clientId,
+          clientSecret: ONEDRIVE_CLIENT.clientSecret,
+          refreshToken: granted.refreshToken,
+          tenantId: 'common',
+        },
+      }),
+    })
+    expect(created.status).toBe(201)
+    const storage = (await created.json()) as { id: string; credentialsConfigured: boolean }
+    expect(storage.credentialsConfigured).toBe(true)
+
+    const read = await apiFetch(`/api/storages/${storage.id}`, { cookie })
+    const persisted = JSON.stringify(await read.json())
+    expect(persisted).not.toContain('onedrive-refresh-1')
+    expect(persisted).not.toContain(ONEDRIVE_CLIENT.clientSecret)
+
+    const health = await apiFetch(`/api/storages/${storage.id}/health`, { cookie })
+    expect(await health.json()).toMatchObject({ status: 'online' })
+
+    onedrive.revokeAll()
+    const revoked = await apiFetch(`/api/storages/${storage.id}/health`, { cookie })
+    expect(await revoked.json()).toMatchObject({ status: 'offline' })
+  })
+
+  it('[spec: storages/folder-chosen] lists a drive the storage form has credentials for but has not saved, and keeps the picked folder', async () => {
+    const { cookie } = await createAuthedUser('onedrive-folder', 'admin')
+    const onedrive = createMockOneDrive()
+    const originalFetch = globalThis.fetch
+
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = input instanceof Request ? input : new Request(input, init)
+      const handled = await onedrive.handle(request)
+      if (handled) return handled
+      return originalFetch(input, init)
+    })
+
+    const start = await apiFetch('/api/storages/onedrive/authorizations', {
+      method: 'POST',
+      cookie,
+      body: JSON.stringify(ONEDRIVE_CLIENT),
+    })
+    const { authorizationUrl } = (await start.json()) as { authorizationUrl: string }
+    const transactionCookie = (start.headers.get('set-cookie') ?? '').split(';', 1)[0]
+    const callback = await apiFetch(onedrive.approve(authorizationUrl), { cookie: `${cookie}; ${transactionCookie}` })
+    const granted = JSON.parse((await callback.text()).match(/var m=(\{.*?\});/u)?.[1] ?? 'null') as {
+      refreshToken: string
+    }
+    const credentials = {
+      clientId: ONEDRIVE_CLIENT.clientId,
+      clientSecret: ONEDRIVE_CLIENT.clientSecret,
+      refreshToken: granted.refreshToken,
+    }
+
+    const root = await apiFetch('/api/storages/folder-listings', {
+      method: 'POST',
+      cookie,
+      body: JSON.stringify({ kind: 'onedrive', bucket: 'me/drive', parent: '', credentials }),
+    })
+    expect(root.status).toBe(200)
+    const rootListing = (await root.json()) as { items: { name: string; locator: string }[] }
+    expect(rootListing.items).toEqual([{ name: 'Media', locator: 'Media' }])
+    expect(JSON.stringify(rootListing)).not.toContain(granted.refreshToken)
+
+    const inside = await apiFetch('/api/storages/folder-listings', {
+      method: 'POST',
+      cookie,
+      body: JSON.stringify({ kind: 'onedrive', bucket: 'me/drive', parent: 'Media', credentials }),
+    })
+    const insideListing = (await inside.json()) as { items: { name: string; locator: string }[] }
+    expect(insideListing.items).toEqual([{ name: 'Library', locator: 'Media/Library' }])
+
+    const created = await apiFetch('/api/storages', {
+      method: 'POST',
+      cookie,
+      body: JSON.stringify({
+        name: 'OneDrive',
+        kind: 'onedrive',
+        bucket: 'me/drive',
+        prefix: insideListing.items[0]?.locator,
+        credentials,
+      }),
+    })
+    expect(created.status).toBe(201)
+    expect(await created.json()).toMatchObject({ prefix: 'Media/Library' })
+
+    const anonymous = await apiFetch('/api/storages/folder-listings', {
+      method: 'POST',
+      body: JSON.stringify({ kind: 'onedrive', parent: '', credentials }),
+    })
+    expect(anonymous.status).toBe(401)
   })
 })

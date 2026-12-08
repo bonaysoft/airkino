@@ -232,4 +232,47 @@ describe('OneDrive storage gateway', () => {
       }),
     ).rejects.toThrow('outside totalBytes')
   })
+
+  it('lists the folders of one directory, following every page and leaving files out', async () => {
+    const requested: string[] = []
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/oauth2/v2.0/token')) return Response.json({ access_token: 'token' })
+      requested.push(url)
+      if (url.startsWith('https://graph.microsoft.com/v1.0/me/drive/root:/media:/children')) {
+        return Response.json({ value: [{ name: 'Movies', folder: { childCount: 2 } }, { name: 'a.mkv' }] })
+      }
+      if (url.startsWith('https://graph.microsoft.com/v1.0/me/drive/root/children?$select=')) {
+        return Response.json({
+          value: [{ name: 'Photos', folder: {} }],
+          '@odata.nextLink': 'https://graph.microsoft.com/v1.0/me/drive/root/children?$skiptoken=2',
+        })
+      }
+      if (url === 'https://graph.microsoft.com/v1.0/me/drive/root/children?$skiptoken=2') {
+        return Response.json({ value: [{ name: 'Archive', folder: {} }, { name: 'b.mkv' }] })
+      }
+      return new Response('Not Found', { status: 404 })
+    })
+    const gateway = createOneDriveStorageGateway(fetchMock as typeof fetch)
+
+    expect(await gateway.listFolders?.(baseConfig, { parent: 'media' })).toEqual([
+      { name: 'Movies', locator: 'media/Movies' },
+    ])
+    expect(await gateway.listFolders?.(baseConfig, { parent: '' })).toEqual([
+      { name: 'Photos', locator: 'Photos' },
+      { name: 'Archive', locator: 'Archive' },
+    ])
+  })
+
+  it('fails loudly when the drive refuses the listing', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/oauth2/v2.0/token')) return Response.json({ access_token: 'token' })
+      return new Response('denied', { status: 403 })
+    })
+    const gateway = createOneDriveStorageGateway(fetchMock as typeof fetch)
+    await expect(gateway.listFolders?.(baseConfig, { parent: '' })).rejects.toThrow(
+      'OneDrive list folders failed with HTTP 403.',
+    )
+  })
 })
