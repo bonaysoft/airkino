@@ -22,12 +22,13 @@ import { dispatchToHub, resumeHostedDownload, startDownloadTask, withdrawHostedD
 import type { Deps } from './deps'
 import { downloadFailedOf } from './download-events'
 import { resolveTorrentResourceRef } from './download-resource-ref'
+import { NoDownloaderOnlineError, pickAutomaticDownloader, rerouteQueuedDownloads } from './download-routing'
 import { releaseDownloadStream } from './download-streams'
 import { resolveDownloadSource } from './downloaders'
 
 export interface CreateDownloadRequest {
   resourceRef: string
-  downloaderId: string
+  downloaderId?: string
   storageId?: string
   requestId?: string
   forUserId?: string
@@ -58,7 +59,9 @@ export async function createDownload(
     if (existing.status === 'submissionUnknown') return recoverDownloadSubmission(deps, env, existing)
     return existing
   }
-  const downloader = await deps.downloadersRepo.getEnabled(input.downloaderId)
+  const downloader = input.downloaderId
+    ? await deps.downloadersRepo.getEnabled(input.downloaderId)
+    : await automaticDownloader(deps, env)
   if (!downloader) throw new ResourceNotFoundError('Downloader not found.')
   const storage = input.storageId
     ? await deps.storagesRepo?.getEnabled(input.storageId)
@@ -95,11 +98,11 @@ export async function createDownload(
     resourceRef: input.resourceRef,
     resourceKind: 'release',
     resourceKey: release.mediaKey ?? '',
-    downloaderId: input.downloaderId,
+    downloaderId: downloader.id,
     storageId: targetStorageId,
     infoHash: null,
     spec,
-    isAutoRouted: false,
+    isAutoRouted: input.downloaderId === undefined,
     requestId: input.requestId ?? null,
     forUserId: input.requestId ? (forUserId ?? null) : null,
   })
@@ -108,7 +111,21 @@ export async function createDownload(
     if (!raced || raced.requestHash !== requestHash) throw new IdempotencyConflictError()
     return raced
   }
-  return submitDownloadRecord(deps, env, record)
+  const submitted = await submitDownloadRecord(deps, env, record)
+  if (submitted.status !== 'queued') return submitted
+  const [moved] = await rerouteQueuedDownloads(deps, env, submitted.id)
+  return moved ?? submitted
+}
+
+async function automaticDownloader(deps: Deps, env: Env) {
+  try {
+    return await pickAutomaticDownloader(deps, env.settings.downloaderOrder)
+  } catch (error) {
+    if (error instanceof NoDownloaderOnlineError) {
+      throw new ResourceConflictError('No download node is online to take this download.')
+    }
+    throw error
+  }
 }
 
 export async function forgetRequester(deps: Deps, withdrawn: { requestId: string }): Promise<void> {

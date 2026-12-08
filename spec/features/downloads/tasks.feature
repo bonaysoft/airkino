@@ -10,6 +10,13 @@ Feature: Download tasks
     When the member starts a download
     Then it runs on the administrator's node and is stored in the default storage
 
+  @downloads/tasks/stored-where-asked @api
+  Scenario: A download started for a storage runs on the node the instance picks
+    Given an administrator with a storage and a download node that is online
+    When a member starts a download for that storage, naming no node
+    Then it runs on the node the instance picks and is stored in that storage
+    And while no node is online it is refused, saying that none is
+
   @downloads/tasks/film-stored @api
   Scenario: A finished film is stored in its own folder, without the release's extras
     Given a node that downloaded a film release holding the film, a sample and an info file
