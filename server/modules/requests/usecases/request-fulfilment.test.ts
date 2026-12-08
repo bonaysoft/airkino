@@ -28,13 +28,11 @@ import { fulfilAlbumFromSources, fulfilSongRequest } from './music-fulfilment'
 import {
   fulfilDueRequests,
   fulfilRequest,
-  fulfilWithRelease,
   getFulfilmentRules,
   previewCandidates,
   retryFulfilment,
   saveFulfilmentRules,
   scheduleFulfilment,
-  searchRequestReleases,
   settleRequestForDownload,
 } from './request-fulfilment'
 import { createRequest } from './requests'
@@ -859,42 +857,6 @@ describe('books got whole [spec: books/get-whole]', () => {
 })
 
 describe('manual fulfilment and retries', () => {
-  it('lists every release for an administrator and starts the one they pick for the requester', async () => {
-    const { deps, put } = createDeps({
-      releases: {
-        'The Zone of Interest 2023': [
-          release('The.Zone.of.Interest.2023.720p.HDTV'),
-          release('The.Zone.of.Interest.2023.1080p.WEB-DL'),
-        ],
-      },
-    })
-    await put(requestRecord({ fulfilment: 'waiting', fulfilmentMessage: 'no-release' }))
-    const admin = { userId: 'admin', isAdmin: true }
-    await expect(searchRequestReleases(deps, { userId: 'member', isAdmin: false }, 'request-1')).rejects.toThrow()
-    const found = await searchRequestReleases(deps, admin, 'request-1')
-    expect(found.releases.map((item) => item.title)).toEqual([
-      'The.Zone.of.Interest.2023.720p.HDTV',
-      'The.Zone.of.Interest.2023.1080p.WEB-DL',
-    ])
-
-    const fulfilled = await fulfilWithRelease(deps, env, admin, 'request-1', {
-      title: 'The.Zone.of.Interest.2023.720p.HDTV',
-      infoHash: 'f'.repeat(40),
-    })
-    expect(startStreamingDownload).toHaveBeenCalledWith(
-      deps,
-      env,
-      { userId: 'member', isAdmin: false },
-      expect.stringMatching(/^request:request-1:manual:/),
-      expect.objectContaining({ magnet: `magnet:?xt=urn:btih:${'f'.repeat(40)}` }),
-    )
-    expect(fulfilled).toMatchObject({ downloadId: 'download-1', fulfilment: null })
-    await expect(
-      fulfilWithRelease(deps, env, admin, 'request-1', { title: 'again', infoHash: 'e'.repeat(40) }),
-    ).rejects.toThrow('already downloading')
-    await expect(fulfilWithRelease(deps, env, admin, 'missing', { title: 'x' })).rejects.toThrow('not found')
-  })
-
   it('searches again now when the requester retries a waiting request', async () => {
     const { deps, put, searches } = createDeps()
     await put(requestRecord({ fulfilment: 'waiting', fulfilmentMessage: 'no-release', nextSearchAt: NOW + DAY }))

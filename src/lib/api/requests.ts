@@ -1,11 +1,5 @@
 import type { BookFormat } from '@shared/types/library'
-import type {
-  OwnRequestPolicy,
-  RequestListGroup,
-  RequestRelease,
-  RequestStatus,
-  RequestSummary,
-} from '@shared/types/requests'
+import type { OwnRequestPolicy, RequestListGroup, RequestStatus, RequestSummary } from '@shared/types/requests'
 import { apiRequest, jsonBody, query } from './client'
 
 export interface RequestPage {
@@ -79,28 +73,4 @@ export function searchRequestNow(id: string): Promise<void> {
   return apiRequest(`/api/requests/${encodeURIComponent(id)}/fulfilment`, 'Failed to search for the request.', {
     method: 'DELETE',
   })
-}
-
-export async function listRequestReleases(id: string): Promise<RequestRelease[]> {
-  const result = await apiRequest<{ items: RequestRelease[] }>(
-    `/api/requests/${encodeURIComponent(id)}/releases`,
-    'Failed to search releases.',
-  )
-  return result.items
-}
-
-export function fulfilRequest(id: string, release: RequestRelease) {
-  return apiRequest<RequestSummary>(
-    `/api/requests/${encodeURIComponent(id)}/fulfilment`,
-    'Failed to start the download.',
-    {
-      method: 'PUT',
-      body: JSON.stringify({
-        title: release.title,
-        magnetUrl: release.magnetUrl,
-        infoHash: release.infoHash,
-        indexer: release.indexer,
-      }),
-    },
-  )
 }

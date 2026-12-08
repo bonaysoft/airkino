@@ -2,9 +2,11 @@ import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { createDeps } from '@server/composition'
 import { refileUnfiledUploads } from '@server/modules/acquisition'
+import { issueTorrentResourceRef } from '@server/modules/acquisition/usecases/download-resource-ref'
 import { heldAlbumKeys } from '@server/modules/library'
 import { matchMusicTracks } from '@server/modules/subscriptions/usecases/music-matching'
 import { getFavoriteSongs as readLikedSongs } from '@server/modules/views/usecases/composed-pages'
+import type { IndexerSearchItem } from '@shared/types/acquisition'
 import type { LibraryAlbum, LibraryAlbumDetails, LibraryArtist, LibraryTrack } from '@shared/types/library'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connectNode } from './node-session'
@@ -265,15 +267,18 @@ async function archiveAlbum(
   const { cookie } = instance.admin
   expect((await apiFetch(`/api/requests/${request.id}/approval`, { method: 'PUT', cookie })).status).toBe(200)
   const assigned = nextWsMessage(instance.ws)
-  const picked = await apiFetch(`/api/requests/${request.id}/fulfilment`, {
-    method: 'PUT',
+  const ref = await issueTorrentResourceRef(RESOURCE_REF_SECRET, instance.admin.userId, ALBUM_KEY, {
+    title: 'Radiohead - OK Computer (1997) [FLAC]',
+    magnetUrl: `magnet:?xt=urn:btih:${ALBUM_HASH}`,
+    downloadTarget: 'music',
+  } as IndexerSearchItem)
+  const picked = await apiFetch('/api/downloads', {
+    method: 'POST',
     cookie,
-    body: JSON.stringify({
-      title: 'Radiohead - OK Computer (1997) [FLAC]',
-      magnetUrl: `magnet:?xt=urn:btih:${ALBUM_HASH}`,
-    }),
+    headers: { 'Idempotency-Key': crypto.randomUUID() },
+    body: JSON.stringify({ resourceRef: ref.resourceRef, storageId: instance.storage.id, requestId: request.id }),
   })
-  expect(picked.status).toBe(200)
+  expect(picked.status).toBe(201)
   const assignment = JSON.parse(await assigned) as { downloadId: string; uploadToken: string }
   const downloadId = assignment.downloadId
   instance.ws.send(JSON.stringify({ type: 'task.metadata', downloadId, infoHash: ALBUM_HASH, totalBytes: 12 }))

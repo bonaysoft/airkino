@@ -1,7 +1,7 @@
-import type { RequestRelease, RequestSummary } from '@shared/types/requests'
+import type { RequestSummary } from '@shared/types/requests'
 import dayjs from 'dayjs'
 import { Check, LoaderCircle, Search } from 'lucide-react'
-import { type FormEvent, useMemo, useState } from 'react'
+import { type FormEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
@@ -12,6 +12,7 @@ import {
   requestButtonLight,
   requestButtonQuiet,
 } from '@/components/requests/request-actions'
+import { canSearchRequestReleases, RequestReleaseDialog } from '@/components/requests/request-release-dialog'
 import { dateLocale, fulfilmentReason, requestLine, requestScope } from '@/components/requests/request-status'
 import { Button } from '@/components/ui/button'
 import {
@@ -31,15 +32,11 @@ import {
   approvalTabFilters,
   approvalTabs,
   useApproveRequest,
-  useFulfilRequest,
   useRejectRequest,
   useRequestCounts,
-  useRequestReleases,
   useRequests,
 } from '@/hooks/use-request-queries'
-import { cn, formatBytes } from '@/lib/utils'
-
-type Translate = (key: string, options?: Record<string, unknown>) => string
+import { cn } from '@/lib/utils'
 
 export function AdminRequestsPage() {
   const { t } = useTranslation()
@@ -124,7 +121,9 @@ export function AdminRequestsPage() {
         ) : null}
       </main>
       <RejectDialog request={rejecting} onClose={() => setRejecting(null)} />
-      <PickReleaseDialog request={picking} onClose={() => setParam('pick', null)} />
+      {picking && canSearchRequestReleases(picking) ? (
+        <RequestReleaseDialog request={picking} onClose={() => setParam('pick', null)} />
+      ) : null}
     </>
   )
 }
@@ -207,10 +206,12 @@ function ApprovalRow({
           ) : null}
           {attention ? (
             <>
-              <button type="button" className={cn(requestButtonClass, requestButtonQuiet)} onClick={onPick}>
-                <Search aria-hidden="true" />
-                {t('approvalsSearchByHand')}
-              </button>
+              {canSearchRequestReleases(request) ? (
+                <button type="button" className={cn(requestButtonClass, requestButtonQuiet)} onClick={onPick}>
+                  <Search aria-hidden="true" />
+                  {t('approvalsSearchByHand')}
+                </button>
+              ) : null}
               <RetryRequestButton request={request} label={t('approvalsRetry')} />
             </>
           ) : null}
@@ -218,150 +219,6 @@ function ApprovalRow({
       </td>
     </tr>
   )
-}
-
-const qualityFilters = ['all', '2160p', '1080p'] as const
-
-export function PickReleaseDialog({ request, onClose }: { request: RequestSummary | null; onClose: () => void }) {
-  const { t } = useTranslation()
-  const releases = useRequestReleases(request?.id ?? null)
-  const fulfil = useFulfilRequest()
-  const [quality, setQuality] = useState<(typeof qualityFilters)[number]>('all')
-  const visible = useMemo(() => {
-    const items = (releases.data ?? []).filter((release) => quality === 'all' || release.quality === quality)
-    return [...items].sort((a, b) => (b.seeders ?? 0) - (a.seeders ?? 0))
-  }, [releases.data, quality])
-  const recommended = useMemo(
-    () =>
-      (releases.data ?? []).filter((release) => release.accepted).sort((a, b) => (b.seeders ?? 0) - (a.seeders ?? 0))[0]
-        ?.id,
-    [releases.data],
-  )
-
-  function pick(release: RequestRelease) {
-    if (!request) return
-    fulfil.mutate(
-      { id: request.id, release },
-      {
-        onSuccess: () => {
-          toast.success(t('approvalsPicked', { title: request.title }))
-          onClose()
-        },
-        onError: (error) => toast.error(error instanceof Error ? error.message : t('requestActionFailed')),
-      },
-    )
-  }
-
-  return (
-    <Dialog open={Boolean(request)} onOpenChange={(open) => (open ? null : onClose())}>
-      <DialogContent className="max-h-[86vh] gap-0 overflow-hidden p-0 sm:max-w-[880px]">
-        <DialogHeader className="flex-row items-center gap-3.5 border-line border-b px-[22px] py-4">
-          {request?.imageUrl ? (
-            <img src={request.imageUrl} alt="" className="h-[60px] w-10 rounded-md object-cover" />
-          ) : null}
-          <div className="min-w-0">
-            <DialogTitle>{t('approvalsPickTitle', { title: request?.title ?? '' })}</DialogTitle>
-            <DialogDescription>{t('approvalsPickDescription')}</DialogDescription>
-          </div>
-        </DialogHeader>
-        <div className="flex flex-wrap items-center gap-2 px-[22px] pt-3.5 pb-1.5">
-          <SegmentedControl
-            label={t('approvalsPickQuality')}
-            value={quality}
-            options={qualityFilters.map((value) => ({
-              value,
-              label: value === 'all' ? t('all') : value === '2160p' ? '4K' : value,
-            }))}
-            onValueChange={setQuality}
-          />
-          <span className="ml-auto text-[13px] text-ink-3">{t('approvalsPickCount', { count: visible.length })}</span>
-        </div>
-        <div className="max-h-[56vh] overflow-y-auto px-[22px] pb-2">
-          {releases.isLoading ? (
-            <p className="flex items-center gap-2 py-8 text-ink-3">
-              <LoaderCircle className="size-4 animate-spin" />
-              {t('approvalsPickSearching')}
-            </p>
-          ) : null}
-          {releases.error ? (
-            <p role="alert" className="py-6 text-danger">
-              {releases.error instanceof Error ? releases.error.message : t('requestActionFailed')}
-            </p>
-          ) : null}
-          {releases.data && visible.length === 0 ? <p className="py-8 text-ink-3">{t('approvalsPickNone')}</p> : null}
-          {visible.length > 0 ? (
-            <table className="w-full border-collapse text-[14px]">
-              <thead>
-                <tr className="text-left text-[12px] text-ink-3">
-                  <th className="py-2.5 pr-3 font-semibold">{t('approvalsColumnRelease')}</th>
-                  <th className="py-2.5 pr-3 text-right font-semibold">{t('approvalsColumnSize')}</th>
-                  <th className="py-2.5 pr-3 text-right font-semibold">{t('approvalsColumnSeeders')}</th>
-                  <th className="py-2.5 pr-3 font-semibold">{t('approvalsColumnSource')}</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {visible.map((release) => (
-                  <tr key={release.id} className="border-line border-t">
-                    <td className="max-w-[440px] py-3 pr-3">
-                      <div className="break-all text-[13px] text-ink">{release.title}</div>
-                      <div className="mt-1.5 flex flex-wrap gap-1">
-                        {releaseChips(release, t).map((chip) => (
-                          <span
-                            key={chip}
-                            className="inline-flex h-[22px] items-center rounded-[5px] bg-glass px-1.5 font-medium text-[11.5px] text-ink-2"
-                          >
-                            {chip}
-                          </span>
-                        ))}
-                      </div>
-                    </td>
-                    <td className="py-3 pr-3 text-right tabular-nums">
-                      {release.sizeBytes === null ? '—' : formatBytes(release.sizeBytes)}
-                    </td>
-                    <td className="py-3 pr-3 text-right tabular-nums">{release.seeders ?? '—'}</td>
-                    <td className="py-3 pr-3 text-ink-3">{release.indexer}</td>
-                    <td className="py-3 text-right">
-                      <button
-                        type="button"
-                        aria-label={t('approvalsPickLabel', { title: release.title })}
-                        title={release.magnetUrl ? undefined : t('approvalsPickNoMagnet')}
-                        disabled={!release.magnetUrl || fulfil.isPending}
-                        onClick={() => pick(release)}
-                        className={cn(
-                          requestButtonClass,
-                          release.id === recommended ? requestButtonLight : requestButtonQuiet,
-                        )}
-                      >
-                        {t('approvalsPick')}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : null}
-        </div>
-        <DialogFooter className="items-center border-line border-t px-[22px] py-3.5">
-          <span className="mr-auto text-[13px] text-ink-3">{t('approvalsPickFooter')}</span>
-          <Button type="button" variant="outline" onClick={onClose}>
-            {t('cancel')}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function releaseChips(release: RequestRelease, t: Translate): string[] {
-  return [
-    release.quality === '2160p' ? '4K' : release.quality,
-    release.hdr,
-    release.source,
-    release.codec,
-    release.browserPlayable ? t('approvalsBrowserPlayable') : null,
-    release.accepted ? t('approvalsMatchesRules') : null,
-  ].filter((chip): chip is string => Boolean(chip))
 }
 
 function RejectDialog({ request, onClose }: { request: RequestSummary | null; onClose: () => void }) {

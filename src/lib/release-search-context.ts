@@ -86,6 +86,7 @@ export function getMediaReleaseSearchContext(media: MediaDetails, seasonNumber?:
 export function getBookReleaseSearchInput(
   book: BookDetails,
   target: Extract<DownloadSearchTarget, 'ebook' | 'audiobook'>,
+  mediaKey = book.mediaKey,
 ): ResourceReleaseSearchInput {
   const targetFormat = target === 'ebook' ? 'ebook' : 'audiobook'
   const formats = target === 'ebook' ? ['ebook', 'epub', 'mobi', 'azw3', 'pdf'] : ['audiobook', 'm4b', 'm4a', 'mp3']
@@ -94,7 +95,7 @@ export function getBookReleaseSearchInput(
 
   return {
     target,
-    mediaKey: book.mediaKey,
+    mediaKey,
     query,
     item: toBookReleaseMedia(book, target),
     title: book.title,
@@ -109,8 +110,9 @@ export function getBookReleaseSearchInput(
 export function getBookReleaseSearchContext(
   book: BookDetails,
   target: Extract<DownloadSearchTarget, 'ebook' | 'audiobook'>,
+  mediaKey = book.mediaKey,
 ): ReleaseSearchContext {
-  const input = getBookReleaseSearchInput(book, target)
+  const input = getBookReleaseSearchInput(book, target, mediaKey)
   const context = {
     mode: 'resource' as const,
     media: input.item,
@@ -125,13 +127,16 @@ export function getBookReleaseSearchContext(
   }
 }
 
-export function getMusicReleaseSearchInput(album: MusicAlbumDetails): ResourceReleaseSearchInput {
+export function getMusicReleaseSearchInput(
+  album: MusicAlbumDetails,
+  mediaKey = album.mediaKey,
+): ResourceReleaseSearchInput {
   const artists = uniqueStrings([album.artist ?? '', ...album.artists.map((artist) => artist.name)].filter(Boolean))
   const query = [artists[0], album.title].filter(Boolean).join(' ')
 
   return {
     target: 'music',
-    mediaKey: album.mediaKey,
+    mediaKey,
     query,
     item: toMusicReleaseMedia(album),
     title: album.title,
@@ -143,8 +148,11 @@ export function getMusicReleaseSearchInput(album: MusicAlbumDetails): ResourceRe
   }
 }
 
-export function getMusicReleaseSearchContext(album: MusicAlbumDetails): ReleaseSearchContext {
-  const input = getMusicReleaseSearchInput(album)
+export function getMusicReleaseSearchContext(
+  album: MusicAlbumDetails,
+  mediaKey = album.mediaKey,
+): ReleaseSearchContext {
+  const input = getMusicReleaseSearchInput(album, mediaKey)
   const context = {
     mode: 'resource' as const,
     media: input.item,

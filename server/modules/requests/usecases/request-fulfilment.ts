@@ -27,7 +27,7 @@ import type { RequestRecord } from '../ports'
 import type { Deps } from './deps'
 import { type Found, type FulfilmentOutcome, type FulfilmentRun, kindOfRequest, type RequestView } from './kinds'
 import { notifyRequest, notifyRequestCompleted, notifyRequestEpisode } from './notifications'
-import { type RequestActor, RequestForbiddenError, RequestStateConflictError } from './requests'
+import { type RequestActor, RequestStateConflictError } from './requests'
 
 export type { FulfilmentOutcome } from './kinds'
 
@@ -56,25 +56,6 @@ export async function saveFulfilmentRules(deps: Deps, rules: FulfilmentRules): P
     await assertProFeature(deps, 'autoUpgrade')
   await deps.siteSettings.set('fulfilment_rules', rules, Date.now())
   return getFulfilmentRules(deps)
-}
-
-export async function searchRequestReleases(
-  deps: Deps,
-  actor: RequestActor,
-  requestId: string,
-): Promise<{ request: RequestRecord; target: FulfilmentTarget; releases: IndexerSearchItem[] }> {
-  if (!actor.isAdmin) throw new RequestForbiddenError('Only an administrator can pick a release.')
-  const request = await liveRequest(deps, requestId)
-  const plans = await kindOfRequest(deps.mediaKinds.request, request).requestPlans(deps, request)
-  const [first] = plans
-  if (!first) throw new RequestStateConflictError('This request is fetched from the music sources, not as a release.')
-  const outcome = await searchIndexersInPriority(
-    deps,
-    first.mediaKind,
-    plans.flatMap((plan) => plan.inputs),
-    () => null,
-  )
-  return { request, target: first.target, releases: outcome.releases }
 }
 
 export interface RulesPreview {
@@ -199,55 +180,6 @@ export async function completeRequestOfFiledFile(deps: Deps, filed: { downloadId
   if (request?.status !== 'approved') return
   const run = await createView(deps, request, Date.now())
   await run.completeIfHeld()
-}
-
-export async function fulfilWithRelease(
-  deps: Deps,
-  env: Env,
-  actor: RequestActor,
-  requestId: string,
-  release: { title: string; magnetUrl?: string | null; infoHash?: string | null; indexer?: string | null },
-): Promise<RequestRecord> {
-  if (!actor.isAdmin) throw new RequestForbiddenError('Only an administrator can pick a release.')
-  const request = await liveRequest(deps, requestId)
-  if (request.status !== 'approved') throw new RequestStateConflictError('Only an approved request can be fulfilled.')
-  if (request.download && ACTIVE_DOWNLOAD.has(request.download.status)) {
-    throw new RequestStateConflictError('The request is already downloading.')
-  }
-  const item: IndexerSearchItem = {
-    id: release.infoHash ?? release.title,
-    downloadTarget: null,
-    title: release.title,
-    fileName: null,
-    indexer: release.indexer ?? 'Manual',
-    size: null,
-    seeders: null,
-    leechers: null,
-    files: null,
-    protocol: 'torrent',
-    publishDate: null,
-    downloadUrl: null,
-    magnetUrl: release.magnetUrl ?? null,
-    infoUrl: null,
-    infoHash: release.infoHash ?? null,
-    categories: [],
-    categoryIds: [],
-    indexerFlags: [],
-    imdbId: null,
-    tmdbId: null,
-    tvdbId: null,
-  }
-  if (!releaseMagnet(item)) throw new ResourceConflictError('The release has no magnet link.')
-  const now = Date.now()
-  const run = await createRun(deps, env, request, now)
-  try {
-    await startRelease(deps, run, { release: item, indexerId: null, target: null }, `manual:${now}`)
-    await run.note({ fulfilment: null, fulfilmentMessage: null, lastSearchedAt: now, nextSearchAt: null })
-  } catch (error) {
-    if (error instanceof DownloadStreamError) throw new ResourceConflictError(error.message, { cause: error })
-    throw error
-  }
-  return liveRequest(deps, requestId)
 }
 
 export async function retryFulfilment(

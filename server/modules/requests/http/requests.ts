@@ -1,9 +1,8 @@
 import { zValidator } from '@hono/zod-validator'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
-import { boundedCollection, pageRepresentation, problem, type RequestEnv, setPageLinks } from '@server/kernel/http'
+import { pageRepresentation, problem, type RequestEnv, setPageLinks } from '@server/kernel/http'
 import { cancelDownload, IndexerNotConfiguredError, IndexerSearchError } from '@server/modules/acquisition'
 import { BookProviderError, MusicProviderError } from '@server/modules/metadata'
-import { judgeRelease, releaseFacts, releaseMagnet } from '@shared/fulfilment-rules'
 import { BOOK_FORMATS } from '@shared/types/library'
 import {
   REQUEST_LIST_GROUPS,
@@ -14,13 +13,7 @@ import {
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { RequestRecord } from '../ports'
-import {
-  fulfilWithRelease,
-  getFulfilmentRules,
-  retryFulfilment,
-  scheduleFulfilment,
-  searchRequestReleases,
-} from '../usecases/request-fulfilment'
+import { retryFulfilment, scheduleFulfilment } from '../usecases/request-fulfilment'
 import { requestItem } from '../usecases/request-items'
 import {
   approveRequest,
@@ -58,20 +51,6 @@ const createSchema = z
     bookFormat: z.enum(BOOK_FORMATS).optional(),
   })
   .strict()
-const fulfilmentSchema = z
-  .object({
-    title: z.string().trim().min(1).max(500),
-    magnetUrl: z.string().trim().startsWith('magnet:').max(4000).nullable().optional(),
-    infoHash: z
-      .string()
-      .trim()
-      .regex(/^[0-9a-fA-F]{40}$/)
-      .nullable()
-      .optional(),
-    indexer: z.string().trim().max(200).nullable().optional(),
-  })
-  .strict()
-  .refine((value) => Boolean(value.magnetUrl || value.infoHash), 'A magnet link or info hash is required.')
 const rejectionSchema = z.object({ reason: z.string().trim().max(500).optional() }).strict()
 const includeSchema = z.object({ include: z.literal('download').optional() }).strict()
 
@@ -178,55 +157,6 @@ export function registerRequestRoutes(routes: Hono<RequestsEnv>) {
       return requestError(c, error)
     }
   })
-
-  routes.get('/requests/:requestId/releases', zValidator('param', requestParamsSchema), async (c) => {
-    try {
-      const deps = c.get('deps')
-      const found = await searchRequestReleases(deps, actor(c), c.req.valid('param').requestId)
-      const rules = await getFulfilmentRules(deps)
-      c.header('Cache-Control', 'private, no-store')
-      return c.json(
-        boundedCollection(
-          found.releases.map((release) => {
-            const verdict = judgeRelease(rules, found.target, release)
-            const magnet = releaseMagnet(release)
-            return {
-              id: release.id,
-              title: release.title,
-              magnetUrl: magnet?.uri ?? null,
-              infoHash: magnet?.infoHash ?? null,
-              ...releaseFacts(release),
-              accepted: verdict.accepted,
-              rejection: verdict.reason,
-              browserPlayable: verdict.browserPlayable,
-            }
-          }),
-        ),
-      )
-    } catch (error) {
-      return requestError(c, error)
-    }
-  })
-
-  routes.put(
-    '/requests/:requestId/fulfilment',
-    zValidator('param', requestParamsSchema),
-    zValidator('json', fulfilmentSchema),
-    async (c) => {
-      try {
-        const item = await fulfilWithRelease(
-          c.get('deps'),
-          c.env,
-          actor(c),
-          c.req.valid('param').requestId,
-          c.req.valid('json'),
-        )
-        return c.json(requestRepresentation(c, item, true))
-      } catch (error) {
-        return requestError(c, error)
-      }
-    },
-  )
 }
 
 function actor(c: Context<RequestsEnv>): RequestActor {
