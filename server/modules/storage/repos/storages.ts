@@ -1,6 +1,7 @@
 import type { createDb } from '@server/db/client'
 import { createFailureStreaks } from '@server/db/failure-streaks'
 import { type StorageRow, storages } from '@server/db/schema'
+import { STORAGE_DIRECTORY_KEYS, type StorageDirectories } from '@shared/types/storage'
 import { and, asc, count, eq, exists, isNull, lt, ne, or } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import type { StorageOptions, StorageRecord, StoragesRepo } from '../ports'
@@ -200,8 +201,20 @@ function clearDefault(db: Db, updatedAt: number, target?: { id: string; expected
     )
 }
 
+function parseStoredDirectories(raw: unknown): StorageDirectories | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const record = raw as Record<string, unknown>
+  const directories: StorageDirectories = {}
+  for (const key of STORAGE_DIRECTORY_KEYS) {
+    const value = record[key]
+    if (typeof value === 'string' && value.trim()) directories[key] = value.trim()
+  }
+  return Object.keys(directories).length > 0 ? directories : undefined
+}
+
 function toRecord(row: StorageRow): StorageRecord {
   const parsed = JSON.parse(row.optionsJson || '{}') as Partial<StorageOptions>
+  const directories = parseStoredDirectories(parsed.directories)
   return {
     id: row.id,
     name: row.name,
@@ -214,6 +227,7 @@ function toRecord(row: StorageRow): StorageRecord {
     credentialsEncrypted: row.credentialsEncrypted,
     options: {
       forcePathStyle: parsed.forcePathStyle !== false,
+      ...(directories ? { directories } : {}),
     },
     isDefault: row.isDefault,
     isEnabled: row.isEnabled,

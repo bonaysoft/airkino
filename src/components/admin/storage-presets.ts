@@ -1,5 +1,10 @@
 import type { StorageCredentialsInput, StorageInput, StorageKind } from '@shared/types/storage'
 import type { AdminGlyphName } from './admin-glyphs'
+import {
+  buildStorageDirectoriesCreate,
+  createStorageDirectoriesForm,
+  type StorageDirectoriesForm,
+} from './storage-directories-fields'
 
 export type StoragePresetId =
   | 'zpan'
@@ -254,6 +259,7 @@ export interface WizardFormState {
   bucket: string
   region: string
   prefix: string
+  directories: StorageDirectoriesForm
   folderPath: string
   locationMode: WizardLocationMode
   capacityLimit: string
@@ -280,6 +286,7 @@ export function createWizardForm(presetId: StoragePresetId, isDefault: boolean):
     bucket: preset.defaultBucket,
     region: preset.defaultRegion,
     prefix: '',
+    directories: createStorageDirectoriesForm(),
     folderPath: '',
     locationMode: preset.kind === 'google_drive' ? 'root' : 'app-folder',
     capacityLimit: '',
@@ -347,6 +354,7 @@ export function buildWizardStorageInput(form: WizardFormState): StorageInput {
   }
 
   const capacity = preset.kind === 's3' ? parseCapacityInput(form.capacityLimit, form.capacityUnit) : null
+  const directories = buildStorageDirectoriesCreate(form.directories)
 
   return {
     name: form.name.trim() || preset.defaultName,
@@ -355,6 +363,7 @@ export function buildWizardStorageInput(form: WizardFormState): StorageInput {
     ...(bucket ? { bucket } : {}),
     ...(preset.kind === 's3' ? { region: form.region.trim() || 'auto' } : {}),
     prefix,
+    ...(directories ? { directories } : {}),
     ...(preset.kind === 's3' && capacity?.valid && capacity.bytes !== null ? { capacityBytes: capacity.bytes } : {}),
     ...(preset.kind === 's3' ? { forcePathStyle: form.forcePathStyle } : {}),
     isDefault: form.isDefault,

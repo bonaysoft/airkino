@@ -76,6 +76,7 @@ describe('resolveRuntime', () => {
       musicAutoTagging: false,
       stremioLiveStreamLimit: 2,
       downloaderOrder: [],
+      storageRouting: {},
       pauseLimitMinutes: 30,
     })
   })
@@ -150,6 +151,7 @@ describe('updateInstanceSettings', () => {
         musicAutoTagging: true,
         stremioLiveStreamLimit: 4,
         downloaderOrder: [ORDER_B, ORDER_A],
+        storageRouting: {},
         pauseLimitMinutes: 90,
       },
     })

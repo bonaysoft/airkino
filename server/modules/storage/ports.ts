@@ -4,12 +4,14 @@ import type { HealthStatus } from '@shared/types/common'
 import type {
   DownloadUploadPartGrant,
   StorageCredentialsInput,
+  StorageDirectories,
   StorageKind,
   StorageScanFileMedia,
 } from '@shared/types/storage'
 
 export interface StorageOptions {
   forcePathStyle: boolean
+  directories?: StorageDirectories
 }
 
 export interface StorageConfig {

@@ -23,6 +23,7 @@ import { pickAutomaticDownloader, rerouteQueuedDownloads } from './download-rout
 import { readMusicDownloadKey, signMusicDownloadKey } from './music-download-address'
 import { musicPlatformCanDownload } from './music-platforms'
 import { type OpenMusicSource, openPlatformMusicSource, recordMusicSourceAnswer } from './music-sources'
+import { pickTargetStorage } from './storage-routing'
 
 export type DownloadableSong = SongRecord & { release: SongRecord['album'] }
 
@@ -105,7 +106,7 @@ export async function startSourceSongDownload(
     throw error
   }
   const downloader = await pickAutomaticDownloader(deps, env.settings.downloaderOrder)
-  const storage = await deps.storagesRepo?.getDefault()
+  const storage = await pickTargetStorage(deps, env, 'music')
   if (!storage) throw new MusicDownloadError('An enabled storage is required for downloads.', 409)
   const now = new Date()
   const id = generateUuidV7(now.getTime())
@@ -136,7 +137,9 @@ export async function startSourceSongDownload(
         title: buildMusicDownloadFilename(track, resource.extension),
         category: 'media:music',
         targetSubdirectory,
-        targetFolder: [getDownloadResourceDirectory('media:music'), targetSubdirectory].filter(Boolean).join('/'),
+        targetFolder: [getDownloadResourceDirectory('media:music', storage.options?.directories), targetSubdirectory]
+          .filter(Boolean)
+          .join('/'),
         tags: [],
       },
       isAutoRouted: true,

@@ -1,3 +1,5 @@
+import type { StorageDirectories } from '@shared/types/storage'
+
 export function pathBelow(path: string, root: string): string {
   const parts = segments(path)
   const top = segments(root)
@@ -5,11 +7,40 @@ export function pathBelow(path: string, root: string): string {
   return (inside ? parts.slice(top.length) : parts).join('/')
 }
 
+export function isInsideDirectory(folders: readonly string[], directory: string | undefined): boolean {
+  if (!directory) return false
+  const target = segments(directory)
+  if (target.length === 0 || folders.length < target.length) return false
+  return target.every((part, index) => folders[index]?.toLowerCase() === part.toLowerCase())
+}
+
+export function stripLeadingDirectory(folders: string[], candidates: ReadonlyArray<string | undefined>): boolean {
+  const ordered = candidates
+    .map((candidate) => (candidate ? segments(candidate) : []))
+    .filter((parts) => parts.length > 0)
+    .sort((a, b) => b.length - a.length)
+  for (const target of ordered) {
+    if (
+      folders.length >= target.length &&
+      target.every((part, i) => folders[i]?.toLowerCase() === part.toLowerCase())
+    ) {
+      folders.splice(0, target.length)
+      return true
+    }
+  }
+  return false
+}
+
 const VIDEO_SHELF_FOLDER = /^(?:movies?|films?|series|shows?|tv|tv\s*shows?|电影|剧集)$/iu
 
-export function videoScanPath(path: string, root: string): string {
+export function videoScanPath(path: string, root: string, directories?: StorageDirectories | null): string {
   const parts = segments(pathBelow(path, root))
-  if (parts.length > 1 && VIDEO_SHELF_FOLDER.test(String(parts[0]))) parts.shift()
+  if (parts.length > 1) {
+    const folders = parts.slice(0, -1)
+    const stripped = stripLeadingDirectory(folders, [directories?.movie, directories?.tv])
+    if (stripped) return [...folders, parts[parts.length - 1]].join('/')
+    if (VIDEO_SHELF_FOLDER.test(String(parts[0]))) parts.shift()
+  }
   return parts.join('/')
 }
 

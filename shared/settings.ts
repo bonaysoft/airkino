@@ -17,6 +17,7 @@ import {
 import { NOTIFICATION_EVENTS, type NotificationEvent } from './types/notifications'
 import { HOSTED_FAILURES, HOSTED_REFUSALS, type HostedFailure, type HostedRefusal } from './types/platform'
 import type { WeeklyQuotas } from './types/requests'
+import type { StorageRouting } from './types/storage'
 
 export const MAX_STREMIO_LIVE_STREAM_LIMIT = 20
 export const MAX_PAUSE_LIMIT_MINUTES = 24 * 60
@@ -94,6 +95,7 @@ export interface SiteSettingValues {
   music_auto_tagging: boolean
   stremio_live_stream_limit: number
   downloader_order: string[]
+  storage_routing: StorageRouting
   pause_limit_minutes: number
   metadata_busy_until: number
   item_sweep_after: { itemId: string; createdAt: number }
@@ -125,6 +127,15 @@ export const siteSettingSchemas: { [K in SiteSettingKey]: z.ZodType<SiteSettingV
   music_auto_tagging: z.boolean(),
   stremio_live_stream_limit: z.number().int().min(1).max(MAX_STREMIO_LIVE_STREAM_LIMIT),
   downloader_order: z.array(z.string()),
+  storage_routing: z
+    .object({
+      movie: z.string().min(1).optional(),
+      tv: z.string().min(1).optional(),
+      music: z.string().min(1).optional(),
+      ebook: z.string().min(1).optional(),
+      audiobook: z.string().min(1).optional(),
+    })
+    .strip(),
   pause_limit_minutes: z.number().int().min(1).max(MAX_PAUSE_LIMIT_MINUTES),
   metadata_busy_until: z.number().int(),
   item_sweep_after: z.object({ itemId: z.string().min(1), createdAt: z.number().int() }),

@@ -83,7 +83,7 @@ export function createBookLibraryKind(reads: Pick<LibraryKindReads, 'book'>): Bo
 }
 
 async function identifyScannedBook(deps: Deps, source: Extract<FileSource, { from: 'scan' }>): Promise<string | null> {
-  const guess = deps.scannedFiles.read('books', source.path, source.root)
+  const guess = deps.scannedFiles.read('books', source.path, source.root, source.directories)
   if (!guess) return null
   const found = await scanCandidates(deps, { collectionType: 'books', path: source.path, guess }, source.memo)
   const best = found.find((candidate) => candidate.best)

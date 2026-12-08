@@ -88,4 +88,20 @@ describe('planArchive', () => {
   it('ignores a path that climbs out of the download', () => {
     expect(planArchive([file('../escape.mkv')], { kind: 'movie', title: 'Film', year: null, tmdbId: 1 })).toEqual([])
   })
+
+  it('places films and series under custom storage directories, including shared folders', () => {
+    const dirs = { movie: 'Video/Library', tv: 'Video/Library' }
+    const movie = planArchive(
+      [file('Sintel.2010.mkv', 500, 0)],
+      { kind: 'movie', title: 'Sintel', year: 2010, tmdbId: 45745 },
+      dirs,
+    )
+    const series = planArchive(
+      [file('Show.S01E01.mkv', 500, 0)],
+      { kind: 'series', title: 'Show', year: 2020, tmdbId: 1399, releaseTitle: 'Show.S01' },
+      dirs,
+    )
+    expect(movie[0].path).toBe('Video/Library/Sintel (2010) [tmdbid-45745]/Sintel (2010).mkv')
+    expect(series[0].path).toBe('Video/Library/Show (2020) [tmdbid-1399]/Season 01/Show (2020) - S01E01.mkv')
+  })
 })

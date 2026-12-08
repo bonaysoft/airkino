@@ -3,6 +3,7 @@ import type { FulfilmentTarget } from '@shared/fulfilment-rules'
 import type { IndexerMediaKind } from '@shared/types/acquisition'
 import type { BookFormat } from '@shared/types/library'
 import type { MediaSearchItem } from '@shared/types/metadata'
+import type { StorageDirectories } from '@shared/types/storage'
 import type { ArchiveSubject } from '../../domain/archive-layout'
 import type { DownloadRecord, IndexerSearchInput } from '../../ports'
 
@@ -28,7 +29,11 @@ export interface SearchWanted {
 
 export interface AcquisitionKind {
   readonly id: 'video' | 'music' | 'book'
-  archiveSubject(deps: AcquisitionKindDeps, download: DownloadRecord): Promise<ArchiveSubject | null>
+  archiveSubject(
+    deps: AcquisitionKindDeps,
+    download: DownloadRecord,
+    directories?: StorageDirectories | null,
+  ): Promise<ArchiveSubject | null>
   searchPlan(
     deps: AcquisitionKindDeps,
     work: { mediaKey: string; seasonNumber: number | null },

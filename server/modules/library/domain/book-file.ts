@@ -1,6 +1,16 @@
 import type { BookFormat, StorageScanFileGuess } from '@shared/types/library'
+import type { StorageDirectories } from '@shared/types/storage'
 import { readTrackPosition, readTrackTitle } from './music-file'
-import { extensionOf, fileNameOf, foldersBelow, readNamedTitle, splitDashed, stemOf } from './scan-path'
+import {
+  extensionOf,
+  fileNameOf,
+  foldersBelow,
+  isInsideDirectory,
+  readNamedTitle,
+  splitDashed,
+  stemOf,
+  stripLeadingDirectory,
+} from './scan-path'
 
 const EBOOK_EXTENSIONS = new Set(['epub', 'pdf', 'mobi', 'azw3', 'azw', 'fb2', 'fbz', 'djvu', 'cbz'])
 const AUDIOBOOK_ONLY_EXTENSIONS = new Set(['m4b'])
@@ -60,11 +70,14 @@ export function isEbookFile(path: string): boolean {
   return EBOOK_EXTENSIONS.has(extensionOf(fileNameOf(path)))
 }
 
-export function isAudiobookFile(path: string, root: string): boolean {
+export function isAudiobookFile(path: string, root: string, directories?: StorageDirectories | null): boolean {
   const extension = extensionOf(fileNameOf(path))
   if (AUDIOBOOK_ONLY_EXTENSIONS.has(extension)) return true
   if (!AUDIOBOOK_EXTENSIONS.has(extension)) return false
-  return foldersBelow(path, root).some((folder) => AUDIOBOOK_FOLDER.test(folder))
+  const folders = foldersBelow(path, root)
+  if (isInsideDirectory(folders, directories?.audiobook)) return true
+  if (isInsideDirectory(folders, directories?.music)) return false
+  return folders.some((folder) => AUDIOBOOK_FOLDER.test(folder))
 }
 
 export function scannedBookFormat(path: string): BookFormat | null {
@@ -73,9 +86,14 @@ export function scannedBookFormat(path: string): BookFormat | null {
   return AUDIOBOOK_EXTENSIONS.has(extension) ? 'audiobook' : null
 }
 
-export function readBookGuess(path: string, root: string): StorageScanFileGuess {
+export function readBookGuess(
+  path: string,
+  root: string,
+  directories?: StorageDirectories | null,
+): StorageScanFileGuess {
   const folders = foldersBelow(path, root)
-  if (folders[0] && BOOK_SHELF_FOLDER.test(folders[0])) folders.shift()
+  const stripped = stripLeadingDirectory(folders, [directories?.ebook, directories?.audiobook])
+  if (!stripped && folders[0] && BOOK_SHELF_FOLDER.test(folders[0])) folders.shift()
   const audiobook = scannedBookFormat(path) === 'audiobook'
   const name = audiobook ? folders.at(-1) || stemOf(fileNameOf(path)) : stemOf(fileNameOf(path))
   const named = readNamedTitle(name.replace(ISBN_TEXT, ' '))

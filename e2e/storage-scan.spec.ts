@@ -236,3 +236,37 @@ test('scanning a storage starts in one click and files every media kind under it
     await releaseOutside()
   }
 })
+
+test('edits custom media directories and previews them in Routing rules [spec: storages/routing-and-edit-ui]', async ({
+  page,
+  request,
+  stack,
+}) => {
+  const created = await request.post('/api/storages', {
+    data: {
+      name: 'Media Vault',
+      kind: 's3',
+      endpoint: `${stack.outsideOrigin}/s3`,
+      bucket: 'media',
+      prefix: 'Airtrove',
+      isDefault: true,
+      credentials: { accessKeyId: 'AKIA_EDIT', secretAccessKey: 'SECRET_EDIT' },
+    },
+  })
+  expect(created.status(), await created.text()).toBe(201)
+
+  await page.goto('/admin/storages')
+  const card = page.getByRole('article', { name: 'Media Vault' })
+  await expect(card).toBeVisible()
+  await card.getByRole('button', { name: /Media Vault/ }).click()
+  await page.getByRole('menuitem', { name: 'Edit storage' }).click()
+  await expect(page.getByText('Basics & status')).toBeVisible()
+  await page.getByRole('button', { name: /Media folders/i }).click()
+  await page.getByLabel('Movies').fill('Cinema')
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  await page.getByRole('link', { name: 'Routing rules' }).click()
+  await expect(page.getByText('Media Vault › /Airtrove/Cinema/...')).toBeVisible()
+  await expect(page.getByText('Target storage for audiobook downloads')).toBeVisible()
+})

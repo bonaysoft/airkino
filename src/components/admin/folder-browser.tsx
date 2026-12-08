@@ -12,10 +12,11 @@ export interface FolderChoice {
 }
 
 interface FolderBrowserProps {
+  storageId?: string
   kind: 'zpan' | 'google_drive' | 'onedrive'
   endpoint: string
   bucket: string
-  credentials: StorageCredentialsInput
+  credentials?: StorageCredentialsInput
   value: string
   onSelect: (choice: FolderChoice) => void
   onAuthorization?: (authorization: string) => void
@@ -27,6 +28,7 @@ interface TrailStep {
 }
 
 export function FolderBrowser({
+  storageId,
   kind,
   endpoint,
   bucket,
@@ -38,11 +40,19 @@ export function FolderBrowser({
   const { t } = useTranslation()
   const [trail, setTrail] = useState<TrailStep[]>(() => initialTrail(kind, value))
   const parent = trail.at(-1)?.locator ?? ''
-  const credentialsKey = credentialSignature(credentials)
+  const credentialsKey = credentialSignature(credentials ?? {})
 
   const listing = useQuery({
-    queryKey: ['storage-folders', kind, endpoint, bucket, parent, credentialsKey],
-    queryFn: () => listStorageFolders({ kind, endpoint, bucket, parent, credentials }),
+    queryKey: ['storage-folders', storageId ?? '', kind, endpoint, bucket, parent, credentialsKey],
+    queryFn: () =>
+      listStorageFolders({
+        ...(storageId ? { storageId } : {}),
+        kind,
+        endpoint,
+        bucket,
+        parent,
+        ...(credentials && Object.keys(credentials).length > 0 ? { credentials } : {}),
+      }),
     retry: false,
   })
 

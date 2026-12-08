@@ -12,7 +12,7 @@ import type {
   SubtitleMissingItem,
 } from '@shared/types/library'
 import type { BookAuthorRef, CalendarMovieRelease, SubtitleSourceId } from '@shared/types/metadata'
-import type { StorageScanFileMedia } from '@shared/types/storage'
+import type { StorageDirectories, StorageScanFileMedia } from '@shared/types/storage'
 import type { CatalogItemType, CatalogKey, ExternalId } from './domain/item-keys'
 import type { AlbumTrack } from './domain/music-file'
 import type { SubtitleCandidateInfo } from './domain/subtitle-search'
@@ -273,8 +273,13 @@ export interface LibraryUsage {
 export type ScannedFileKind = StorageScanCollectionType | 'subtitle' | 'other'
 
 export interface ScannedFiles {
-  classify(path: string, root?: string): ScannedFileKind
-  read(collectionType: StorageScanCollectionType, path: string, root: string): StorageScanFileGuess | null
+  classify(path: string, root?: string, directories?: StorageDirectories | null): ScannedFileKind
+  read(
+    collectionType: StorageScanCollectionType,
+    path: string,
+    root: string,
+    directories?: StorageDirectories | null,
+  ): StorageScanFileGuess | null
 }
 
 export interface LibraryVideoItems {

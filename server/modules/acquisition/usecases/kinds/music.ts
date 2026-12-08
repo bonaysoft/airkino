@@ -1,19 +1,21 @@
 import { isAlbumKey, type MusicLibraryKind } from '@server/modules/library'
 import { resolveMusicTargets } from '@server/modules/metadata'
+import { resolveStorageDirectories } from '@shared/download-metadata'
+import type { StorageDirectories } from '@shared/types/storage'
 import type { DownloadRecord } from '../../ports'
 import type { AcquisitionKind, AcquisitionKindDeps } from './kind'
 
 type Deps = AcquisitionKindDeps
 
 export function createMusicAcquisitionKind(library: MusicLibraryKind): AcquisitionKind {
-  const albumArchiveFolder = async (deps: Deps, mediaKey: string): Promise<string | null> => {
+  const albumArchiveFolder = async (deps: Deps, mediaKey: string, musicDir: string): Promise<string | null> => {
     try {
       const album = await library.album(deps, mediaKey)
       if (!album.known && album.tracks.length > 0) {
         await library.describeAlbum(deps, album).catch(() => undefined)
       }
       const name = album.releaseYear ? `${album.title} (${album.releaseYear})` : album.title
-      return ['Music', album.artist ?? 'Unknown Artist', name].join('/')
+      return [musicDir, album.artist ?? 'Unknown Artist', name].join('/')
     } catch {
       return null
     }
@@ -22,15 +24,16 @@ export function createMusicAcquisitionKind(library: MusicLibraryKind): Acquisiti
   return {
     id: 'music',
 
-    async archiveSubject(deps, download) {
+    async archiveSubject(deps, download, directories?: StorageDirectories | null) {
+      const musicDir = resolveStorageDirectories(directories).music
       const fallback = download.spec.title || download.id
       if (isAlbumKey(download.resourceKey)) {
-        const folder = await albumArchiveFolder(deps, download.resourceKey)
-        return { kind: 'files', folder: folder ?? `Music/${fallback}`, accept: ['audio'] }
+        const folder = await albumArchiveFolder(deps, download.resourceKey, musicDir)
+        return { kind: 'files', folder: folder ?? `${musicDir}/${fallback}`, accept: ['audio'] }
       }
       const songAlbumKey = await musicTrackAlbumKey(deps, download)
       if (!songAlbumKey) return null
-      const folder = await albumArchiveFolder(deps, songAlbumKey)
+      const folder = await albumArchiveFolder(deps, songAlbumKey, musicDir)
       return folder ? { kind: 'files', folder, accept: ['audio'] } : null
     },
 

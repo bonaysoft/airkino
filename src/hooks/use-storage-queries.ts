@@ -1,6 +1,7 @@
 import type { StorageScanFileMatch } from '@shared/types/library'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  getStorageRouting,
   getStorageUsage,
   listScanFileCandidates,
   listStorageChoices,
@@ -20,6 +21,13 @@ export function useStorages() {
   return useQuery({
     queryKey: queryKeys.storages,
     queryFn: async () => (await listStorages()).items,
+  })
+}
+
+export function useStorageRouting() {
+  return useQuery({
+    queryKey: queryKeys.storageRouting,
+    queryFn: getStorageRouting,
   })
 }
 

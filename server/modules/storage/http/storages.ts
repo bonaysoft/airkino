@@ -29,6 +29,7 @@ import {
   deleteStorage,
   getStorage,
   getStorageChoice,
+  getStorageRouting,
   listStorageChoices,
   listStorageFolders,
   listStorages,
@@ -36,6 +37,7 @@ import {
   StorageValidationError,
   storageEtag,
   updateStorage,
+  updateStorageRouting,
 } from '../usecases/storages'
 import {
   completeZpanAuthorization,
@@ -80,15 +82,51 @@ const credentialsSchema = z
   })
   .strict()
 
+const directoryPathSchema = z.string().trim().max(500).nullable().optional()
+
+const directoriesSchema = z
+  .object({
+    movie: directoryPathSchema,
+    tv: directoryPathSchema,
+    music: directoryPathSchema,
+    ebook: directoryPathSchema,
+    audiobook: directoryPathSchema,
+  })
+  .strict()
+
+const storageRoutingSchema = z
+  .object({
+    routing: z
+      .object({
+        movie: z.string().uuid().nullable().optional(),
+        tv: z.string().uuid().nullable().optional(),
+        music: z.string().uuid().nullable().optional(),
+        ebook: z.string().uuid().nullable().optional(),
+        audiobook: z.string().uuid().nullable().optional(),
+      })
+      .strict(),
+  })
+  .strict()
+
 const folderListingSchema = z
   .object({
+    storageId: z.string().uuid().optional(),
     kind: z.enum(['zpan', 'google_drive', 'onedrive']),
     endpoint: z.string().trim().url().optional(),
     bucket: z.string().trim().max(255).optional(),
     parent: z.string().trim().max(4096).default(''),
-    credentials: credentialsSchema,
+    credentials: credentialsSchema.optional(),
   })
   .strict()
+  .superRefine((value, ctx) => {
+    if (!value.storageId && !value.credentials) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['credentials'],
+        message: 'Credentials or storageId is required to list folders.',
+      })
+    }
+  })
 
 const createStorageSchema = z
   .object({
@@ -98,6 +136,7 @@ const createStorageSchema = z
     bucket: z.string().trim().min(1).max(255).optional(),
     region: z.string().trim().min(1).max(64).default('auto'),
     prefix: z.string().trim().max(512).nullable().optional(),
+    directories: directoriesSchema.nullable().optional(),
     capacityBytes: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).nullable().optional(),
     forcePathStyle: z.boolean().optional(),
     isDefault: z.boolean().optional(),
@@ -192,6 +231,7 @@ const patchStorageSchema = z
     bucket: z.string().trim().min(1).max(255).optional(),
     region: z.string().trim().min(1).max(64).optional(),
     prefix: z.string().trim().max(512).nullable().optional(),
+    directories: directoriesSchema.nullable().optional(),
     capacityBytes: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).nullable().optional(),
     forcePathStyle: z.boolean().optional(),
     isDefault: z.boolean().optional(),
@@ -381,13 +421,43 @@ function registerStorageRoutes(routes: Hono<StorageEnv>) {
     return c.json(pageRepresentation(result.items, page, pageSize, result.total))
   })
 
+  routes.get('/storages/routing', requireAdminMiddleware, async (c) => {
+    const routing = await getStorageRouting(c.get('deps'))
+    c.header('Cache-Control', 'private, no-store')
+    return c.json({ routing })
+  })
+
+  routes.put('/storages/routing', requireAdminMiddleware, async (c) => {
+    const body = await readJsonBody(c)
+    if (body === INVALID_JSON) return problem(c, 400, 'invalid-json', 'Request body must be valid JSON')
+    const parsed = storageRoutingSchema.safeParse(body)
+    if (!parsed.success) return validationProblem(c, parsed.error, 'body')
+    try {
+      const routing = await updateStorageRouting(c.get('deps'), parsed.data.routing)
+      return c.json({ routing })
+    } catch (error) {
+      if (error instanceof StorageValidationError) {
+        return fieldValidationProblem(c, error.field, error.message)
+      }
+      throw error
+    }
+  })
+
   routes.post('/storages', requireAdminMiddleware, async (c) => {
     const body = await readJsonBody(c)
     if (body === INVALID_JSON) return problem(c, 400, 'invalid-json', 'Request body must be valid JSON')
     const parsed = createStorageSchema.safeParse(body)
     if (!parsed.success) return validationProblem(c, parsed.error, 'body')
 
-    const item = await createStorage(c.get('deps'), credentialsSecret(c), parsed.data)
+    let item: StorageSummary
+    try {
+      item = await createStorage(c.get('deps'), credentialsSecret(c), parsed.data)
+    } catch (error) {
+      if (error instanceof StorageValidationError) {
+        return fieldValidationProblem(c, error.field, error.message)
+      }
+      throw error
+    }
     c.header('Location', `${readResourceConfig(c.env).appOrigin}/api/storages/${item.id}`)
     c.header('ETag', storageEtag(item))
     c.header('Cache-Control', 'no-transform')

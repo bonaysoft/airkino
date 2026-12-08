@@ -1,4 +1,4 @@
-import type { StorageHealth, StorageSummary } from '@shared/types/storage'
+import type { StorageDirectoryKey, StorageHealth, StorageSummary } from '@shared/types/storage'
 import {
   Check,
   ChevronDown,
@@ -24,6 +24,7 @@ import { FolderBrowser } from '@/components/admin/folder-browser'
 import { authorizeGoogleDrive } from '@/components/admin/google-drive-authorization'
 import { AuthorizationCancelled } from '@/components/admin/oauth-popup'
 import { authorizeOneDrive } from '@/components/admin/onedrive-authorization'
+import { StorageDirectoriesFields, validateStorageDirectoriesForm } from '@/components/admin/storage-directories-fields'
 import {
   buildWizardStorageInput,
   type CapacityUnit,
@@ -94,6 +95,8 @@ export function AddStorageWizard({
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [showSecret, setShowSecret] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const [dirErrors, setDirErrors] = useState<Partial<Record<StorageDirectoryKey, string>>>({})
+  const [dirConflictError, setDirConflictError] = useState<string | null>(null)
   const [oauthAuthorizing, setOauthAuthorizing] = useState(false)
   const [oauthError, setOauthError] = useState<string | null>(null)
   const [authorizedAccount, setAuthorizedAccount] = useState<string | null>(null)
@@ -120,6 +123,8 @@ export function AddStorageWizard({
       setAdvancedOpen(false)
       setShowSecret(false)
       setFieldErrors({})
+      setDirErrors({})
+      setDirConflictError(null)
       setOauthAuthorizing(false)
       setOauthError(null)
       setAuthorizedAccount(null)
@@ -302,6 +307,10 @@ export function AddStorageWizard({
         return
       }
     }
+    const dirCheck = validateStorageDirectoriesForm(form.directories, t)
+    setDirErrors(dirCheck.fieldErrors)
+    setDirConflictError(dirCheck.conflictError)
+    if (Object.keys(dirCheck.fieldErrors).length > 0 || dirCheck.conflictError) return
     setSubmitError(null)
     setSaving(true)
     try {
@@ -1053,6 +1062,18 @@ export function AddStorageWizard({
                   </span>
                 </div>
               )}
+
+              <StorageDirectoriesFields
+                value={form.directories}
+                prefix={resolvedPrefix ?? ''}
+                onChange={(directories) => {
+                  setDirErrors({})
+                  setDirConflictError(null)
+                  updateForm({ directories })
+                }}
+                fieldErrors={dirErrors}
+                conflictError={dirConflictError}
+              />
 
               {preset.kind === 's3' ? (
                 <WizardField

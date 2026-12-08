@@ -8,7 +8,7 @@ import {
   StaleWriteError,
 } from '@server/kernel/errors'
 import { hashSecret } from '@server/modules/identity'
-import { getDownloadResourceDirectory } from '@shared/download-metadata'
+import { getDownloadResourceDirectory, parseDownloadResourceType } from '@shared/download-metadata'
 import { HOSTED_DOWNLOADER_KIND } from '@shared/types/acquisition'
 import { newDownloadRecord } from '../domain/download'
 import {
@@ -25,6 +25,7 @@ import { resolveTorrentResourceRef } from './download-resource-ref'
 import { NoDownloaderOnlineError, pickAutomaticDownloader, rerouteQueuedDownloads } from './download-routing'
 import { releaseDownloadStream } from './download-streams'
 import { resolveDownloadSource } from './downloaders'
+import { pickTargetStorage } from './storage-routing'
 
 export interface CreateDownloadRequest {
   resourceRef: string
@@ -63,15 +64,14 @@ export async function createDownload(
     ? await deps.downloadersRepo.getEnabled(input.downloaderId)
     : await automaticDownloader(deps, env)
   if (!downloader) throw new ResourceNotFoundError('Downloader not found.')
-  const storage = input.storageId
-    ? await deps.storagesRepo?.getEnabled(input.storageId)
-    : await deps.storagesRepo?.getDefault()
-  if (!storage) throw new ResourceConflictError(AGENT_STORAGE_REQUIRED)
-  const targetStorageId = storage.id
   const release = input.resourceRef.startsWith('torrent-ref:')
     ? await resolveTorrentResourceRef(env.downloadResourceRefSecret, userId, input.resourceRef)
     : null
   if (!release) throw new ResourceConflictError('The resourceRef type is unsupported.')
+  const resourceType = parseDownloadResourceType(release.category)
+  const storage = await pickTargetStorage(deps, env, resourceType, input.storageId)
+  if (!storage) throw new ResourceConflictError(AGENT_STORAGE_REQUIRED)
+  const targetStorageId = storage.id
   const unresolvedSpec = {
     sourceType: release.sourceType,
     uri: release.uri,
@@ -86,7 +86,7 @@ export async function createDownload(
     title: resolvedInput.title,
     category: resolvedInput.category,
     tags: resolvedInput.tags,
-    targetFolder: getDownloadResourceDirectory(resolvedInput.category) ?? '',
+    targetFolder: getDownloadResourceDirectory(resolvedInput.category, storage.options?.directories) ?? '',
   }
   if (!deps.downloaderGateways[downloader.kind].supportedSourceTypes.includes(spec.sourceType)) {
     throw new ResourceConflictError('The selected downloader does not support this resource.')

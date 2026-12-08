@@ -21,6 +21,7 @@ const sampleStorages: StorageSummary[] = [
     bucket: 'media-bucket',
     region: 'us-east-1',
     prefix: 'downloads',
+    directories: {},
     capacityBytes: null,
     forcePathStyle: true,
     isDefault: true,
@@ -40,6 +41,7 @@ const sampleStorages: StorageSummary[] = [
     bucket: 'default',
     region: 'auto',
     prefix: 'movies',
+    directories: {},
     capacityBytes: null,
     forcePathStyle: true,
     isDefault: false,
@@ -59,6 +61,7 @@ const sampleStorages: StorageSummary[] = [
     bucket: 'folder_root',
     region: 'auto',
     prefix: null,
+    directories: {},
     capacityBytes: null,
     forcePathStyle: true,
     isDefault: false,
@@ -78,6 +81,7 @@ const sampleStorages: StorageSummary[] = [
     bucket: 'me/drive',
     region: 'auto',
     prefix: 'media',
+    directories: {},
     capacityBytes: null,
     forcePathStyle: true,
     isDefault: false,
@@ -400,6 +404,7 @@ describe('StoragesPage', () => {
       bucket: 'root',
       region: 'auto',
       prefix: null,
+      directories: {},
       capacityBytes: null,
       forcePathStyle: true,
       isDefault: true,
@@ -483,6 +488,7 @@ describe('StoragesPage', () => {
       bucket: 'me/drive',
       region: 'auto',
       prefix: 'Movies',
+      directories: {},
       capacityBytes: null,
       forcePathStyle: true,
       isDefault: true,
@@ -925,6 +931,7 @@ describe('StoragesPage', () => {
       bucket: 'media-bucket',
       region: 'auto',
       prefix: 'Airtrove',
+      directories: {},
       capacityBytes: null,
       forcePathStyle: true,
       isDefault: true,
@@ -1203,5 +1210,61 @@ describe('StoragesPage', () => {
     await waitFor(() => {
       expect(createdBody?.capacityBytes).toBe(500 * GB)
     })
+  })
+
+  it('switches to Routing rules tab and saves per-kind directories from the redesigned edit sheet', async () => {
+    let patchedBody: Record<string, unknown> | null = null
+    const primary = sampleStorages[0]!
+    const secondary = sampleStorages[1]!
+
+    server.use(
+      ...storageExtras(),
+      http.get('/api/storages', () =>
+        HttpResponse.json({
+          items: [primary, secondary],
+          pagination: { page: 1, pageSize: 50, totalItems: 2, totalPages: 1 },
+        }),
+      ),
+      http.get('/api/storages/routing', () => HttpResponse.json({ routing: { music: secondary.id } })),
+      http.put('/api/storages/routing', async ({ request }) => {
+        const body = (await request.json()) as { routing: Record<string, string | null> }
+        return HttpResponse.json({ routing: body.routing })
+      }),
+      http.get(`/api/storages/${primary.id}`, () =>
+        HttpResponse.json(primary, { headers: { ETag: `"storage-${primary.id}-${primary.updatedAt}"` } }),
+      ),
+      http.patch(`/api/storages/${primary.id}`, async ({ request }) => {
+        patchedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json(
+          { ...primary, directories: { movie: 'Cinema' } },
+          { headers: { ETag: `"storage-${primary.id}-${primary.updatedAt + 1}"` } },
+        )
+      }),
+    )
+
+    renderApp('/admin/storages')
+    expect(await screen.findByText(primary.name)).toBeInTheDocument()
+
+    const moreButtons = screen.getAllByRole('button', { name: new RegExp(primary.name) })
+    fireEvent.click(moreButtons[0]!)
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit storage' }))
+
+    expect(await screen.findByText('Basics & status')).toBeInTheDocument()
+    expect(screen.getByText('Location & folders')).toBeInTheDocument()
+    expect(screen.getByText('Connection & credentials')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Media folders/i }))
+    const movieDirInput = await screen.findByLabelText('Movies')
+    fireEvent.change(movieDirInput, { target: { value: 'Cinema' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    await waitFor(() => {
+      expect(patchedBody?.directories).toMatchObject({ movie: 'Cinema' })
+    })
+
+    fireEvent.click(screen.getByRole('link', { name: 'Routing rules' }))
+    expect(await screen.findByText('Target storage for film downloads')).toBeInTheDocument()
+    expect(screen.getByText('Target storage for audiobook downloads')).toBeInTheDocument()
+    expect(screen.getByText(`${secondary.name} › /movies/Music/...`)).toBeInTheDocument()
   })
 })

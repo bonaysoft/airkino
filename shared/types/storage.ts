@@ -3,6 +3,16 @@ import type { HealthStatus } from './common'
 export const STORAGE_KINDS = ['s3', 'zpan', 'google_drive', 'onedrive'] as const
 export type StorageKind = (typeof STORAGE_KINDS)[number]
 
+export const STORAGE_DIRECTORY_KEYS = ['movie', 'tv', 'music', 'ebook', 'audiobook'] as const
+export type StorageDirectoryKey = (typeof STORAGE_DIRECTORY_KEYS)[number]
+
+export type StorageDirectories = Partial<Record<StorageDirectoryKey, string>>
+export type ResolvedStorageDirectories = Record<StorageDirectoryKey, string>
+export type StorageDirectoriesInput = Partial<Record<StorageDirectoryKey, string | null>>
+
+export type StorageRouting = Partial<Record<StorageDirectoryKey, string>>
+export type StorageRoutingInput = Partial<Record<StorageDirectoryKey, string | null>>
+
 export interface StorageChoice {
   id: string
   name: string
@@ -17,6 +27,7 @@ export interface StorageSummary extends StorageChoice {
   bucket: string
   region: string
   prefix: string | null
+  directories: StorageDirectories
   capacityBytes: number | null
   forcePathStyle: boolean
   credentialsConfigured: boolean
@@ -45,6 +56,7 @@ export interface StorageInput {
   bucket?: string
   region?: string
   prefix?: string | null
+  directories?: StorageDirectoriesInput | null
   capacityBytes?: number | null
   forcePathStyle?: boolean
   isDefault?: boolean
@@ -58,6 +70,7 @@ export interface StoragePatch {
   bucket?: string
   region?: string
   prefix?: string | null
+  directories?: StorageDirectoriesInput | null
   capacityBytes?: number | null
   forcePathStyle?: boolean
   isDefault?: boolean
