@@ -205,10 +205,10 @@ export function createFakeCloud({ origin, clock = Date.now, schedulingDelayMs = 
   }
 
   function taskState(task: FakeTask) {
-    const waiting = task.status === 'queued' || task.status === 'paused'
+    const waiting = task.status === 'queued' || (task.status === 'paused' && task.resume === true)
     return {
       downloadId: task.downloadId,
-      status: waiting ? 'queued' : 'starting',
+      status: waiting ? 'queued' : task.status,
       ...(waiting && task.reason ? { reason: task.reason } : {}),
     }
   }

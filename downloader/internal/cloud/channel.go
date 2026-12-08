@@ -218,7 +218,7 @@ func (c *Channel) runOnce(ctx context.Context, sessions Sessions) (bool, error) 
 	conn.SetReadLimit(1 << 20)
 	defer conn.CloseNow()
 
-	hello, err := c.hello()
+	hello, err := c.hello(sessions)
 	if err != nil {
 		return false, err
 	}
@@ -316,7 +316,7 @@ func (c *Channel) runOnce(ctx context.Context, sessions Sessions) (bool, error) 
 	}
 }
 
-func (c *Channel) hello() ([]byte, error) {
+func (c *Channel) hello(sessions Sessions) ([]byte, error) {
 	items, err := c.cfg.Attachments.List()
 	if err != nil {
 		return nil, err
@@ -327,12 +327,22 @@ func (c *Channel) hello() ([]byte, error) {
 			listed = append(listed, protocol.CloudAttachment{AttachmentID: item.AttachmentID, InstanceURL: item.InstanceURL, DownloaderID: item.DownloaderID})
 		}
 	}
+	active := []protocol.CloudActiveTask{}
+	if sessions != nil {
+		for _, task := range sessions.Usage() {
+			a := task.Attachment
+			if a.Source == node.SourceCloud && a.AttachmentID != "" && task.DownloadID != "" {
+				active = append(active, protocol.CloudActiveTask{AttachmentID: a.AttachmentID, DownloadID: task.DownloadID})
+			}
+		}
+	}
 	return json.Marshal(protocol.NodeHello{
 		Type:              protocol.TypeNodeHello,
 		NodeKeyThumbprint: c.cfg.Key.Thumbprint(),
 		AgentVersion:      c.cfg.NodeInfo.AgentVersion,
 		Platform:          c.cfg.NodeInfo.Platform,
 		Attachments:       listed,
+		ActiveTasks:       active,
 	})
 }
 

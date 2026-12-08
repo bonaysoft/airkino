@@ -152,7 +152,7 @@ export interface HostedTaskRef {
 
 export interface HostedTaskState {
   downloadId: string
-  status: 'queued' | 'starting'
+  status: 'queued' | 'starting' | 'running' | 'paused'
   reason?: HostedQueueReason
 }
 

@@ -78,6 +78,19 @@ Feature: Hosted download
     When that node goes away or gives it back
     Then the download waits its turn again and runs once a hosted node takes it
 
+  @downloads/hosted/requeues-while-cloud-running @api
+  Scenario: A hosted download stays claimable when its node disconnects while the cloud still shows it running
+    Given a hosted download running on a hosted node
+    When the node disconnects before the cloud has released its place
+    Then the instance accepts the cloud's running state and keeps the download waiting to be claimed
+    And an in-flight progress message cannot overwrite a download waiting for submission back to running
+
+  @downloads/hosted/node-reports-active-tasks @unit
+  Scenario: A hosted node reports its active tasks when it greets the cloud
+    Given a hosted node connecting to the hosted download service
+    When the node sends its hello after starting or reconnecting
+    Then the hello includes the list of tasks the node is currently running, empty when none are running
+
   @downloads/hosted/node-joins-on-request @unit
   Scenario: A hosted node joins the instance it is sent to
     Given a node run by the hosted download service

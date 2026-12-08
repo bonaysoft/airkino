@@ -298,7 +298,7 @@ export class DownloaderHub {
       return
     }
 
-    await this.applyTaskEvent(attachment, parsed)
+    await this.applyTaskEvent(ws, attachment, parsed)
   }
 
   async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
@@ -419,15 +419,23 @@ export class DownloaderHub {
     }
   }
 
-  private async applyTaskEvent(attachment: AgentSocketAttachment, event: AgentInboundMessage): Promise<void> {
+  private async applyTaskEvent(
+    ws: WebSocket,
+    attachment: AgentSocketAttachment,
+    event: AgentInboundMessage,
+  ): Promise<void> {
     if (event.type === 'worker.hello' || event.type === 'task.claim') return
+    if (ws.readyState !== WebSocket.OPEN) return
     const { downloaderId } = attachment
     const { deps } = await this.runtime()
     const current = await deps.downloadsRepo.getAssigned(downloaderId, event.downloadId)
-    if (!current) return
+    if (!current || ws.readyState !== WebSocket.OPEN) return
     if (current.downloaderNodeId && current.downloaderNodeId !== attachment.nodeId) return
     const { userId } = current
     if (isDownloadFinished(current.status)) return
+    if (current.status === 'submitting' || current.status === 'submissionUnknown' || current.status === 'queued') {
+      return
+    }
 
     if (event.type === 'task.metadata') {
       const layout = streamLayout(event)
@@ -439,8 +447,10 @@ export class DownloaderHub {
         )
       }
       await deps.downloadsRepo.update(userId, current.id, current.updatedAt, {
-        status: current.status === 'submitted' || current.status === 'queued' ? 'running' : current.status,
+        status: current.status === 'submitted' ? 'running' : current.status,
         stage: current.stage ?? 'downloading',
+        downloaderNodeId: current.downloaderNodeId ?? attachment.nodeId,
+        error: null,
         infoHash:
           typeof event.infoHash === 'string' && event.infoHash.trim() ? event.infoHash.trim() : current.infoHash,
         totalBytes:
@@ -464,6 +474,8 @@ export class DownloaderHub {
       const updated = await deps.downloadsRepo.update(userId, current.id, current.updatedAt, {
         status: PAUSE_STATUSES.includes(current.status) ? current.status : 'running',
         stage: event.stage ?? current.stage ?? 'downloading',
+        downloaderNodeId: current.downloaderNodeId ?? attachment.nodeId,
+        error: null,
         downloadedBytes,
         storageUploadedBytes,
         totalBytes:

@@ -839,3 +839,14 @@ func mustHost(t *testing.T, raw string) string {
 	}
 	return u.Host
 }
+
+// [spec: downloads/hosted/node-reports-active-tasks]
+func TestNodeHelloReportsActiveTasks(t *testing.T) {
+	service := newFakeService(t)
+	startNode(t, service, nil)
+
+	hello := service.waitHello(t, 1)
+	if hello.ActiveTasks == nil || len(hello.ActiveTasks) != 0 {
+		t.Fatalf("node.hello activeTasks = %#v, want empty non-nil slice []", hello.ActiveTasks)
+	}
+}
