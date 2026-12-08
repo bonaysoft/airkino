@@ -60,9 +60,8 @@ Success means a member goes from "I want this" to playing it, in the browser or 
 
 ## Evidence on Hand
 
-- Product screenshots of the pre-redesign UI: `docs/screenshots/`.
+- Product screenshots: `docs/screenshots/`.
 - Architecture decisions: `docs/adr/`.
-- The approved redesign prototype: `docs/redesign/prototypes/title.html`.
 - None of the following exist, and future work must not invent them: testimonials, user counts, benchmarks, press, or pricing.
 
 ## Product Principles

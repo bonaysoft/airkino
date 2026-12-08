@@ -1,9 +1,0 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="common.css"><title>书 · Airtrove</title></head><body>
-<main><div class="fbar" id="fbar"></div><div class="pgrid" id="grid"></div></main>
-<script src="data.js"></script><script src="shell.js"></script>
-<script>
-shell('books',{solid:true,lead:'<div class="lead"><h1>书</h1><nav class="tabs"><a href="#" aria-current="page">库</a><a href="#">发现</a><a href="#">收藏</a></nav></div>'})
-document.getElementById('fbar').innerHTML=`<div class="seg"><button aria-pressed="true">全部</button><button>电子书</button><button>有声书</button></div><button class="sel">在读 ${ico('chevd')}</button><button class="sel">类别：全部 ${ico('chevd')}</button><button class="sel">最近入库 ${ico('chevd')}</button><span class="count">共 ${DATA.books.length} 本</span>`
-const reading={0:'读到 42%',4:'读到 78%',3:'听到 30%'},done=new Set([2,6]),fmt={0:'电子书 · 有声书',3:'有声书',7:'有声书',5:'电子书 · 有声书'}
-document.getElementById('grid').innerHTML=DATA.books.map((b,i)=>`<a class="poster" href="book.html"><div class="art"><img src="${bcover(b.cover)}" alt="" loading="lazy"><button class="mk${done.has(i)?' set':''}" aria-label="收藏">${ico(done.has(i)?'checkf':'bookmark')}</button></div><b>${b.title}</b><span class="sub">${b.author}</span><span class="sub" style="margin-top:1px">${fmt[i]||'电子书'}${reading[i]?' · '+reading[i]:''}</span></a>`).join('')
-</script></body></html>
