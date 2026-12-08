@@ -11,6 +11,7 @@ import { type FormEvent, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
+import { AddStorageWizard } from '@/components/admin/add-storage-wizard'
 import { adminButtonClass, adminButtonLightClass, DotLabel } from '@/components/admin/admin-ui'
 import { JoinPanel } from '@/components/admin/download-nodes'
 import { BrandMark } from '@/components/app-shell/app-sidebar'
@@ -104,7 +105,7 @@ export function OnboardingPage() {
     },
     storage: {
       title: t('onboardingStepStorage'),
-      required: false,
+      required: true,
       done: status.steps.storage.done,
       icon: Database,
     },
@@ -165,6 +166,7 @@ export function OnboardingPage() {
             <div className="flex items-center gap-3 text-[12.5px]">
               <DotLabel tone={status.steps.downloader.done ? 'ok' : 'warn'}>{t('onboardingStepDownloader')}</DotLabel>
               <DotLabel tone={status.steps.indexer.done ? 'ok' : 'warn'}>{t('onboardingStepIndexer')}</DotLabel>
+              <DotLabel tone={status.steps.storage.done ? 'ok' : 'warn'}>{t('onboardingStepStorage')}</DotLabel>
             </div>
           </div>
         ) : (
@@ -244,24 +246,7 @@ export function OnboardingPage() {
             ) : currentStep === 'indexer' ? (
               <IndexerStep status={status} onNext={nextStep} />
             ) : currentStep === 'storage' ? (
-              <OptionalStep
-                icon={Database}
-                title={t('onboardingStorageTitle')}
-                description={t('onboardingStorageLead')}
-                done={status.steps.storage.done}
-                statusText={
-                  status.steps.storage.done
-                    ? t('onboardingStorageConfigured', {
-                        count: status.steps.storage.count,
-                        healthy: status.steps.storage.healthyCount,
-                      })
-                    : t('onboardingStorageMissing')
-                }
-                locked={status.required}
-                actionLabel={t('onboardingOpenStorages')}
-                actionTo="/admin/storages"
-                onSkip={nextStep}
-              />
+              <StorageStep status={status} onNext={nextStep} />
             ) : currentStep === 'metadata' ? (
               <OptionalStep
                 icon={Tag}
@@ -577,6 +562,86 @@ function IndexerStep({ status, onNext }: { status: OnboardingStatus; onNext: () 
           </div>
         </form>
       )}
+    </div>
+  )
+}
+
+function StorageStep({ status, onNext }: { status: OnboardingStatus; onNext: () => void }) {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const gate = useProGate()
+  const [wizardOpen, setWizardOpen] = useState(false)
+
+  async function refreshStorageState() {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.storages }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.onboarding }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.edition }),
+    ])
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-glass-hover text-ink">
+            <Database className="size-5" aria-hidden="true" />
+          </span>
+          <div>
+            <h2 className="font-bold text-[19px] text-ink tracking-[-0.015em]">{t('onboardingStorageTitle')}</h2>
+            <p className="mt-1 text-[13.5px] text-ink-3 leading-relaxed">{t('onboardingStorageLead')}</p>
+          </div>
+        </div>
+        {status.steps.storage.done ? <DotLabel tone="ok">{t('onboardingStepDone')}</DotLabel> : null}
+      </div>
+
+      {status.steps.storage.done ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-glass p-4">
+          <div className="text-[13.5px] text-ink-2">
+            {t('onboardingStorageConfigured', {
+              count: status.steps.storage.count,
+              healthy: status.steps.storage.healthyCount,
+            })}
+          </div>
+          <button type="button" className={adminButtonLightClass} onClick={onNext}>
+            {t('onboardingNextStep')}
+            <ArrowRight className="size-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-glass/40 p-5">
+          <p className="min-w-0 flex-1 text-[13.5px] text-ink-2">{t('onboardingStorageMissing')}</p>
+          <button
+            type="button"
+            className={adminButtonLightClass}
+            onClick={() => {
+              if (!gate.allowsMore('storages')) return
+              setWizardOpen(true)
+            }}
+          >
+            {t('onboardingAddStorage')}
+          </button>
+        </div>
+      )}
+
+      <AddStorageWizard
+        open={wizardOpen}
+        existingCount={status.steps.storage.count}
+        onOpenChange={setWizardOpen}
+        onCreated={() => {
+          void refreshStorageState()
+        }}
+        onScanCreated={() => {
+          setWizardOpen(false)
+          void refreshStorageState()
+        }}
+        onEditCreated={() => {
+          setWizardOpen(false)
+          void refreshStorageState()
+        }}
+        onCreateError={gate.explains}
+      />
+      {gate.dialog}
     </div>
   )
 }

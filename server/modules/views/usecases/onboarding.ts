@@ -38,8 +38,8 @@ export async function getOnboardingStatus(deps: Deps): Promise<OnboardingStatus>
   const memberCount = members.length
   const membersDone = memberCount > 1
 
-  const required = !downloaderDone || !indexerDone
-  const complete = !required && storageDone && metadataDone
+  const required = !downloaderDone || !indexerDone || !storageDone
+  const complete = !required && metadataDone && membersDone
 
   return {
     required,

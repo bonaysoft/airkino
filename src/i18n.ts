@@ -79,9 +79,9 @@ const resources = {
       overviewGraphScanFinished: '{{name}} 扫描完成',
       overviewGraphScanFailed: '{{name}} 扫描失败',
       onboardingTitle: '初始化配置',
-      onboardingSubtitle: '完成下载器与索引器配置后即可进入 Airtrove',
+      onboardingSubtitle: '完成下载器、索引器与存储配置后即可进入 Airtrove',
       onboardingLoadFailed: '暂时无法读取初始化状态，请重试。',
-      onboardingRequiredNotice: '请先完成下载器和索引器配置，完成后即可开始使用 Airtrove。',
+      onboardingRequiredNotice: '请先完成下载器、索引器和存储配置，完成后即可开始使用 Airtrove。',
       onboardingReadyTitle: '实例已准备就绪',
       onboardingReadyBody: '你已经完成核心配置，现在可以去发现并请求第一部作品，或继续完善其余配置。',
       onboardingRequestFirst: '去请求第一部作品',
@@ -96,7 +96,7 @@ const resources = {
       onboardingStepOptional: '可选',
       onboardingNextStep: '下一步',
       onboardingSkipForNow: '暂时跳过',
-      onboardingFinishRequiredFirst: '完成下载器与索引器配置后即可前往该页面。',
+      onboardingFinishRequiredFirst: '完成下载器、索引器与存储配置后即可前往该页面。',
       onboardingRecommended: '推荐',
       onboardingDownloaderTitle: '配置下载器',
       onboardingDownloaderLead:
@@ -134,7 +134,8 @@ const resources = {
       onboardingStorageLead:
         '添加 S3、R2、MinIO、ZPan、Google Drive 或 OneDrive 存储并检查连通性，下载完成后会自动归档到你的网盘。',
       onboardingStorageConfigured: '已配置 {{count}} 个存储（{{healthy}} 个正常）。',
-      onboardingStorageMissing: '尚未配置存储，你可以稍后在管理后台添加。',
+      onboardingStorageMissing: '尚未配置存储，请先添加一个存储用于归档下载的媒体文件。',
+      onboardingAddStorage: '添加存储',
       onboardingOpenStorages: '前往配置存储',
       onboardingMetadataTitle: '元数据来源',
       onboardingMetadataLead: '默认通过 AirMeta 代理获取影视、音乐与图书元数据，也可以在后台改用自己的 API Key 直连。',
@@ -2766,9 +2767,9 @@ const resources = {
       overviewGraphScanFinished: '{{name}} finished scanning',
       overviewGraphScanFailed: '{{name}} scan failed',
       onboardingTitle: 'Set up Airtrove',
-      onboardingSubtitle: 'Configure a downloader and an indexer to start using Airtrove',
+      onboardingSubtitle: 'Configure a downloader, an indexer, and a storage to start using Airtrove',
       onboardingLoadFailed: 'Could not load onboarding status. Please try again.',
-      onboardingRequiredNotice: 'Complete the Downloader and Indexer steps before entering Airtrove.',
+      onboardingRequiredNotice: 'Complete the Downloader, Indexer, and Storage steps before entering Airtrove.',
       onboardingReadyTitle: 'Your instance is ready',
       onboardingReadyBody:
         'Core setup is complete. Request your first title now or finish the remaining optional steps.',
@@ -2784,7 +2785,7 @@ const resources = {
       onboardingStepOptional: 'Optional',
       onboardingNextStep: 'Next step',
       onboardingSkipForNow: 'Skip for now',
-      onboardingFinishRequiredFirst: 'Finish the Downloader and Indexer steps first to open this page.',
+      onboardingFinishRequiredFirst: 'Finish the Downloader, Indexer, and Storage steps first to open this page.',
       onboardingRecommended: 'Recommended',
       onboardingDownloaderTitle: 'Choose a downloader',
       onboardingDownloaderLead:
@@ -2826,7 +2827,9 @@ const resources = {
       onboardingStorageLead:
         'Connect an S3-compatible bucket, ZPan workspace, Google Drive or OneDrive and verify its health check so downloads archive to your drive.',
       onboardingStorageConfigured: '{{count}} storage(s) configured ({{healthy}} healthy).',
-      onboardingStorageMissing: 'No storage configured yet. You can add one in Admin › Storages.',
+      onboardingStorageMissing:
+        'No storage configured yet. Add at least one storage so completed downloads can be archived.',
+      onboardingAddStorage: 'Add storage',
       onboardingOpenStorages: 'Configure storage',
       onboardingMetadataTitle: 'Metadata sources',
       onboardingMetadataLead:

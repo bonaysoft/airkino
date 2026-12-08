@@ -66,7 +66,7 @@ describe('getOnboardingStatus', () => {
     })
   })
 
-  it('ignores disabled or unjoined downloaders, disabled indexers, and disabled media sources', async () => {
+  it('ignores disabled or unjoined downloaders, disabled indexers, disabled storages, and disabled media sources', async () => {
     const status = await getOnboardingStatus(
       makeDeps({
         downloaders: [
@@ -87,19 +87,34 @@ describe('getOnboardingStatus', () => {
     expect(status.steps.metadata).toEqual({ done: false, configuredCount: 0 })
   })
 
-  it('clears required once hosted download and an enabled indexer are active, and marks complete when storage and metadata are also ready', async () => {
-    const partial = await getOnboardingStatus(
+  it('clears required once downloader, indexer, and storage are active, and marks complete when metadata and members are also ready', async () => {
+    const partialNoMetadata = await getOnboardingStatus(
       makeDeps({
         downloaders: [{ enabled: true, kind: HOSTED_DOWNLOADER_KIND, node: { nodeName: 'Hosted' } }],
         indexers: [{ enabled: true }],
         storages: [{ isEnabled: true, healthStatus: 'online' }],
+        members: [
+          { id: 'admin-1', name: 'Admin' },
+          { id: 'member-1', name: 'Friend' },
+        ],
       }),
     )
-    expect(partial.required).toBe(false)
-    expect(partial.complete).toBe(false)
-    expect(partial.steps.downloader).toEqual({ done: true, hosted: true, selfHostedCount: 0 })
-    expect(partial.steps.indexer).toEqual({ done: true, count: 1 })
-    expect(partial.steps.metadata).toEqual({ done: false, configuredCount: 0 })
+    expect(partialNoMetadata.required).toBe(false)
+    expect(partialNoMetadata.complete).toBe(false)
+    expect(partialNoMetadata.steps.downloader).toEqual({ done: true, hosted: true, selfHostedCount: 0 })
+    expect(partialNoMetadata.steps.indexer).toEqual({ done: true, count: 1 })
+    expect(partialNoMetadata.steps.metadata).toEqual({ done: false, configuredCount: 0 })
+
+    const partialNoMembers = await getOnboardingStatus(
+      makeDeps({
+        downloaders: [{ enabled: true, kind: HOSTED_DOWNLOADER_KIND, node: null }],
+        indexers: [{ enabled: true }],
+        storages: [{ isEnabled: true, healthStatus: 'online' }],
+        airmetaProviders: ['tmdb'],
+      }),
+    )
+    expect(partialNoMembers.required).toBe(false)
+    expect(partialNoMembers.complete).toBe(false)
 
     const full = await getOnboardingStatus(
       makeDeps({
@@ -126,25 +141,47 @@ describe('getOnboardingStatus', () => {
     expect(full.steps.members).toEqual({ done: true, count: 2 })
   })
 
-  it('still requires onboarding and is not complete when only one of downloader or indexer is configured', async () => {
-    const onlyDownloader = await getOnboardingStatus(
+  it('still requires onboarding and is not complete when any of downloader, indexer, or storage is missing', async () => {
+    const missingIndexer = await getOnboardingStatus(
       makeDeps({
         downloaders: [{ enabled: true, kind: HOSTED_DOWNLOADER_KIND, node: null }],
         storages: [{ isEnabled: true, healthStatus: 'online' }],
         airmetaProviders: ['tmdb'],
+        members: [
+          { id: 'admin-1', name: 'Admin' },
+          { id: 'member-1', name: 'Friend' },
+        ],
       }),
     )
-    expect(onlyDownloader.required).toBe(true)
-    expect(onlyDownloader.complete).toBe(false)
+    expect(missingIndexer.required).toBe(true)
+    expect(missingIndexer.complete).toBe(false)
 
-    const onlyIndexer = await getOnboardingStatus(
+    const missingDownloader = await getOnboardingStatus(
       makeDeps({
         indexers: [{ enabled: true }],
         storages: [{ isEnabled: true, healthStatus: 'online' }],
         airmetaProviders: ['tmdb'],
+        members: [
+          { id: 'admin-1', name: 'Admin' },
+          { id: 'member-1', name: 'Friend' },
+        ],
       }),
     )
-    expect(onlyIndexer.required).toBe(true)
-    expect(onlyIndexer.complete).toBe(false)
+    expect(missingDownloader.required).toBe(true)
+    expect(missingDownloader.complete).toBe(false)
+
+    const missingStorage = await getOnboardingStatus(
+      makeDeps({
+        downloaders: [{ enabled: true, kind: HOSTED_DOWNLOADER_KIND, node: null }],
+        indexers: [{ enabled: true }],
+        airmetaProviders: ['tmdb'],
+        members: [
+          { id: 'admin-1', name: 'Admin' },
+          { id: 'member-1', name: 'Friend' },
+        ],
+      }),
+    )
+    expect(missingStorage.required).toBe(true)
+    expect(missingStorage.complete).toBe(false)
   })
 })

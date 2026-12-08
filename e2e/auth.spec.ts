@@ -88,6 +88,28 @@ test('a fresh instance opens on creating its administrator, stays in onboarding 
   await expect(page).toHaveURL((url) => url.pathname === '/onboarding')
 
   await page.getByRole('button', { name: 'Add indexer' }).click()
+  await expect(page.getByText('1 enabled indexer(s) configured.')).toBeVisible()
+
+  await page.goto('/admin')
+  await expect(page).toHaveURL((url) => url.pathname === '/onboarding')
+
+  const createdStorage = await page.request.post('/api/storages', {
+    data: {
+      name: 'First S3',
+      kind: 's3',
+      endpoint: `${stack.outsideOrigin}/s3`,
+      bucket: 'media',
+      region: 'us-east-1',
+      prefix: 'library',
+      forcePathStyle: true,
+      isDefault: true,
+      isEnabled: true,
+      credentials: { accessKeyId: 'e2e-access', secretAccessKey: 'e2e-secret' },
+    },
+  })
+  expect(createdStorage.status(), await createdStorage.text()).toBe(201)
+
+  await page.reload()
   await expect(page.getByText('Your instance is ready')).toBeVisible()
 
   await page.getByRole('link', { name: 'Overview' }).first().click()

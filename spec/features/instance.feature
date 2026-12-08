@@ -61,8 +61,8 @@ Feature: Instance
   @instance/onboarding-status @api
   Scenario: Onboarding reports which setup steps are done and whether onboarding is still required
     Given a signed-in administrator
-    When they read the onboarding status before and after configuring an indexer and a downloader
-    Then onboarding is required while either is missing, and no longer required once both are active
+    When they read the onboarding status before and after configuring an indexer, a downloader, and a storage
+    Then onboarding is required while any of the three is missing, and no longer required once all three are active
 
   @instance/onboarding-downloader-prefers-hosted @web
   Scenario: Onboarding guides the administrator to connect a cloud account for hosted download first, with self-hosted as an alternative
@@ -73,16 +73,16 @@ Feature: Instance
 
   @instance/onboarding-reopen-from-admin @web
   Scenario: An administrator can reopen onboarding from Admin until setup is complete
-    Given an administrator who finished the required steps but has not added a storage yet
+    Given an administrator who finished the required steps but has not finished all optional setup steps yet
     When they open Admin › Overview
     Then a prompt offers to reopen the onboarding checklist
 
   @instance/onboarding-required-until-ready @e2e
-  Scenario: A new instance stays in onboarding until a downloader and an indexer are configured
-    Given a newly created administrator with no downloader and no indexer
+  Scenario: A new instance stays in onboarding until a downloader, an indexer, and a storage are configured
+    Given a newly created administrator with no downloader, indexer, or storage
     When they try to open another page in Airtrove
-    Then they are kept on the onboarding page until they activate the hosted downloader or join a self-hosted node and add an indexer
-    And once both are configured they can leave onboarding and open the app
+    Then they are kept on the onboarding page until they configure a downloader, an indexer, and a storage
+    And once all three are configured they can leave onboarding and open the app
 
   @instance/version-and-update-check @api
   Scenario: An administrator reads the running version and learns when a newer release is available, while members are refused
