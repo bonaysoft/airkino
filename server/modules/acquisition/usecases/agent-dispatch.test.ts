@@ -153,7 +153,16 @@ async function setup(
       },
     }),
     licensing: { cloud },
-    downloaderHub: { assignTask },
+    downloaderHub: {
+      assignTask,
+      getStatus: vi.fn(async () => ({
+        online: true,
+        connectionCount: 1,
+        connectedAt: null,
+        lastSeenAt: null,
+        agentVersion: null,
+      })),
+    },
     downloadReconciliationQueue: { enqueue },
   } as unknown as Deps
   return {

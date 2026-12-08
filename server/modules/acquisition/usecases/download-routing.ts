@@ -4,7 +4,7 @@ import { HOSTED_DOWNLOADER_KIND, NODE_DOWNLOADER_KINDS } from '@shared/types/acq
 import type { DownloaderRecord, DownloadRecord } from '../ports'
 import { startDownloadTask, withdrawHostedDownload } from './agent-dispatch'
 import type { Deps } from './deps'
-import { listDownloaders } from './downloaders'
+import { listDownloaders, recoverOfflineHostedDownloader } from './downloaders'
 
 const REROUTE_BATCH = 20
 
@@ -58,18 +58,22 @@ async function firstOnline(
   deps: Deps,
   order: readonly string[],
   skip: (downloader: DownloaderRecord) => boolean = () => false,
+  onOffline?: (downloader: DownloaderRecord) => Promise<void> | void,
 ): Promise<DownloaderRecord | null> {
   const hub = deps.downloaderHub
   if (!hub) return null
   for (const downloader of await orderedDownloaders(deps, order)) {
     if (skip(downloader)) continue
     if ((await hub.getStatus(downloader.id)).online) return downloader
+    await onOffline?.(downloader)
   }
   return null
 }
 
 export async function pickAutomaticDownloader(deps: Deps, order: readonly string[]): Promise<DownloaderRecord> {
-  const downloader = await firstOnline(deps, order)
+  const downloader = await firstOnline(deps, order, undefined, (offline) => {
+    if (offline.kind === HOSTED_DOWNLOADER_KIND) return recoverOfflineHostedDownloader(deps, offline)
+  })
   if (!downloader) throw new NoDownloaderOnlineError()
   return downloader
 }

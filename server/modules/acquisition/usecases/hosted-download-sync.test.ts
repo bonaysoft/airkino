@@ -1,3 +1,4 @@
+import type { Env } from '@server/env'
 import {
   CloudRefusedError,
   createEvents,
@@ -24,9 +25,11 @@ import { createSiteSettings } from '@server/modules/platform/usecases/site-setti
 import type { CloudAccount, CloudLicense, CloudService } from '@shared/settings'
 import type { HostedAttachment } from '@shared/types/platform'
 import { describe, expect, it, vi } from 'vitest'
-import type { DownloaderRecord } from '../ports'
+import type { DownloaderRecord, DownloadRecord } from '../ports'
+import { requeueNodeDownloads, startDownloadTask } from './agent-dispatch'
 import type { Deps } from './deps'
-import { followLicense } from './downloaders'
+import { NoDownloaderOnlineError, pickAutomaticDownloader } from './download-routing'
+import { followLicense, recoverOfflineHostedDownloader } from './downloaders'
 
 const SECRET = 'license-usecase-test-secret-0123456789'
 const NOW = Date.parse('2026-12-02T10:00:00.000Z')
@@ -427,5 +430,196 @@ describe('the instance identity a transport signs with', () => {
     const identity = await readInstanceIdentity(elsewhere)
     expect(identity).toMatchObject({ instanceId: 'ins_1', license: { id: 'lic_pro' } })
     expect(identity).not.toHaveProperty('privateJwk')
+  })
+})
+
+describe('recovering an offline hosted downloader before a new download starts', () => {
+  function withRecoveryDeps(
+    t: ReturnType<typeof setup>,
+    options: {
+      online?: boolean
+      otherOnline?: boolean
+      defer?: (work: () => Promise<void>) => void
+    } = {},
+  ) {
+    const leases = new Map<string, number>()
+    const hosted = t.hosted() ?? hostedDownloader()
+    const own: DownloaderRecord | null = options.otherOnline
+      ? hostedDownloader({ id: 'agent-1', kind: 'agent', description: 'Own node', attachment: null })
+      : null
+    const enabled = own ? [hosted, own] : [hosted]
+    const hub = {
+      ...t.fakes.downloaderHub,
+      getStatus: vi.fn(async (id: string) => ({
+        online: id === hosted.id ? (options.online ?? false) : Boolean(options.otherOnline),
+        connectionCount: id === hosted.id ? (options.online ? 1 : 0) : options.otherOnline ? 1 : 0,
+        connectedAt: null,
+        lastSeenAt: null,
+        agentVersion: null,
+      })),
+    }
+    const deps = {
+      ...t.deps,
+      defer: options.defer,
+      leases: {
+        acquire: vi.fn(async (key: string, _owner: string, now: number, expiresAt: number) => {
+          const existing = leases.get(key)
+          if (existing !== undefined && existing > now) return false
+          leases.set(key, expiresAt)
+          return true
+        }),
+        release: vi.fn(async () => {}),
+        purgeExpired: vi.fn(async () => 0),
+      },
+      downloadersRepo: {
+        ...t.fakes.downloadersRepo,
+        get: vi.fn(async (id: string) => enabled.find((item) => item.id === id) ?? null),
+        getEnabled: vi.fn(async (id: string) => enabled.find((item) => item.id === id) ?? null),
+        listEnabled: vi.fn(async () => enabled),
+      },
+      downloadsRepo: {
+        ...t.fakes.downloadsRepo,
+        listOnNode: vi.fn(async () => [downloadRecord(hosted.id)]),
+        update: vi.fn(async (_userId: string, _id: string, _updatedAt: string, patch: Partial<DownloadRecord>) => ({
+          ...downloadRecord(hosted.id),
+          ...patch,
+        })),
+        get: vi.fn(async () => downloadRecord(hosted.id)),
+      },
+      downloaderHub: hub,
+    } as unknown as Deps
+    return { deps, hosted, own, hub }
+  }
+
+  function downloadRecord(downloaderId: string): DownloadRecord {
+    return {
+      id: 'dl-1',
+      userId: 'user-1',
+      idempotencyKey: 'idem-1',
+      requestHash: 'hash',
+      resourceRef: 'ref',
+      resourceKind: 'release',
+      resourceKey: 'tmdb:movie:550',
+      downloaderId,
+      downloaderNodeId: 'node-1',
+      storageId: 'storage-1',
+      infoHash: null,
+      spec: { sourceType: 'magnet', uri: 'magnet:?xt=urn:btih:0000000000000000000000000000000000000000' },
+      status: 'submitting',
+      stage: null,
+      queueReason: null,
+      downloadedBytes: 0,
+      storageUploadedBytes: 0,
+      totalBytes: null,
+      downloadBps: 0,
+      storageUploadBps: 0,
+      error: null,
+      resultObjectId: null,
+      resultName: null,
+      resultTargetFolder: null,
+      isAutoRouted: false,
+      requestId: null,
+      forUserId: null,
+      indexerId: null,
+      suspensionCreatedAt: null,
+      cancellationCreatedAt: null,
+      createdAt: '2026-12-02T10:00:00.000Z',
+      updatedAt: '2026-12-02T10:00:00.000Z',
+      completedAt: null,
+    }
+  }
+
+  it('re-attaches via defer when automatic routing skips an offline hosted node, and respects cooldown [spec: downloads/hosted/recovers-on-new-download]', async () => {
+    const t = setup({ account: ACCOUNT, services: [hostedService] })
+    await syncLicense(t.deps, NOW)
+    t.cloud.attach.mockClear()
+
+    const deferred: Array<() => Promise<void>> = []
+    const { deps, own } = withRecoveryDeps(t, {
+      online: false,
+      otherOnline: true,
+      defer: (work) => deferred.push(work),
+    })
+
+    const picked = await pickAutomaticDownloader(deps, [])
+    expect(picked.id).toBe(own?.id)
+    expect(deferred).toHaveLength(1)
+    expect(t.cloud.attach).not.toHaveBeenCalled()
+
+    await deferred[0]?.()
+    expect(t.cloud.attach).toHaveBeenCalledTimes(1)
+
+    await pickAutomaticDownloader(deps, [])
+    expect(deferred).toHaveLength(2)
+    await deferred[1]?.()
+    expect(t.cloud.attach).toHaveBeenCalledTimes(1)
+  })
+
+  it('triggers recovery even when no downloader is online, and allows recovery again after cooldown', async () => {
+    const t = setup({ account: ACCOUNT, services: [hostedService] })
+    await syncLicense(t.deps, NOW)
+    t.cloud.attach.mockClear()
+
+    const { deps, hosted } = withRecoveryDeps(t, { online: false })
+    await expect(pickAutomaticDownloader(deps, [])).rejects.toBeInstanceOf(NoDownloaderOnlineError)
+    expect(t.cloud.attach).toHaveBeenCalledTimes(1)
+
+    await recoverOfflineHostedDownloader(deps, hosted, Date.now() + 3 * 60 * 1000)
+    expect(t.cloud.attach).toHaveBeenCalledTimes(2)
+  })
+
+  it('triggers recovery before submitting an explicit hosted download when offline, but not when online or requeuing', async () => {
+    const t = setup({ account: ACCOUNT, services: [hostedService] })
+    await syncLicense(t.deps, NOW)
+    t.cloud.attach.mockClear()
+    t.cloud.submitTask.mockResolvedValue({ downloadId: 'dl-1', status: 'queued', reason: 'pool-full' })
+
+    const onlineCase = withRecoveryDeps(t, { online: true })
+    await startDownloadTask(onlineCase.deps, {} as Env, downloadRecord(onlineCase.hosted.id), {
+      downloader: onlineCase.hosted,
+    })
+    expect(t.cloud.attach).not.toHaveBeenCalled()
+    expect(t.cloud.submitTask).toHaveBeenCalledTimes(1)
+
+    const offlineCase = withRecoveryDeps(t, { online: false })
+    await startDownloadTask(offlineCase.deps, {} as Env, downloadRecord(offlineCase.hosted.id), {
+      downloader: offlineCase.hosted,
+    })
+    expect(t.cloud.attach).toHaveBeenCalledTimes(1)
+    expect(t.cloud.submitTask).toHaveBeenCalledTimes(2)
+
+    const requeueCase = withRecoveryDeps(t, { online: false })
+    t.cloud.attach.mockClear()
+    await requeueNodeDownloads(requeueCase.deps, {} as Env, {
+      downloaderId: requeueCase.hosted.id,
+      nodeId: 'node-1',
+    })
+    expect(t.cloud.attach).not.toHaveBeenCalled()
+  })
+
+  it('ignores non-hosted downloaders, missing endpoints, hub errors, and swallows attach failures', async () => {
+    const t = setup({ account: ACCOUNT, services: [] })
+    await syncLicense(t.deps, NOW)
+    t.cloud.attach.mockClear()
+
+    const noEndpoint = withRecoveryDeps(t, { online: false })
+    await recoverOfflineHostedDownloader(noEndpoint.deps, { id: 'agent-1', kind: 'agent' }, NOW)
+    await recoverOfflineHostedDownloader(noEndpoint.deps, noEndpoint.hosted, NOW)
+    expect(t.cloud.attach).not.toHaveBeenCalled()
+
+    const t2 = setup({ account: ACCOUNT, services: [hostedService] })
+    await syncLicense(t2.deps, NOW)
+    t2.cloud.attach.mockClear()
+    t2.cloud.submitTask.mockResolvedValue({ downloadId: 'dl-1', status: 'queued', reason: 'pool-full' })
+    const hubErr = withRecoveryDeps(t2, { online: false })
+    hubErr.hub.getStatus.mockRejectedValueOnce(new Error('hub down'))
+    await startDownloadTask(hubErr.deps, {} as Env, downloadRecord(hubErr.hosted.id), { downloader: hubErr.hosted })
+    expect(t2.cloud.attach).not.toHaveBeenCalled()
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    t2.cloud.attach.mockRejectedValueOnce(new CloudUnavailableError('cloud down'))
+    await expect(recoverOfflineHostedDownloader(hubErr.deps, hubErr.hosted, NOW)).resolves.toBeUndefined()
+    expect(warn).toHaveBeenCalledWith('Could not recover offline hosted downloader', expect.any(CloudUnavailableError))
+    warn.mockRestore()
   })
 })

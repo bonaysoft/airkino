@@ -27,6 +27,7 @@ import {
   HOSTED_DOWNLOADER_KIND,
 } from '@shared/types/acquisition'
 import type { ConnectionPatch } from '@shared/types/common'
+import { HOSTED_DOWNLOAD_SERVICE } from '@shared/types/platform'
 import {
   type DownloaderNodePresence,
   type DownloaderNodeRecord,
@@ -421,6 +422,35 @@ function toDetails(deps: Deps, record: DownloaderRecord): DownloaderDetails {
 
 const HOSTED_JOIN_CODE_TTL_MS = 60 * 60 * 1000
 const HOSTED_DOWNLOADER_DESCRIPTION = 'Hosted download'
+const HOSTED_RECOVERY_COOLDOWN_MS = 2 * 60 * 1000
+const HOSTED_RECOVERY_LEASE_KEY = 'hosted-downloader-recovery'
+
+export async function recoverOfflineHostedDownloader(
+  deps: Deps,
+  downloader: Pick<DownloaderRecord, 'id' | 'kind'>,
+  now = Date.now(),
+): Promise<void> {
+  if (downloader.kind !== HOSTED_DOWNLOADER_KIND) return
+  const run = async () => {
+    try {
+      const registration = await deps.siteSettings.get('cloud_registration')
+      const endpoint = registration?.services.find((item) => item.key === HOSTED_DOWNLOAD_SERVICE)?.endpoint ?? null
+      if (!endpoint) return
+      const acquired = await deps.leases.acquire(
+        HOSTED_RECOVERY_LEASE_KEY,
+        downloader.id,
+        now,
+        now + HOSTED_RECOVERY_COOLDOWN_MS,
+      )
+      if (!acquired) return
+      await followLicense(deps, { hostedDownloadEndpoint: endpoint }, now)
+    } catch (error) {
+      console.warn('Could not recover offline hosted downloader', error)
+    }
+  }
+  if (deps.defer) deps.defer(run)
+  else await run()
+}
 
 export async function followLicense(
   deps: Deps,

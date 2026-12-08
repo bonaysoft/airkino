@@ -13,6 +13,7 @@ import {
 } from '../ports'
 import type { Deps } from './deps'
 import { issueDownloadUploadToken } from './download-upload-token'
+import { recoverOfflineHostedDownloader } from './downloaders'
 
 export async function startDownloadTask(
   deps: Deps,
@@ -28,6 +29,10 @@ export async function startDownloadTask(
       })) ?? record)
     : record
   if (downloader?.kind === HOSTED_DOWNLOADER_KIND) {
+    if (deps.downloaderHub) {
+      const status = await deps.downloaderHub.getStatus(downloader.id).catch(() => null)
+      if (status && !status.online) await recoverOfflineHostedDownloader(deps, downloader)
+    }
     return submitHostedDownload(deps, downloader, current)
   }
   await dispatchToHub(deps, env, current, stream)
