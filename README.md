@@ -108,7 +108,7 @@ Every instance serves its OpenAPI document at `/api/openapi.json` and a Scalar r
 
 ## Contributing
 
-Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers local development, the architecture's boundaries, the gates every change passes, and the tests. What the product does is specified in [`spec/`](spec/README.md), the architecture decisions are in [`docs/adr/`](docs/adr/), and the visual system is in [DESIGN.md](DESIGN.md).
+Issues and pull requests are welcome; a first pull request asks you to sign the [Contributor License Agreement](.github/CLA.md). [CONTRIBUTING.md](CONTRIBUTING.md) covers local development, the architecture's boundaries, the gates every change passes, and the tests. What the product does is specified in [`spec/`](spec/README.md), the architecture decisions are in [`docs/adr/`](docs/adr/), and the visual system is in [DESIGN.md](DESIGN.md).
 
 To report a security issue, follow [SECURITY.md](SECURITY.md) instead of opening an issue.
 
