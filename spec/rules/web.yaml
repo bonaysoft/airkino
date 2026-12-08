@@ -5,6 +5,13 @@
   scope: {include: ["package.json"]}
   check: {engine: grep, pattern: "\"@videojs/react\": \"\\^?10\\.", require: true}
 
+- id: app/no-service-worker
+  level: error
+  source: adr:0030
+  message: Airtrove caches nothing offline, so no code registers a service worker.
+  scope: {include: ["src/**/*.ts", "src/**/*.tsx", "public/**/*.js", "index.html"]}
+  check: {engine: grep, pattern: "serviceWorker\\.register|navigator\\.serviceWorker|workbox"}
+
 - id: app/live-hub-hibernates
   level: error
   source: adr:0027
