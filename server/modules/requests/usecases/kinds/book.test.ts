@@ -1,7 +1,9 @@
 import { bookKey } from '@server/modules/library'
 import { createMemoryLibraryCatalog } from '@server/modules/library/testing'
+import { getBook } from '@server/modules/metadata/usecases/books'
 import { testMediaKinds } from '@server/test-support/media-kinds'
 import { DEFAULT_FULFILMENT_RULES } from '@shared/fulfilment-rules'
+import type { BookDetails } from '@shared/types/metadata'
 import { describe, expect, it, vi } from 'vitest'
 import type { RequestRecord } from '../../ports'
 import type { Deps } from '../deps'
@@ -23,6 +25,38 @@ vi.mock('@server/modules/metadata/usecases/books', () => ({
 }))
 
 describe('book requests [spec: books/get-whole]', () => {
+  it('asks for a book AirMeta knows only from Douban Book at its Douban address [spec: books/not-in-open-library]', async () => {
+    const doubanOnly = 'doubanbook:book:4820710'
+    vi.mocked(getBook).mockResolvedValueOnce({
+      mediaKey: doubanOnly,
+      title: '1984',
+      authors: ['乔治·奥威尔'],
+      languages: [],
+      firstPublishYear: 2010,
+      coverUrl: null,
+      isbnCandidates: ['9787530210291'],
+      editionKeys: [],
+      aliases: [],
+      description: null,
+      subjects: [],
+      covers: [],
+      workKey: null,
+      editionKey: null,
+      editions: [],
+      degraded: true,
+    } as BookDetails)
+    const libraryCatalog = createMemoryLibraryCatalog()
+    const deps = { libraryCatalog } as unknown as Deps
+    const whole = await book.request.describeRequested(deps, { mediaKey: doubanOnly })
+    expect((await libraryCatalog.views([whole])).get(whole)).toMatchObject({
+      type: 'Book',
+      mediaKey: doubanOnly,
+      title: '1984',
+      year: '2010',
+      creators: ['乔治·奥威尔'],
+    })
+  })
+
   it('asks for a book whole by its ebook item, and an audiobook by its own, read once', async () => {
     const libraryCatalog = createMemoryLibraryCatalog()
     const deps = { libraryCatalog } as unknown as Deps

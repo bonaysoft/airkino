@@ -19,11 +19,7 @@ export function downloadBookFormat(category: string | null | undefined): BookFor
 }
 
 export function createBookLibraryKind(reads: Pick<LibraryKindReads, 'book'>): BookLibraryKind {
-  const readBookCard = async (deps: Deps, mediaKey: string) => {
-    const details = await reads.book(deps, mediaKey)
-    if (details.degraded) throw new Error('Incomplete AirMeta book record')
-    return bookCard(details)
-  }
+  const readBookCard = async (deps: Deps, mediaKey: string) => bookCard(await reads.book(deps, mediaKey))
 
   const placeBook = async (
     deps: Deps,

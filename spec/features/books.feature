@@ -138,10 +138,10 @@ Feature: Books
 
   @books/not-in-open-library @unit
   Scenario: A book Open Library does not know has its own page and can be got and read
-    Given a book with no Open Library work
-    When a member opens it by its ISBN, or by its Douban id when it has no ISBN
-    Then its page, addressed by its ISBN, shows what Douban Book or Google Books knows of it
-    And it can be saved, requested, filed into Books › Library under that ISBN and read with its place kept
+    Given a book with no Open Library work, with or without an ISBN
+    When a member opens it by its ISBN or by its Douban id
+    Then its page stays at the address it was opened by, and shows what Douban Book or Google Books knows of it
+    And it can be saved, requested, filed into Books › Library at that address and read with its place kept
 
   @books/author-page @unit
   Scenario: An author has a page with their photo, biography and books
