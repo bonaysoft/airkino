@@ -10,8 +10,14 @@ import type {
   StoragePatch,
   StorageSummary,
 } from '@shared/types/storage'
-import type { StorageConfig, StorageDeps, StorageRecord } from '../ports'
-import { createZpanSession, redeemZpanGrant, ZpanAuthorizationError } from './zpan-authorization'
+import type { StorageConfig, StorageDeps, StorageFolder, StorageRecord, StorageSession } from '../ports'
+import {
+  createZpanSession,
+  openZpanDraftSession,
+  redeemZpanGrant,
+  ZpanAuthorizationError,
+  type ZpanDraftSession,
+} from './zpan-authorization'
 
 const DEFAULT_ENDPOINTS: Partial<Record<StorageKind, string>> = {
   google_drive: 'https://www.googleapis.com',
@@ -79,6 +85,54 @@ export async function countedStorages(deps: Pick<StorageDeps, 'storagesRepo'>): 
   if (!deps.storagesRepo) return []
   const { items } = await deps.storagesRepo.list({ page: 1, pageSize: 100 })
   return items.map((item) => item.name)
+}
+
+export async function listStorageFolders(
+  deps: StorageDeps,
+  credentialsSecret: string,
+  input: {
+    kind: StorageKind
+    endpoint?: string
+    bucket?: string
+    parent: string
+    credentials: StorageCredentialsInput
+  },
+): Promise<{ items: StorageFolder[]; authorization: string | null }> {
+  const gateway = deps.storageGateways?.[input.kind]
+  if (!gateway?.listFolders) throw new ResourceUnavailableError('This storage cannot list its folders.')
+  const endpoint = (input.endpoint?.trim() || DEFAULT_ENDPOINTS[input.kind] || '').replace(/\/+$/u, '')
+
+  let credentials: StorageCredentialsInput
+  let session: StorageSession | undefined
+  let zpanDraft: ZpanDraftSession | null = null
+  if (input.kind === 'zpan') {
+    const draft = await openZpanDraftSession(
+      deps,
+      credentialsSecret,
+      requireZpanAuthorization(input.credentials),
+      endpoint,
+    )
+    zpanDraft = draft
+    credentials = draft.credentials
+    session = draft.session
+  } else {
+    credentials = normalizeCredentials(input.kind, input.credentials)
+  }
+
+  const items = await gateway.listFolders(
+    {
+      kind: input.kind,
+      endpoint,
+      bucket: (input.bucket?.trim() || DEFAULT_BUCKETS[input.kind] || '').replace(/^\/+|\/+$/gu, ''),
+      region: 'auto',
+      prefix: null,
+      credentials,
+      options: { forcePathStyle: true },
+      ...(session ? { session } : {}),
+    },
+    { parent: input.parent },
+  )
+  return { items, authorization: zpanDraft ? await zpanDraft.authorization() : null }
 }
 
 export async function createStorage(

@@ -24346,6 +24346,295 @@
         }
       }
     },
+    "/storages/onedrive/authorizations": {
+      "post": {
+        "operationId": "createOneDriveAuthorization",
+        "summary": "Start authorizing a Microsoft account for a OneDrive storage",
+        "description": "Called by the storage form before it opens the consent page in a popup. Starts the authorization code flow with PKCE for the caller’s own Microsoft OAuth app, keeps it in a sealed cookie, and answers with the page the browser continues at.",
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "x-local-role": "admin",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OneDriveAuthorizationInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The authorization, which continues at the consent page in Location",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OneDriveAuthorization"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/storages/onedrive/callback": {
+      "get": {
+        "operationId": "getOneDriveAuthorizationCallback",
+        "summary": "Finish authorizing a Microsoft account for a OneDrive storage",
+        "description": "The OAuth redirect URI. Redeems the code for a refresh token and hands it to the storage form that started the authorization.",
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "x-local-role": "admin",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "error_description",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page that posts `{ type: \"onedrive-authorization\", refreshToken, account }`, or `{ type, error }` when the authorization failed, to the window that opened it, on this site’s origin only, and closes",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/storages/folder-listings": {
+      "post": {
+        "operationId": "createStorageFolderListing",
+        "summary": "List the folders of a drive the storage form has credentials for but has not saved",
+        "description": "The storage form browses the drive before the storage exists, so this read is a POST: the credentials travel in the body, never in a URL. Nothing is stored and no resource is created, which is why it answers 200 instead of 201.",
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "x-local-role": "admin",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorageFolderListingInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageFolderListing"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/downloaders/{downloaderId}/join-codes": {
       "post": {
         "operationId": "createDownloaderJoinCode",
@@ -45771,6 +46060,112 @@
           "authorizationUrl": {
             "type": "string",
             "format": "uri"
+          }
+        }
+      },
+      "OneDriveAuthorizationInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "clientId"
+        ],
+        "properties": {
+          "clientId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "clientSecret": {
+            "type": "string",
+            "maxLength": 512
+          },
+          "tenantId": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "The Microsoft tenant to sign in to, such as organizations or a tenant id. Defaults to common."
+          }
+        }
+      },
+      "OneDriveAuthorization": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "authorizationUrl"
+        ],
+        "properties": {
+          "authorizationUrl": {
+            "type": "string",
+            "format": "uri"
+          }
+        }
+      },
+      "StorageFolderListingInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "credentials"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "zpan",
+              "google_drive",
+              "onedrive"
+            ]
+          },
+          "endpoint": {
+            "type": "string",
+            "format": "uri"
+          },
+          "bucket": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "parent": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "The folder to list: a folder id for Google Drive, a folder path for ZPan and OneDrive."
+          },
+          "credentials": {
+            "$ref": "#/components/schemas/StorageCredentialsInput"
+          }
+        }
+      },
+      "StorageFolderListing": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorageFolder"
+            }
+          },
+          "authorization": {
+            "type": "string",
+            "description": "ZPan: the sealed authorization as it stands after this listing, since ZPan renews its refresh token. Replace the one the storage form holds with it."
+          }
+        }
+      },
+      "StorageFolder": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "locator"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "locator": {
+            "type": "string",
+            "description": "What the folder is called in the storage: a folder id for Google Drive, a path for ZPan and OneDrive."
           }
         }
       },

@@ -1,5 +1,5 @@
 import type { DownloadUploadPartGrant, StorageScanFileMedia } from '@shared/types/storage'
-import type { StorageConfig, StorageGateway } from '../ports'
+import type { StorageConfig, StorageFolder, StorageGateway } from '../ports'
 import { joinPath, trimPath, walkFolders } from './folder-walk'
 
 const DEFAULT_GRAPH_ENDPOINT = 'https://graph.microsoft.com'
@@ -157,6 +157,24 @@ export function createOneDriveStorageGateway(
           next: payload['@odata.nextLink'] ?? null,
         }
       })
+    },
+
+    async listFolders(config, input) {
+      const accessToken = await exchangeRefreshToken(fetchImpl, config)
+      const drive = `${graphBaseUrl(config)}/v1.0/${resolveDrivePath(config.bucket)}`
+      const parent = trimPath(input.parent)
+      const first = `${drive}/${parent ? `root:/${encodeGraphItemPath(parent)}:/children` : 'root/children'}?$select=id,name,folder&$top=200`
+      const folders: StorageFolder[] = []
+      let url: string | null = first
+      while (url) {
+        const payload: { value?: Array<{ name: string; folder?: unknown }>; '@odata.nextLink'?: string } =
+          await graphJson(fetchImpl, accessToken, url, 'OneDrive list folders')
+        for (const item of payload.value ?? []) {
+          if (item.folder) folders.push({ name: item.name, locator: joinPath(parent, item.name) })
+        }
+        url = payload['@odata.nextLink'] ?? null
+      }
+      return folders
     },
 
     async locateUpload(config, objectKey) {

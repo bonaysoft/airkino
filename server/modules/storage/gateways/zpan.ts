@@ -1,5 +1,5 @@
 import type { DownloadUploadPartGrant } from '@shared/types/storage'
-import type { StorageConfig, StorageGateway } from '../ports'
+import type { StorageConfig, StorageFolder, StorageGateway } from '../ports'
 import { baseName, joinPath, trimPath, walkFolders } from './folder-walk'
 import { ZpanClient, type ZpanUploadPartGrant } from './zpan-client'
 
@@ -132,6 +132,21 @@ export function createZpanStorageGateway(
       const key = trimPath(objectKey)
       return (await findFileId(clientFor(config), key)) ? key : null
     },
+
+    async listFolders(config, input): Promise<StorageFolder[]> {
+      const client = clientFor(config)
+      const parent = trimPath(input.parent)
+      const folders: StorageFolder[] = []
+      let pageToken: string | null = null
+      do {
+        const result = await client.listObjects({ parent, pageToken })
+        for (const item of result.items) {
+          if (item.isFolder) folders.push({ name: item.name, locator: joinPath(parent, item.name) })
+        }
+        pageToken = result.nextPageToken
+      } while (pageToken)
+      return folders
+    },
   }
 }
 
@@ -196,15 +211,18 @@ function encodeUploadRef(ref: ZpanProviderUploadRef): string {
 }
 
 function decodeUploadRef(raw: string): ZpanProviderUploadRef {
+  let parsed: Partial<ZpanProviderUploadRef> | null = null
   try {
-    const parsed = JSON.parse(raw) as Partial<ZpanProviderUploadRef>
-    if (typeof parsed.objectId === 'string' && parsed.objectId) {
-      return {
-        objectId: parsed.objectId,
-        sessionId: typeof parsed.sessionId === 'string' ? parsed.sessionId : null,
-        instant: parsed.instant === true,
-      }
+    parsed = JSON.parse(raw) as Partial<ZpanProviderUploadRef>
+  } catch {
+    parsed = null
+  }
+  if (parsed && typeof parsed.objectId === 'string' && parsed.objectId) {
+    return {
+      objectId: parsed.objectId,
+      sessionId: typeof parsed.sessionId === 'string' ? parsed.sessionId : null,
+      instant: parsed.instant === true,
     }
-  } catch {}
+  }
   throw new ZpanStorageError('Invalid ZPan upload session reference.')
 }

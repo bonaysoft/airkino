@@ -254,6 +254,7 @@ export interface WizardFormState {
   bucket: string
   region: string
   prefix: string
+  folderPath: string
   locationMode: WizardLocationMode
   capacityLimit: string
   capacityUnit: CapacityUnit
@@ -279,6 +280,7 @@ export function createWizardForm(presetId: StoragePresetId, isDefault: boolean):
     bucket: preset.defaultBucket,
     region: preset.defaultRegion,
     prefix: '',
+    folderPath: '',
     locationMode: preset.kind === 'google_drive' ? 'root' : 'app-folder',
     capacityLimit: '',
     capacityUnit: 'GB',

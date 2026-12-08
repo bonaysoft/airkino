@@ -131,6 +131,54 @@ export async function redeemZpanGrant(
   endpoint: string,
   now = Date.now(),
 ): Promise<StorageCredentialsInput> {
+  const grant = await unsealZpanGrant(secret, authorization, endpoint, now)
+  return { clientId: grant.client.clientId, clientSecret: grant.client.clientSecret, refreshToken: grant.refreshToken }
+}
+
+export interface ZpanDraftSession {
+  credentials: StorageCredentialsInput
+  session: StorageSession
+  authorization(): Promise<string>
+}
+
+export async function openZpanDraftSession(
+  deps: Pick<StorageDeps, 'zpanOAuth'>,
+  secret: string,
+  authorization: string,
+  endpoint: string,
+  now = Date.now(),
+): Promise<ZpanDraftSession> {
+  const oauth = requireZpanOAuth(deps)
+  const grant = await unsealZpanGrant(secret, authorization, endpoint, now)
+  const client: ZpanOAuthClient = { clientId: grant.client.clientId, clientSecret: grant.client.clientSecret }
+  let refreshToken = grant.refreshToken
+  let cached: { accessToken: string; expiresAt: number } | null = null
+  return {
+    credentials: { clientId: client.clientId, clientSecret: client.clientSecret, refreshToken },
+    session: {
+      async accessToken() {
+        if (cached && cached.expiresAt - EXPIRY_MARGIN_MS > Date.now()) return cached.accessToken
+        const tokens = await oauth.refresh(grant.endpoint, { client, refreshToken })
+        refreshToken = tokens.refreshToken
+        cached = { accessToken: tokens.accessToken, expiresAt: tokens.expiresAt }
+        return tokens.accessToken
+      },
+      invalidate() {
+        cached = null
+      },
+    },
+    async authorization() {
+      return encryptConnectorPayload(secret, { ...grant, refreshToken })
+    },
+  }
+}
+
+async function unsealZpanGrant(
+  secret: string,
+  authorization: string,
+  endpoint: string,
+  now: number,
+): Promise<ZpanGrant> {
   const grant = await unsealTransaction<ZpanGrant>(secret, authorization, 'zpan-grant')
   if (!grant || grant.expiresAt < now) {
     throw new ZpanAuthorizationError('The ZPan authorization expired; authorize the storage again.')
@@ -138,7 +186,7 @@ export async function redeemZpanGrant(
   if (grant.endpoint !== zpanOrigin(endpoint)) {
     throw new ZpanAuthorizationError(`The ZPan authorization is for ${grant.endpoint}, not ${zpanOrigin(endpoint)}.`)
   }
-  return { clientId: grant.client.clientId, clientSecret: grant.client.clientSecret, refreshToken: grant.refreshToken }
+  return grant
 }
 
 const cachedAccessTokens = new Map<string, { accessToken: string; expiresAt: number }>()

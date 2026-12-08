@@ -26,6 +26,18 @@ Feature: Storages
     When they authorize Airtrove to use that Google account in the browser
     Then the account's refresh token is kept sealed with the storage, which then works like any other drive
 
+  @storages/onedrive-authorized @api
+  Scenario: OneDrive is connected by authorizing Airtrove with a Microsoft account
+    Given an administrator who adds a OneDrive storage with an OAuth app of their own
+    When they authorize Airtrove to use that account in the browser
+    Then the account's refresh token is kept sealed with the storage, which then works like any other drive
+
+  @storages/folder-chosen @api
+  Scenario: The library's folder is picked from the drive rather than pasted
+    Given an administrator adding a cloud drive storage, with credentials the storage form has not saved yet
+    When they browse the drive's folders and pick one
+    Then the folders come from the drive itself, and the storage keeps the library in the one they picked
+
   @storages/node-uploads-directly @api
   Scenario: A node uploads a download straight to the storage
     Given a storage of any kind and a download node that finished a download
