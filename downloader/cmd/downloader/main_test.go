@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -18,46 +19,137 @@ import (
 	"github.com/bonaysoft/airtrove/downloader/internal/sessions"
 )
 
-func env(values map[string]string) func(string) string {
-	return func(key string) string { return values[key] }
+var allDownloaderEnvKeys = []string{
+	"STATE_DIR",
+	"DOWNLOAD_DIR",
+	"LOG_LEVEL",
+	"AIRTROVE_URL",
+	"CLOUD_URL",
+	"NODE_TOKEN",
+	"SEED_RATIO",
+	"SEED_TIME",
+	"UPLOAD_CONCURRENCY",
+	"PART_SIZE_BYTES",
+	"PROGRESS_INTERVAL",
+	"PING_INTERVAL",
 }
 
-func TestParseSeedPolicyDefaultsToNoSeeding(t *testing.T) {
-	policy, err := parseSeedPolicy(nil, env(nil))
-	if err != nil || policy.Enabled() {
-		t.Fatalf("policy = %+v err=%v", policy, err)
+func setEnv(t *testing.T, values map[string]string) {
+	t.Helper()
+	for _, key := range allDownloaderEnvKeys {
+		t.Setenv(key, values[key])
 	}
 }
 
-func TestParseSeedPolicyReadsEnvAndFlagsOverrideIt(t *testing.T) {
-	vars := env(map[string]string{"SEED_RATIO": "1.5", "SEED_TIME": "2h"})
-	policy, err := parseSeedPolicy(nil, vars)
-	if err != nil || policy != (engine.SeedPolicy{Ratio: 1.5, Time: 2 * time.Hour}) {
-		t.Fatalf("from env: %+v err=%v", policy, err)
+func TestParseNodeConfigDefaults(t *testing.T) {
+	setEnv(t, nil)
+	cfg, err := parseNodeConfig(nil)
+	if err != nil {
+		t.Fatalf("parseNodeConfig = %v", err)
 	}
-	policy, err = parseSeedPolicy([]string{"-seed-ratio", "0.5", "-seed-time=30m"}, vars)
-	if err != nil || policy != (engine.SeedPolicy{Ratio: 0.5, Time: 30 * time.Minute}) {
-		t.Fatalf("flags over env: %+v err=%v", policy, err)
+	if cfg.StateDir != defaultStateDir || cfg.DownloadDir != defaultDownloadDir ||
+		cfg.LogLevel != slog.LevelInfo || cfg.UploadConcurrency != defaultUploadConcurrency ||
+		cfg.PartSizeBytes != defaultPartSizeBytes || cfg.ProgressInterval != defaultProgressInterval ||
+		cfg.PingInterval != defaultPingInterval || cfg.Seed.Enabled() || cfg.Join != nil || cfg.Cloud != nil {
+		t.Fatalf("unexpected defaults: %+v", cfg)
 	}
 }
 
-func TestParseSeedPolicyRejectsInvalidValues(t *testing.T) {
+func TestParseNodeConfigReadsEnvAndFlagsOverrideIt(t *testing.T) {
+	setEnv(t, map[string]string{
+		"STATE_DIR":          "/tmp/state",
+		"DOWNLOAD_DIR":       "/tmp/dl",
+		"LOG_LEVEL":          "debug",
+		"AIRTROVE_URL":       "https://airtrove.example/",
+		"NODE_TOKEN":         "akj_one",
+		"SEED_RATIO":         "1.5",
+		"SEED_TIME":          "2h",
+		"UPLOAD_CONCURRENCY": "8",
+		"PART_SIZE_BYTES":    "5242880",
+		"PROGRESS_INTERVAL":  "5s",
+		"PING_INTERVAL":      "10s",
+	})
+	cfg, err := parseNodeConfig(nil)
+	if err != nil {
+		t.Fatalf("from env: %v", err)
+	}
+	if cfg.StateDir != "/tmp/state" || cfg.DownloadDir != "/tmp/dl" || cfg.LogLevel != slog.LevelDebug ||
+		cfg.Join == nil || cfg.Join.InstanceURL != "https://airtrove.example" || cfg.Join.Token != "akj_one" ||
+		cfg.Cloud != nil || cfg.Seed != (engine.SeedPolicy{Ratio: 1.5, Time: 2 * time.Hour}) ||
+		cfg.UploadConcurrency != 8 || cfg.PartSizeBytes != 5242880 ||
+		cfg.ProgressInterval != 5*time.Second || cfg.PingInterval != 10*time.Second {
+		t.Fatalf("from env = %+v", cfg)
+	}
+
+	cfg, err = parseNodeConfig([]string{
+		"--state-dir", "/var/state",
+		"--log-level", "warn",
+		"--seed-ratio", "0.5",
+		"--seed-time=30m",
+		"--upload-concurrency", "2",
+	})
+	if err != nil {
+		t.Fatalf("flags over env: %v", err)
+	}
+	if cfg.StateDir != "/var/state" || cfg.LogLevel != slog.LevelWarn ||
+		cfg.Seed != (engine.SeedPolicy{Ratio: 0.5, Time: 30 * time.Minute}) ||
+		cfg.UploadConcurrency != 2 {
+		t.Fatalf("flags over env = %+v", cfg)
+	}
+}
+
+func TestParseNodeConfigRejectsInvalidValues(t *testing.T) {
 	for _, tc := range []struct {
+		name string
 		args []string
 		vars map[string]string
 	}{
-		{nil, map[string]string{"SEED_RATIO": "lots"}},
-		{nil, map[string]string{"SEED_TIME": "forever"}},
-		{[]string{"-seed-ratio=-1"}, nil},
-		{[]string{"-unknown"}, nil},
+		{"invalid seed ratio env", nil, map[string]string{"SEED_RATIO": "lots"}},
+		{"invalid seed time env", nil, map[string]string{"SEED_TIME": "forever"}},
+		{"negative seed ratio flag", []string{"--seed-ratio=-1"}, nil},
+		{"negative seed time flag", []string{"--seed-time=-1s"}, nil},
+		{"invalid upload concurrency", nil, map[string]string{"UPLOAD_CONCURRENCY": "0"}},
+		{"invalid part size", nil, map[string]string{"PART_SIZE_BYTES": "-5"}},
+		{"invalid progress interval", nil, map[string]string{"PROGRESS_INTERVAL": "bad"}},
+		{"invalid ping interval", nil, map[string]string{"PING_INTERVAL": "0s"}},
+		{"invalid log level", nil, map[string]string{"LOG_LEVEL": "verbose"}},
+		{"airtrove without token", nil, map[string]string{"AIRTROVE_URL": "https://airtrove.example"}},
+		{"airtrove invalid url", nil, map[string]string{"AIRTROVE_URL": "ftp://airtrove.example", "NODE_TOKEN": "akj_1"}},
+		{"cloud without token", nil, map[string]string{"CLOUD_URL": "https://cloud.example/v1/hosted-download"}},
+		{"cloud invalid url", nil, map[string]string{"CLOUD_URL": "ftp://x", "NODE_TOKEN": "t"}},
+		{"token without url", nil, map[string]string{"NODE_TOKEN": "akj_1"}},
+		{"both airtrove and cloud", nil, map[string]string{"AIRTROVE_URL": "https://a.example", "CLOUD_URL": "https://c.example", "NODE_TOKEN": "t"}},
+		{"unknown flag", []string{"--unknown"}, nil},
+		{"unexpected positional arg", []string{"extra"}, nil},
 	} {
-		if _, err := parseSeedPolicy(tc.args, env(tc.vars)); err == nil {
-			t.Errorf("args=%v vars=%v: expected an error", tc.args, tc.vars)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			setEnv(t, tc.vars)
+			if _, err := parseNodeConfig(tc.args); err == nil {
+				t.Errorf("args=%v vars=%v: expected an error", tc.args, tc.vars)
+			}
+		})
 	}
 }
 
-func TestJoinFromEnvJoinsEachNewInstanceOnce(t *testing.T) {
+func TestRootCommandHelpAndVersionSucceed(t *testing.T) {
+	for _, flag := range []string{"--help", "--version"} {
+		t.Run(flag, func(t *testing.T) {
+			var out bytes.Buffer
+			cmd := newRootCmd()
+			cmd.SetOut(&out)
+			cmd.SetErr(&out)
+			cmd.SetArgs([]string{flag})
+			if err := cmd.Execute(); err != nil {
+				t.Fatalf("%s failed: %v", flag, err)
+			}
+			if out.Len() == 0 {
+				t.Fatalf("%s produced no output", flag)
+			}
+		})
+	}
+}
+
+func TestJoinOnStartJoinsInstanceOnce(t *testing.T) {
 	joins := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		joins++
@@ -81,9 +173,9 @@ func TestJoinFromEnvJoinsEachNewInstanceOnce(t *testing.T) {
 	}
 	attachments := node.OpenAttachments(stateDir)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	tokens := srv.URL + "#akj_one, not-a-token,"
-	joinFromEnv(context.Background(), key, attachments, tokens, logger)
-	joinFromEnv(context.Background(), key, attachments, tokens, logger)
+	join := &joinConfig{InstanceURL: srv.URL, Token: "akj_one"}
+	joinOnStart(context.Background(), key, attachments, join, logger)
+	joinOnStart(context.Background(), key, attachments, join, logger)
 	if joins != 1 {
 		t.Fatalf("joins = %d, want 1 (an instance already joined is skipped)", joins)
 	}

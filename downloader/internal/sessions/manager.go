@@ -107,7 +107,7 @@ func (m *Manager) Run(ctx context.Context) error {
 		if err != nil {
 			m.logger.Error("failed to read attachments", "error", err)
 		} else if count == 0 && !waiting {
-			m.logger.Info("not joined to any instance yet; waiting for `downloader join` or JOIN_TOKENS")
+			m.logger.Info("not joined to any instance yet; waiting for `downloader join` or AIRTROVE_URL + NODE_TOKEN")
 			waiting = true
 		} else if count > 0 {
 			waiting = false

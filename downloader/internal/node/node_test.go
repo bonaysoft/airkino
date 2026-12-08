@@ -146,16 +146,14 @@ func TestAttachmentsDropKeepsAnAttachmentSavedSince(t *testing.T) {
 	}
 }
 
-func TestParseJoinToken(t *testing.T) {
-	instance, code, err := ParseJoinToken(" https://airtrove.example/#akj_code ")
-	if err != nil || instance != "https://airtrove.example" || code != "akj_code" {
-		t.Fatalf("ParseJoinToken = %q, %q, %v", instance, code, err)
+func TestNormalizeInstanceURL(t *testing.T) {
+	instance, err := NormalizeInstanceURL(" https://airtrove.example/ ")
+	if err != nil || instance != "https://airtrove.example" {
+		t.Fatalf("NormalizeInstanceURL = %q, %v", instance, err)
 	}
-	for _, bad := range []string{"https://airtrove.example", "https://airtrove.example#", "ftp://x#c", "#c"} {
-		if _, _, err := ParseJoinToken(bad); err == nil {
-			t.Fatalf("ParseJoinToken(%q) succeeded", bad)
-		} else if strings.Contains(err.Error(), "#c") {
-			t.Fatalf("the join code leaked into the error: %v", err)
+	for _, bad := range []string{"", "ftp://x", "airtrove.example", "https://"} {
+		if _, err := NormalizeInstanceURL(bad); err == nil {
+			t.Fatalf("NormalizeInstanceURL(%q) succeeded", bad)
 		}
 	}
 }

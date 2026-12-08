@@ -374,15 +374,13 @@ describe('Admin › Downloads › Nodes', () => {
 
     fireEvent.click(await screen.findByRole('link', { name: 'Add node' }))
     const panel = await screen.findByRole('region', { name: 'Add node' })
-    const token = 'https://airtrove.example.com#akj_new_join_code_value'
-    expect(
-      await within(panel).findByText(/JOIN_TOKENS='https:\/\/airtrove\.example\.com#akj_new_join_code_value'/),
-    ).toBeInTheDocument()
+    expect(await within(panel).findByText(/AIRTROVE_URL='https:\/\/airtrove\.example\.com'/)).toBeInTheDocument()
+    expect(await within(panel).findByText(/NODE_TOKEN='akj_new_join_code_value'/)).toBeInTheDocument()
     expect(body).toMatchObject({ kind: 'agent', enabled: true })
     expect(router.state.location.search).toBe('?join=1')
 
     fireEvent.click(within(panel).getByRole('button', { name: 'Copy' }))
-    expect(writeText).toHaveBeenCalledWith(buildNodeInstallCommand('docker', token))
+    expect(writeText).toHaveBeenCalledWith(buildNodeInstallCommand('docker', joinCode))
 
     fireEvent.click(within(panel).getByRole('button', { name: 'Docker Compose' }))
     expect(within(panel).getByText(/^services:/)).toBeInTheDocument()
@@ -415,7 +413,7 @@ describe('Admin › Downloads › Nodes', () => {
     renderApp('/admin/downloaders?join=1')
 
     const panel = await screen.findByRole('region', { name: 'Add node' })
-    await within(panel).findByText(/JOIN_TOKENS/)
+    await within(panel).findByText(/AIRTROVE_URL/)
     fireEvent.click(within(panel).getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(deleted).toBe(true))
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Add node' })).not.toBeInTheDocument())
@@ -442,7 +440,7 @@ describe('Admin › Downloads › Nodes', () => {
     renderApp('/admin/downloaders?join=1')
 
     const panel = await screen.findByRole('region', { name: 'Add node' })
-    await within(panel).findByText(/JOIN_TOKENS/)
+    await within(panel).findByText(/AIRTROVE_URL/)
     expect(issuedFor).toBe(pending.id)
     expect(creates).toBe(0)
     expect(screen.getAllByRole('article')).toHaveLength(1)

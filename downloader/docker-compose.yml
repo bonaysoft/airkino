@@ -6,10 +6,9 @@ services:
     hostname: downloader-node
     restart: unless-stopped
     environment:
-      # The join token from Airtrove Downloaders; skipped once this node has joined that instance.
-      JOIN_TOKENS: ${JOIN_TOKENS:-}
-      # Only for the nodes of a hosted-download service; set both or neither.
-      CLOUD_URL: ${CLOUD_URL:-}
+      # Self-hosted instance URL and one-time join code from Airtrove Downloaders;
+      # skipped once this node has joined that instance.
+      AIRTROVE_URL: ${AIRTROVE_URL:-}
       NODE_TOKEN: ${NODE_TOKEN:-}
       UPLOAD_CONCURRENCY: 4
       # Seeding after archive is off by default. Set either limit to seed;

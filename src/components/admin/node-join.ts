@@ -7,18 +7,16 @@ const VOLUME = 'downloader-data'
 export const NODE_INSTALL_METHODS = ['docker', 'compose', 'synology', 'binary'] as const
 export type NodeInstallMethod = (typeof NODE_INSTALL_METHODS)[number]
 
-export function buildJoinToken(joinCode: DownloaderJoinCode): string {
-  return `${joinCode.instanceUrl}#${joinCode.joinCode}`
-}
+export type NodeJoinTarget = Pick<DownloaderJoinCode, 'instanceUrl' | 'joinCode'>
 
 function shellQuote(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`
 }
 
-export function buildNodeInstallCommand(method: NodeInstallMethod, joinToken: string): string {
+export function buildNodeInstallCommand(method: NodeInstallMethod, target: NodeJoinTarget): string {
   switch (method) {
     case 'docker':
-      return buildNodeDockerRunCommand(joinToken)
+      return buildNodeDockerRunCommand(target)
     case 'compose':
     case 'synology':
       return [
@@ -28,23 +26,25 @@ export function buildNodeInstallCommand(method: NodeInstallMethod, joinToken: st
         `    container_name: ${CONTAINER}`,
         '    restart: unless-stopped',
         '    environment:',
-        `      JOIN_TOKENS: ${shellQuote(joinToken)}`,
+        `      AIRTROVE_URL: ${shellQuote(target.instanceUrl)}`,
+        `      NODE_TOKEN: ${shellQuote(target.joinCode)}`,
         '    volumes:',
         `      - ${VOLUME}:/data`,
         'volumes:',
         `  ${VOLUME}:`,
       ].join('\n')
     case 'binary':
-      return `JOIN_TOKENS=${shellQuote(joinToken)} ./downloader`
+      return `AIRTROVE_URL=${shellQuote(target.instanceUrl)} NODE_TOKEN=${shellQuote(target.joinCode)} ./downloader`
   }
 }
 
-export function buildNodeDockerRunCommand(joinToken: string): string {
+export function buildNodeDockerRunCommand(target: NodeJoinTarget): string {
   return [
     'docker run -d \\',
     `  --name ${CONTAINER} \\`,
     '  --restart unless-stopped \\',
-    `  -e JOIN_TOKENS=${shellQuote(joinToken)} \\`,
+    `  -e AIRTROVE_URL=${shellQuote(target.instanceUrl)} \\`,
+    `  -e NODE_TOKEN=${shellQuote(target.joinCode)} \\`,
     `  -v ${VOLUME}:/data \\`,
     `  ${NODE_IMAGE}`,
   ].join('\n')

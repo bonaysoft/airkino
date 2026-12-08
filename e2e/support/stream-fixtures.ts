@@ -73,7 +73,7 @@ export async function joinNode(api: APIRequestContext, rig: Rig, name: string) {
   expect(joinCode.status()).toBe(201)
   const { instanceUrl, joinCode: code } = (await joinCode.json()) as { instanceUrl: string; joinCode: string }
   rig.defer(() => api.delete(`/api/downloaders/${downloaderId}`))
-  const node = startAgent(rig.workDir, `${instanceUrl}#${code}`, rig.nodeLog)
+  const node = startAgent(rig.workDir, { instanceUrl, nodeToken: code }, rig.nodeLog)
   rig.defer(() => node.kill('SIGKILL'))
   await expect
     .poll(async () => (await (await api.get(`/api/downloaders/${downloaderId}/health`)).json()).status, {
@@ -113,11 +113,15 @@ export async function seed(rig: Rig, video: Video, pieceLength: number, bytesPer
   return seeder
 }
 
-export function startAgent(workDir: string, joinToken: string, log: string[]): ChildProcess {
+export function startAgent(
+  workDir: string,
+  target: { instanceUrl: string; nodeToken: string } | null,
+  log: string[],
+): ChildProcess {
   const child = spawn(goBuild(workDir, './cmd/downloader'), [], {
     env: {
       ...process.env,
-      JOIN_TOKENS: joinToken,
+      ...(target ? { AIRTROVE_URL: target.instanceUrl, NODE_TOKEN: target.nodeToken } : {}),
       STATE_DIR: join(workDir, 'state'),
       DOWNLOAD_DIR: join(workDir, 'downloads'),
       LOG_LEVEL: 'info',
