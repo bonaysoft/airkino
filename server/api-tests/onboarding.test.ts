@@ -86,12 +86,41 @@ describe('GET /api/onboarding', () => {
     const synced = await apiFetch(h.env, '/api/license/syncs', { method: 'POST', cookie })
     expect(synced.status).toBe(201)
 
+    const afterDownloader = await apiFetch(h.env, '/api/onboarding', { cookie })
+    expect(await afterDownloader.json()).toMatchObject({
+      required: true,
+      steps: {
+        downloader: { done: true, hosted: true, selfHostedCount: 0 },
+        indexer: { done: true, count: 1 },
+        storage: { done: false, count: 0 },
+      },
+    })
+
+    const addedStorage = await apiFetch(h.env, '/api/storages', {
+      method: 'POST',
+      cookie,
+      body: JSON.stringify({
+        name: 'Primary S3',
+        kind: 's3',
+        endpoint: 'https://s3.example.test',
+        bucket: 'media',
+        region: 'us-east-1',
+        prefix: 'library',
+        forcePathStyle: true,
+        isDefault: true,
+        isEnabled: true,
+        credentials: { accessKeyId: 'ak', secretAccessKey: 'sk' },
+      }),
+    })
+    expect(addedStorage.status).toBe(201)
+
     const ready = await apiFetch(h.env, '/api/onboarding', { cookie })
     expect(await ready.json()).toMatchObject({
       required: false,
       steps: {
         downloader: { done: true, hosted: true, selfHostedCount: 0 },
         indexer: { done: true, count: 1 },
+        storage: { done: true, count: 1 },
       },
     })
   })

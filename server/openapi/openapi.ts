@@ -8371,7 +8371,7 @@ function onboardingPath() {
       operationId: 'getOnboarding',
       summary: 'Read this instance’s onboarding setup progress',
       description:
-        'Reports whether onboarding is still required (while either a downloader or an indexer is missing), whether full setup is complete, and the status of each setup step.',
+        'Reports whether onboarding is still required (while a downloader, an indexer, or a storage is missing), whether full setup is complete, and the status of each setup step.',
       tags: ['configuration'],
       security: sessionSecurity,
       'x-local-role': 'admin',

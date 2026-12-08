@@ -73,7 +73,7 @@ describe('OnboardingPage', () => {
             steps: {
               downloader: { done: true, hosted: true, selfHostedCount: 0 },
               indexer: { done: true, count: 1 },
-              storage: { done: false, count: 0, healthyCount: 0 },
+              storage: { done: true, count: 1, healthyCount: 1 },
               metadata: { done: true, configuredCount: 2 },
               members: { done: false, count: 1 },
             },

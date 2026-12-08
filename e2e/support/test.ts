@@ -21,7 +21,9 @@ export async function completeOnboarding(api: APIRequestContext, cloud: HeldPort
     })
     expect(added.status(), await added.text()).toBe(201)
   }
-  const onboarding = (await (await api.get('/api/onboarding')).json()) as { steps: { downloader: { done: boolean } } }
+  const onboarding = (await (await api.get('/api/onboarding')).json()) as {
+    steps: { downloader: { done: boolean }; storage: { done: boolean } }
+  }
   if (!onboarding.steps.downloader.done) {
     const fake = fakeCloudListeners(`http://localhost:${cloud.port}`)
     const release = cloud.lend(fake.request, fake.upgrade)
@@ -40,6 +42,23 @@ export async function completeOnboarding(api: APIRequestContext, cloud: HeldPort
       fake.close()
       await release()
     }
+  }
+  if (!onboarding.steps.storage.done) {
+    const createdStorage = await api.post('/api/storages', {
+      data: {
+        name: 'E2E Onboarding Storage',
+        kind: 's3',
+        endpoint: `${outsideOrigin}/e2e-onboarding-s3`,
+        bucket: 'media',
+        region: 'us-east-1',
+        prefix: 'onboarding',
+        forcePathStyle: true,
+        isDefault: false,
+        isEnabled: true,
+        credentials: { accessKeyId: 'e2e-access', secretAccessKey: 'e2e-secret' },
+      },
+    })
+    expect(createdStorage.status(), await createdStorage.text()).toBe(201)
   }
 }
 
