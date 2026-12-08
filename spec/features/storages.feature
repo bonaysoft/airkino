@@ -60,7 +60,7 @@ Feature: Storages
 
   @storages/capacity-by-kind @web
   Scenario: Storage cards show what fills each storage
-    Given an administrator with a drive that reports its quota and holds films, series and unidentified files
+    Given an administrator with a drive that reports its quota and holds films, series, music, books and unidentified files
     When they open Admin › Storages
     Then each card shows the space each kind of content takes in its own colour, and the free space
     And a storage that is nearly full is marked, and a storage with unidentified files links to matching them

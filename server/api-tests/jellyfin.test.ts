@@ -777,6 +777,16 @@ describe('built-in Jellyfin server', () => {
       unidentifiedCount: 0,
       lastError: null,
     })
+    const usage = (await (
+      await apiFetch('/api/storage-usage', { cookie: instance.admin.cookie })
+    ).json()) as StorageUsageReport
+    expect(usage.storages.find((entry) => entry.storageId === instance.storage.id)?.byKind).toEqual({
+      movie: 4_000,
+      series: 5_000,
+      music: 3_000,
+      book: 2_000,
+      unidentified: 0,
+    })
 
     const appPassword = await createAppPassword(instance.admin.cookie)
     const client = jellyfinClient('tablet')
@@ -887,7 +897,7 @@ describe('built-in Jellyfin server', () => {
       storageId: instance.storage.id,
       totalBytes: null,
       usedBytes: null,
-      byKind: { movie: 4_000, series: 0, unidentified: 10_000 },
+      byKind: { movie: 4_000, series: 0, music: 0, book: 0, unidentified: 10_000 },
     })
 
     const candidates = (await (
@@ -939,6 +949,8 @@ describe('built-in Jellyfin server', () => {
     expect(after.storages.find((entry) => entry.storageId === instance.storage.id)?.byKind).toEqual({
       movie: 11_000,
       series: 0,
+      music: 0,
+      book: 0,
       unidentified: 3_000,
     })
     expect(after.library).toMatchObject({ movies: 2 })

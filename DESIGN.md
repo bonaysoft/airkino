@@ -19,6 +19,8 @@ colors:
   shade: "#000000"
   kind-movie: "#e8c27a"
   kind-series: "#9fb8d8"
+  kind-music: "#c49ad0"
+  kind-book: "#9ad0c4"
   kind-other: "#6d665e"
 typography:
   title:
@@ -155,7 +157,7 @@ Every colour is a semantic token with a dark and a light value, and components u
 | `shade` | `#000000` | `#1d1d1f` |
 | `shadow` (box-shadow colour) | `#000000` | black at 35% |
 | `overlay` (menus, dialogs, the search palette) | `#171514` | `#ffffff` |
-| `kind-movie` / `kind-series` / `kind-other` | `#e8c27a` / `#9fb8d8` / `#6d665e` | `#a8731a` / `#4a6d99` / `#8c8379` |
+| `kind-movie` / `kind-series` / `kind-music` / `kind-book` / `kind-other` | `#e8c27a` / `#9fb8d8` / `#c49ad0` / `#9ad0c4` / `#6d665e` | `#a8731a` / `#4a6d99` / `#8a5aa0` / `#2f7a6e` / `#8c8379` |
 | `avatar-1` … `avatar-8` / `avatar-ink` | `#e8c27a` `#9fb8d8` `#c49ad0` `#8fd19e` `#d9a07a` `#e89a9a` `#9ad0c4` `#b8b0e0` / `#14110d` | `#d6a64a` `#86a5cc` `#b98bc8` `#74b886` `#cf8f5f` `#d98585` `#78b8aa` `#a198d4` / `#1d1d1f` |
 
 The light appearance follows Apple TV's: a neutral white ground with no warm cast, a light grey rail and raised surfaces (`#f5f5f7`), near-black ink, greys that are neutral rather than warm, and the artwork still the only large colour field. Its primary action swaps projector white for near-black with white text. Only the light appearance is neutral; the dark one keeps its warm values. Every text token meets WCAG AA (4.5:1) on `ground` and `ground-raise` in both appearances; in the light one `ink-3` also does on `glass-hover`, and in the dark one on `glass` over `ground`.
@@ -175,7 +177,7 @@ The light appearance follows Apple TV's: a neutral white ground with no warm cas
 - **Ready** (`ready`): "in your library". A dot or small mark, never a fill.
 - **In Flight** (`in-flight`): downloading, waiting for a release.
 - **Danger** (`danger`): errors and destructive actions in operate surfaces, and the bell's count of unread messages.
-- **Capacity kinds** (`kind-movie`, `kind-series`, `kind-other`): what fills a storage, in the admin capacity bar and its legend, and nowhere else. Each keeps at least 3:1 against `ground-raise` in its appearance.
+- **Capacity kinds** (`kind-movie`, `kind-series`, `kind-music`, `kind-book`, `kind-other`): what fills a storage, in the admin capacity bar and its legend, and nowhere else. Each keeps at least 3:1 against `ground-raise` in its appearance.
 - **Genre hues** (`genre-*`): one per music genre, filling that genre's tile in Music › Discover under a large tilted motif from the icon set, and nowhere else. A tile keeps dark ink in both appearances, so each hue is dark enough for it, and neighbouring genres sit far apart on the wheel.
 
 ### Named Rules

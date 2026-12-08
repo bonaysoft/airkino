@@ -110,10 +110,16 @@ export function DotLabel({ tone, children }: { tone: 'ok' | 'warn' | 'off'; chil
 export const CAPACITY_KINDS = [
   { key: 'movie', className: 'bg-kind-movie' },
   { key: 'series', className: 'bg-kind-series' },
+  { key: 'music', className: 'bg-kind-music' },
+  { key: 'book', className: 'bg-kind-book' },
   { key: 'unidentified', className: 'bg-kind-other' },
 ] as const
 
 export const NEARLY_FULL_RATIO = 0.9
+
+function contentBytes(usage: StorageUsage | undefined): number {
+  return CAPACITY_KINDS.reduce((sum, { key }) => sum + (usage?.byKind[key] ?? 0), 0)
+}
 
 export interface StorageCapacity {
   usedBytes: number
@@ -124,7 +130,7 @@ export interface StorageCapacity {
 }
 
 export function storageCapacity(usage: StorageUsage | undefined): StorageCapacity {
-  const content = usage ? usage.byKind.movie + usage.byKind.series + usage.byKind.unidentified : 0
+  const content = contentBytes(usage)
   const usedBytes = usage?.usedBytes ?? content
   const totalBytes = usage?.totalBytes ?? null
   const ratio = totalBytes ? Math.min(1, usedBytes / totalBytes) : null
@@ -140,7 +146,7 @@ export function storageCapacity(usage: StorageUsage | undefined): StorageCapacit
 export function CapacityBar({ usage, className }: { usage: StorageUsage | undefined; className?: string }) {
   const { t } = useTranslation()
   const capacity = storageCapacity(usage)
-  const content = usage ? usage.byKind.movie + usage.byKind.series + usage.byKind.unidentified : 0
+  const content = contentBytes(usage)
   const scale = Math.max(capacity.totalBytes ?? 0, content)
   const label = CAPACITY_KINDS.filter(({ key }) => (usage?.byKind[key] ?? 0) > 0)
     .map(({ key }) => `${t(`capacityKind_${key}`)} ${formatSize(usage?.byKind[key] ?? 0)}`)

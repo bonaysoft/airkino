@@ -6111,10 +6111,12 @@ function schemas() {
               byKind: {
                 type: 'object',
                 additionalProperties: false,
-                required: ['movie', 'series', 'unidentified'],
+                required: ['movie', 'series', 'music', 'book', 'unidentified'],
                 properties: {
                   movie: { type: 'integer', minimum: 0 },
                   series: { type: 'integer', minimum: 0 },
+                  music: { type: 'integer', minimum: 0 },
+                  book: { type: 'integer', minimum: 0 },
                   unidentified: { type: 'integer', minimum: 0 },
                 },
               },

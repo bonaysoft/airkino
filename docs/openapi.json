@@ -45418,6 +45418,8 @@
                   "required": [
                     "movie",
                     "series",
+                    "music",
+                    "book",
                     "unidentified"
                   ],
                   "properties": {
@@ -45426,6 +45428,14 @@
                       "minimum": 0
                     },
                     "series": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "music": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "book": {
                       "type": "integer",
                       "minimum": 0
                     },

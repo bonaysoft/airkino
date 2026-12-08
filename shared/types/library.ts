@@ -256,7 +256,7 @@ export interface StorageUsage {
   storageId: string
   totalBytes: number | null
   usedBytes: number | null
-  byKind: { movie: number; series: number; unidentified: number }
+  byKind: { movie: number; series: number; music: number; book: number; unidentified: number }
 }
 
 export interface StorageUsageReport {
