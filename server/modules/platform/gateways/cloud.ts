@@ -74,7 +74,7 @@ const attachmentSchema = z.object({
 
 const taskStateSchema = z.object({
   downloadId: z.string().min(1),
-  status: z.enum(['queued', 'starting']),
+  status: z.enum(['queued', 'starting', 'running', 'paused']),
   reason: z.enum(HOSTED_QUEUE_REASONS).optional(),
 })
 

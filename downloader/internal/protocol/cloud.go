@@ -30,12 +30,18 @@ type CloudAttachment struct {
 	DownloaderID string `json:"downloaderId"`
 }
 
+type CloudActiveTask struct {
+	AttachmentID string `json:"attachmentId"`
+	DownloadID   string `json:"downloadId"`
+}
+
 type NodeHello struct {
 	Type              string            `json:"type"`
 	NodeKeyThumbprint string            `json:"nodeKeyThumbprint"`
 	AgentVersion      string            `json:"agentVersion"`
 	Platform          string            `json:"platform"`
 	Attachments       []CloudAttachment `json:"attachments"`
+	ActiveTasks       []CloudActiveTask `json:"activeTasks"`
 }
 
 type CloudWelcome struct {

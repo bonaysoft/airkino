@@ -90,6 +90,8 @@ describe('The cloud gateway', () => {
     node.receive({ type: 'join.result', attachmentId, ok: true })
     expect(frames).toContainEqual({ type: 'task.start', attachmentId, downloadId: 'd1', resume: false })
     expect(await cloud.submitTask(key, task('d1'))).toEqual({ downloadId: 'd1', status: 'starting' })
+    node.receive({ type: 'usage.report', attachmentId, downloadId: 'd1', state: 'running' })
+    expect(await cloud.submitTask(key, task('d1'))).toEqual({ downloadId: 'd1', status: 'running' })
 
     expect(await cloud.submitTask(key, task('d2'))).toEqual({
       downloadId: 'd2',

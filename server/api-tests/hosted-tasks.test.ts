@@ -428,6 +428,52 @@ describe('hosted tasks in the cloud queue', () => {
     replacement.ws.close(1000, 'done')
   })
 
+  it('keeps a hosted download claimable when the node disconnects while the cloud still reports it running [spec: downloads/hosted/requeues-while-cloud-running]', async () => {
+    const instance = await hostedInstance()
+    const node = await joinHostedNode(instance, 'node-a')
+    const download = await createDownload(instance)
+    expect(await node.claim(download.id)).toMatchObject({ type: 'task.assign' })
+    node.channel.receive({
+      type: 'usage.report',
+      attachmentId: instance.attachmentId,
+      downloadId: download.id,
+      state: 'running',
+    })
+    node.ws.send(JSON.stringify({ type: 'task.progress', downloadId: download.id, downloadedBytes: 4, totalBytes: 16 }))
+    await expect.poll(async () => (await readDownload(instance, download.id)).status).toBe('running')
+
+    node.ws.close(1001, 'restarting')
+    await expect
+      .poll(async () => readDownload(instance, download.id), { timeout: 5_000 })
+      .toMatchObject({ status: 'submitted', error: null })
+
+    const deps = createDeps(env)
+    const current = await deps.downloadsRepo.get(instance.admin.userId, download.id)
+    expect(current).not.toBeNull()
+    await deps.downloadsRepo.update(instance.admin.userId, download.id, current!.updatedAt, {
+      status: 'submissionUnknown',
+      downloaderNodeId: null,
+      error: 'temporary cloud error',
+    })
+    const reconnected = await openSession(instance.downloaderId, node.key)
+    reconnected.ws.send(
+      JSON.stringify({ type: 'task.progress', downloadId: download.id, downloadedBytes: 8, totalBytes: 16 }),
+    )
+    const marker = await createDownload(instance)
+    expect(await reconnected.claim(marker.id)).toMatchObject({ type: 'task.assign' })
+    reconnected.ws.send(
+      JSON.stringify({ type: 'task.progress', downloadId: marker.id, downloadedBytes: 1, totalBytes: 2 }),
+    )
+    await expect.poll(async () => (await readDownload(instance, marker.id)).status).toBe('running')
+    expect(await readDownload(instance, download.id)).toMatchObject({
+      status: 'submissionUnknown',
+    })
+    expect((await deps.downloadsRepo.get(instance.admin.userId, download.id))?.error).toBe('temporary cloud error')
+
+    expect(await reconnected.claim(download.id)).toMatchObject({ type: 'task.assign', downloadId: download.id })
+    reconnected.ws.close(1000, 'done')
+  })
+
   it('submits a live stream to the cloud queue rather than refusing it, and a player retry reuses it', async () => {
     const instance = await hostedInstance()
     const node = await joinHostedNode(instance, 'node-a')
