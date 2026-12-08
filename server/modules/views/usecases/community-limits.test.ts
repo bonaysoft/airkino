@@ -249,7 +249,12 @@ describe('edition summary', () => {
     const summary = await summaryOf(deps)
     expect(summary.edition).toBe('pro')
     expect(summary.usage.every((item) => item.max === null)).toBe(true)
-    expect(summary.license).toEqual({ id: 'lic_pro', edition: 'pro', syncedAt: '2026-12-02T10:00:00.000Z' })
+    expect(summary.license).toEqual({
+      id: 'lic_pro',
+      edition: 'pro',
+      syncedAt: '2026-12-02T10:00:00.000Z',
+      certificateImageSha256: null,
+    })
     expect(summary.account).toEqual(ACCOUNT)
     expect(summary.manageUrl).toBe('https://cloud.test/instances')
     expect(summary.proPurchaseUrl).toBe('https://cloud.test/buy-pro')

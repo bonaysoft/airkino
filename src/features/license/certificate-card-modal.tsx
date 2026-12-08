@@ -152,12 +152,9 @@ export function CertificateCardModal({
             className="cert-card-body relative aspect-[18/25] w-full select-none"
           >
             <div className="cert-card-face absolute inset-0">
-              <div className="relative h-full w-full overflow-hidden rounded-[17px] bg-white">
+              <div className="relative h-full w-full overflow-hidden rounded-[17px] bg-ground-raise">
                 {status === 'loading' ? (
-                  <div
-                    aria-hidden="true"
-                    className="absolute inset-0 animate-pulse bg-gradient-to-br from-neutral-100 via-neutral-200/70 to-neutral-100"
-                  />
+                  <div aria-hidden="true" className="absolute inset-0 animate-pulse bg-glass-hover" />
                 ) : null}
 
                 {status === 'error' ? (
