@@ -83,3 +83,16 @@ Feature: Instance
     When they try to open another page in Airtrove
     Then they are kept on the onboarding page until they activate the hosted downloader or join a self-hosted node and add an indexer
     And once both are configured they can leave onboarding and open the app
+
+  @instance/version-and-update-check @api
+  Scenario: An administrator reads the running version and learns when a newer release is available, while members are refused
+    Given a running instance whose upstream repository has a newer release
+    When an administrator checks the instance version
+    Then it reports the running version, marks an update as available with the latest release notes, and caches the upstream read
+    And a member who is not an administrator is refused
+
+  @instance/update-notice-guides-sync-fork @web
+  Scenario: Admin shows the running version and guides updating via Sync fork when a newer release is out
+    Given an administrator on Admin › Site when a newer release is available
+    When they view the page
+    Then they see the running version, the newer release with what changed, and instructions to update with Sync fork so Workers Builds redeploys and applies migrations

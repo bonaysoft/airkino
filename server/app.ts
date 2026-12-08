@@ -58,6 +58,7 @@ import {
   licenseRoutes,
   liveRoutes,
   ProRequiredError,
+  versionRoutes,
 } from './modules/platform'
 import { fulfilmentRuleRoutes, requestDownloadRoutes, requestRoutes } from './modules/requests'
 import {
@@ -184,6 +185,7 @@ routes.route('/', licenseRoutes)
 routes.route('/', editionRoutes)
 routes.route('/', onboardingRoutes)
 routes.route('/', instanceSettingsRoutes)
+routes.route('/', versionRoutes)
 routes.route('/', storageRoutes)
 routes.route('/', requestDownloadRoutes)
 routes.route('/', downloadRoutes)

@@ -6,7 +6,7 @@ export {
 } from './domain/connector-credentials'
 export { backgroundTaskRunCreated, backgroundTaskRunHref } from './http/background-tasks'
 export type { PlatformRouteDeps } from './http/env'
-export { backgroundTaskRoutes, instanceSettingsRoutes, licenseRoutes, liveRoutes } from './http/routes'
+export { backgroundTaskRoutes, instanceSettingsRoutes, licenseRoutes, liveRoutes, versionRoutes } from './http/routes'
 export {
   CloudRefusedError,
   type Events,
@@ -20,6 +20,7 @@ export {
   type LiveAudience,
   type LiveEventsGateway,
   type Platform,
+  type ReleaseCatalog,
   type SecretSealer,
   type SiteSettings,
 } from './ports'

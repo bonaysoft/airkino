@@ -8,7 +8,13 @@ import type {
   SiteSettingKey,
   SiteSettingValues,
 } from '@shared/settings'
-import type { HostedAttachment, HostedQueueReason, HostedRefusal, LiveEvent } from '@shared/types/platform'
+import type {
+  HostedAttachment,
+  HostedQueueReason,
+  HostedRefusal,
+  LatestRelease,
+  LiveEvent,
+} from '@shared/types/platform'
 
 export interface SiteSettingRow {
   key: SiteSettingKey
@@ -198,6 +204,10 @@ export interface LiveEventsGateway {
   publish(event: LiveEvent, audience: LiveAudience): Promise<{ listeners: number }>
 }
 
+export interface ReleaseCatalog {
+  latest(): Promise<LatestRelease | null>
+}
+
 export interface Platform {
   siteSettings: SiteSettings
   siteSettingsRepo: SiteSettingsRepo
@@ -206,4 +216,5 @@ export interface Platform {
   jobQueue: JobQueue
   leases: Leases
   liveEvents?: LiveEventsGateway
+  releases?: ReleaseCatalog
 }

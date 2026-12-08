@@ -67,6 +67,7 @@ import {
 import {
   CLOUD_ORIGIN,
   createCloud,
+  createGitHubReleases,
   createLiveHubGateway,
   createPlatform,
   createSiteSettingsRepo,
@@ -204,6 +205,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: AppDeps['defe
       },
     },
     live,
+    createGitHubReleases(env.RELEASES_API_URL),
   )
   const { siteSettings, secretSealer } = platform
   const metadataTransport = createMetadataTransport(
