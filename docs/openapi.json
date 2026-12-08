@@ -25569,7 +25569,7 @@
       "get": {
         "operationId": "getOnboarding",
         "summary": "Read this instance’s onboarding setup progress",
-        "description": "Reports whether onboarding is still required (while a downloader, an indexer, or a storage is missing), whether full setup is complete, and the status of each setup step.",
+        "description": "Reports whether onboarding is still required while a downloader, an indexer, or a storage is missing, and the status of each of the three setup steps.",
         "tags": [
           "configuration"
         ],
@@ -40521,14 +40521,10 @@
         "type": "object",
         "required": [
           "required",
-          "complete",
           "steps"
         ],
         "properties": {
           "required": {
-            "type": "boolean"
-          },
-          "complete": {
             "type": "boolean"
           },
           "steps": {
@@ -40536,9 +40532,7 @@
             "required": [
               "downloader",
               "indexer",
-              "storage",
-              "metadata",
-              "members"
+              "storage"
             ],
             "properties": {
               "downloader": {
@@ -40595,40 +40589,6 @@
                     "minimum": 0
                   },
                   "healthyCount": {
-                    "type": "integer",
-                    "minimum": 0
-                  }
-                },
-                "additionalProperties": false
-              },
-              "metadata": {
-                "type": "object",
-                "required": [
-                  "done",
-                  "configuredCount"
-                ],
-                "properties": {
-                  "done": {
-                    "type": "boolean"
-                  },
-                  "configuredCount": {
-                    "type": "integer",
-                    "minimum": 0
-                  }
-                },
-                "additionalProperties": false
-              },
-              "members": {
-                "type": "object",
-                "required": [
-                  "done",
-                  "count"
-                ],
-                "properties": {
-                  "done": {
-                    "type": "boolean"
-                  },
-                  "count": {
                     "type": "integer",
                     "minimum": 0
                   }

@@ -8,45 +8,90 @@ import { renderApp } from '@/test/render-app'
 function onboardingStatus(overrides: Partial<OnboardingStatus> = {}): OnboardingStatus {
   return {
     required: true,
-    complete: false,
     steps: {
       downloader: { done: false, hosted: false, selfHostedCount: 0 },
       indexer: { done: false, count: 0 },
       storage: { done: false, count: 0, healthyCount: 0 },
-      metadata: { done: true, configuredCount: 2 },
-      members: { done: false, count: 1 },
     },
     ...overrides,
   }
 }
 
+function steps(done: { indexer?: boolean; storage?: boolean; downloader?: boolean }) {
+  return {
+    downloader: { done: Boolean(done.downloader), hosted: Boolean(done.downloader), selfHostedCount: 0 },
+    indexer: { done: Boolean(done.indexer), count: done.indexer ? 1 : 0 },
+    storage: { done: Boolean(done.storage), count: done.storage ? 1 : 0, healthyCount: done.storage ? 1 : 0 },
+  }
+}
+
+const INDEXER = {
+  id: 'indexer-1',
+  description: null,
+  kind: 'knaben',
+  endpoint: 'https://api.knaben.ai/v1',
+  enabled: true,
+  builtIn: false,
+  priority: 1,
+  mediaKinds: ['video'],
+  healthStatus: 'unknown',
+  healthMessage: null,
+  healthCheckedAt: null,
+  createdAt: '2026-12-08T10:00:00.000Z',
+  updatedAt: '2026-12-08T10:00:00.000Z',
+}
+
+const STORAGE = {
+  id: 'storage-1',
+  name: 'Cloudflare R2',
+  kind: 's3',
+  endpoint: 'https://acct.r2.cloudflarestorage.com',
+  bucket: 'media',
+  region: 'auto',
+  prefix: null,
+  capacityBytes: null,
+  forcePathStyle: true,
+  credentialsConfigured: true,
+  healthStatus: 'offline',
+  healthMessage: 'Connection refused.',
+  healthCheckedAt: 1_766_000_000_000,
+  isDefault: true,
+  isEnabled: true,
+  createdAt: 1_766_000_000_000,
+  updatedAt: 1_766_000_000_000,
+}
+
+function editionResponse() {
+  return HttpResponse.json({
+    edition: 'community',
+    usage: [],
+    account: null,
+    manageUrl: null,
+    proPurchaseUrl: null,
+    hostedPurchaseUrl: null,
+    license: null,
+    hostedDownload: {
+      period: '2026-12',
+      resetsAt: '2027-01-01T00:00:00Z',
+      downloadedBytes: 0,
+      uploadedBytes: 0,
+      usedBytes: 0,
+      available: false,
+      allowanceBytes: null,
+      concurrentTasks: null,
+      refusal: null,
+      failure: null,
+    },
+  })
+}
+
 describe('OnboardingPage', () => {
   it('offers official hosted download via cloud account first and lets the admin switch to self-hosted [spec: instance/onboarding-downloader-prefers-hosted]', async () => {
     server.use(
-      http.get('/api/onboarding', () => HttpResponse.json(onboardingStatus())),
-      http.get('/api/edition', () =>
-        HttpResponse.json({
-          edition: 'community',
-          usage: [],
-          account: null,
-          manageUrl: null,
-          proPurchaseUrl: null,
-          hostedPurchaseUrl: null,
-          license: null,
-          hostedDownload: {
-            period: '2026-12',
-            resetsAt: '2027-01-01T00:00:00Z',
-            downloadedBytes: 0,
-            uploadedBytes: 0,
-            usedBytes: 0,
-            available: false,
-            allowanceBytes: null,
-            concurrentTasks: null,
-            refusal: null,
-            failure: null,
-          },
-        }),
+      http.get('/api/onboarding', () =>
+        HttpResponse.json(onboardingStatus({ steps: steps({ indexer: true, storage: true }) })),
       ),
+      http.get('/api/edition', editionResponse),
       http.get('/api/downloaders', () => HttpResponse.json({ items: [] })),
     )
 
@@ -63,45 +108,183 @@ describe('OnboardingPage', () => {
     expect(screen.getByRole('button', { name: 'Add node' })).toBeVisible()
   })
 
-  it('shows a reopen onboarding prompt on Admin Overview until setup is complete [spec: instance/onboarding-reopen-from-admin]', async () => {
+  it('walks only the indexer, storage, and downloader steps [spec: instance/onboarding-steps-in-order]', async () => {
     server.use(
-      http.get('/api/onboarding', () =>
-        HttpResponse.json(
-          onboardingStatus({
-            required: false,
-            complete: false,
-            steps: {
-              downloader: { done: true, hosted: true, selfHostedCount: 0 },
-              indexer: { done: true, count: 1 },
-              storage: { done: true, count: 1, healthyCount: 1 },
-              metadata: { done: true, configuredCount: 2 },
-              members: { done: false, count: 1 },
-            },
-          }),
-        ),
-      ),
-      http.get('/api/config', () =>
-        HttpResponse.json({
-          tmdb: { connection: 'proxy', proxyAvailable: true, configured: true, language: 'en-US' },
-          musicbrainz: { connection: 'proxy', proxyAvailable: true, configured: true },
-          openlibrary: { connection: 'direct', proxyAvailable: false, configured: true },
-        }),
-      ),
-      http.get('/api/media-sources', () => HttpResponse.json({ items: [] })),
-      http.get('/api/indexers', () => HttpResponse.json({ items: [] })),
+      http.get('/api/onboarding', () => HttpResponse.json(onboardingStatus())),
+      http.get('/api/edition', editionResponse),
       http.get('/api/downloaders', () => HttpResponse.json({ items: [] })),
-      http.get('/api/storages', () => HttpResponse.json({ items: [] })),
-      http.get('/api/storage-usage', () =>
-        HttpResponse.json({ storages: [], library: { movies: 0, series: 0, episodes: 0 } }),
-      ),
-      http.get('/api/members', () => HttpResponse.json({ items: [] })),
-      http.get('/api/storage-scans', () => HttpResponse.json({ items: [] })),
-      http.get('/api/node-tasks', () => HttpResponse.json({ items: [], pagination: { total: 0 } })),
     )
 
-    renderApp('/admin', { role: 'admin' })
+    renderApp('/onboarding', { role: 'admin' })
 
-    const link = await screen.findByRole('link', { name: 'Continue setup' })
-    expect(link).toHaveAttribute('href', '/onboarding')
+    const steps = await screen.findAllByRole('listitem')
+    const labels = steps.map((item) => item.textContent)
+    expect(labels.some((label) => label?.includes('Downloader'))).toBe(true)
+    expect(labels.some((label) => label?.includes('Storage'))).toBe(true)
+    expect(labels.some((label) => label?.includes('Metadata'))).toBe(false)
+    expect(labels.some((label) => label?.includes('Members'))).toBe(false)
+    expect(screen.getByText('Step 1 of 3')).toBeVisible()
+  })
+
+  it('shows the ready panel once all three steps are done', async () => {
+    server.use(
+      http.get('/api/onboarding', () => HttpResponse.json(onboardingStatus({ required: false }))),
+      http.get('/api/indexers', () => HttpResponse.json({ items: [] })),
+      http.get('/api/storages', () => HttpResponse.json({ items: [] })),
+      http.get('/api/downloaders', () => HttpResponse.json({ items: [] })),
+    )
+
+    renderApp('/onboarding', { role: 'admin' })
+
+    expect(await screen.findByText('Your instance is ready')).toBeVisible()
+    expect(screen.getByRole('link', { name: /Request your first title/ })).toHaveAttribute('href', '/films/discover')
+    expect(screen.queryByText('Step 1 of 3')).not.toBeInTheDocument()
+  })
+
+  it('resumes at the first step that is not done yet', async () => {
+    server.use(
+      http.get('/api/onboarding', () => HttpResponse.json(onboardingStatus({ steps: steps({ indexer: true }) }))),
+      http.get('/api/edition', editionResponse),
+      http.get('/api/downloaders', () => HttpResponse.json({ items: [] })),
+    )
+
+    renderApp('/onboarding', { role: 'admin' })
+
+    expect(await screen.findByRole('heading', { name: 'Add a storage' })).toBeVisible()
+    expect(screen.getByText('Step 2 of 3')).toBeVisible()
+  })
+
+  it('locks the steps after the one being configured [spec: instance/onboarding-steps-in-order]', async () => {
+    server.use(
+      http.get('/api/onboarding', () => HttpResponse.json(onboardingStatus())),
+      http.get('/api/edition', editionResponse),
+      http.get('/api/downloaders', () => HttpResponse.json({ items: [] })),
+    )
+
+    renderApp('/onboarding', { role: 'admin' })
+
+    expect(await screen.findByRole('heading', { name: 'Add an indexer' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Indexer' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Storage' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Downloader' })).toBeDisabled()
+  })
+
+  it('opens a step once every step before it is done', async () => {
+    server.use(
+      http.get('/api/onboarding', () => HttpResponse.json(onboardingStatus({ steps: steps({ indexer: true }) }))),
+      http.get('/api/edition', editionResponse),
+      http.get('/api/downloaders', () => HttpResponse.json({ items: [] })),
+    )
+
+    renderApp('/onboarding', { role: 'admin' })
+
+    expect(await screen.findByRole('heading', { name: 'Add a storage' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Indexer' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Downloader' })).toBeDisabled()
+  })
+
+  it('clamps a link to a later step back to the last open one', async () => {
+    server.use(
+      http.get('/api/onboarding', () => HttpResponse.json(onboardingStatus())),
+      http.get('/api/edition', editionResponse),
+      http.get('/api/downloaders', () => HttpResponse.json({ items: [] })),
+    )
+
+    renderApp('/onboarding?step=downloader', { role: 'admin' })
+
+    expect(await screen.findByRole('heading', { name: 'Add an indexer' })).toBeVisible()
+    expect(screen.getByText('Step 1 of 3')).toBeVisible()
+  })
+
+  it('lists the indexers and storages already added [spec: instance/onboarding-shows-what-is-configured]', async () => {
+    server.use(
+      http.get('/api/onboarding', () =>
+        HttpResponse.json(onboardingStatus({ steps: steps({ indexer: true, storage: true }) })),
+      ),
+      http.get('/api/edition', editionResponse),
+      http.get('/api/indexers', () => HttpResponse.json({ items: [INDEXER] })),
+      http.get('/api/storages', () => HttpResponse.json({ items: [STORAGE] })),
+      http.get('/api/downloaders', () => HttpResponse.json({ items: [] })),
+    )
+
+    renderApp('/onboarding?step=indexer', { role: 'admin' })
+
+    expect(await screen.findByText('Knaben')).toBeVisible()
+    expect(screen.getByText('https://api.knaben.ai/v1')).toBeVisible()
+    expect(screen.getByText('Not checked')).toBeVisible()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Storage' }))
+
+    expect(await screen.findByText('Cloudflare R2')).toBeVisible()
+    expect(screen.getByText('S3-compatible · media · acct.r2.cloudflarestorage.com')).toBeVisible()
+    expect(screen.getByText('Unhealthy')).toBeVisible()
+  })
+
+  it('re-checks a configured indexer in place [spec: instance/onboarding-rechecks-health]', async () => {
+    let probed = false
+    server.use(
+      http.get('/api/onboarding', () => HttpResponse.json(onboardingStatus({ steps: steps({ indexer: true }) }))),
+      http.get('/api/edition', editionResponse),
+      http.get('/api/indexers', () =>
+        HttpResponse.json({
+          items: probed ? [{ ...INDEXER, healthStatus: 'online' }] : [INDEXER],
+        }),
+      ),
+      http.get('/api/indexers/indexer-1/health', () => {
+        probed = true
+        return HttpResponse.json({ status: 'online', message: null, checkedAt: '2026-12-08T12:00:00.000Z' })
+      }),
+      http.get('/api/downloaders', () => HttpResponse.json({ items: [] })),
+    )
+
+    renderApp('/onboarding?step=indexer', { role: 'admin' })
+
+    expect(await screen.findByText('Not checked')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
+    expect(await screen.findByText('Healthy')).toBeVisible()
+  })
+
+  it('explains a Pro limit instead of printing the refusal [spec: instance/onboarding-steps-in-order]', async () => {
+    server.use(
+      http.get('/api/onboarding', () => HttpResponse.json(onboardingStatus({ steps: steps({}) }))),
+      http.get('/api/edition', editionResponse),
+      http.get('/api/indexers', () => HttpResponse.json({ items: [] })),
+      http.post('/api/indexers', () =>
+        HttpResponse.json(
+          {
+            type: 'http://localhost/problems/pro-required',
+            title: 'Airtrove Pro required',
+            status: 403,
+            detail: 'Community allows 1 of indexers; Pro allows more.',
+            limit: 'indexers',
+          },
+          { status: 403 },
+        ),
+      ),
+      http.get('/api/downloaders', () => HttpResponse.json({ items: [] })),
+    )
+
+    renderApp('/onboarding?step=indexer', { role: 'admin' })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add indexer' }))
+
+    expect(await screen.findByRole('heading', { name: 'Indexer limit reached' })).toBeVisible()
+    expect(screen.queryByText(/Community allows 1 of indexers/)).not.toBeInTheDocument()
+  })
+
+  it('continues to the next step from a finished one', async () => {
+    server.use(
+      http.get('/api/onboarding', () =>
+        HttpResponse.json(onboardingStatus({ steps: steps({ indexer: true, storage: true }) })),
+      ),
+      http.get('/api/edition', editionResponse),
+      http.get('/api/downloaders', () => HttpResponse.json({ items: [] })),
+    )
+
+    renderApp('/onboarding?step=storage', { role: 'admin' })
+
+    expect(await screen.findByText('1 storage configured (1 healthy).')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(await screen.findByRole('heading', { name: 'Choose a downloader' })).toBeVisible()
   })
 })

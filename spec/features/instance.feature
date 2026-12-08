@@ -71,11 +71,25 @@ Feature: Instance
     Then the official hosted downloader via cloud account connection is offered first
     And they can switch to joining a self-hosted download node instead
 
-  @instance/onboarding-reopen-from-admin @web
-  Scenario: An administrator can reopen onboarding from Admin until setup is complete
-    Given an administrator who finished the required steps but has not finished all optional setup steps yet
-    When they open Admin › Overview
-    Then a prompt offers to reopen the onboarding checklist
+  @instance/onboarding-steps-in-order @web
+  Scenario: Onboarding walks the administrator through the indexer, the storage, and the downloader in that order
+    Given a new instance with none of the three steps configured
+    When the administrator opens the onboarding page
+    Then the indexer step is open and the steps after it cannot be opened
+    And a step opens only once every step before it is done, so onboarding only moves forwards or back
+
+  @instance/onboarding-shows-what-is-configured @web
+  Scenario: The onboarding page lists the indexers and storages the administrator has already added
+    Given an administrator who has finished the indexer and storage steps
+    When they open either step again
+    Then every enabled indexer is listed with its provider, its endpoint, and its connection state
+    And every enabled storage is listed with its name, kind, location, and connection state
+
+  @instance/onboarding-rechecks-health @web
+  Scenario: The administrator re-checks a configured indexer or storage from the onboarding page
+    Given an administrator looking at a configured indexer or storage on the onboarding page
+    When they ask to check it again
+    Then its connection is probed and its state on the page updates in place
 
   @instance/onboarding-required-until-ready @e2e
   Scenario: A new instance stays in onboarding until a downloader, an indexer, and a storage are configured
