@@ -41,7 +41,7 @@ import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
 
 const inputClass =
-  'h-9 w-full min-w-0 rounded-[9px] border border-line bg-ground px-3 font-medium text-[14px] text-ink outline-none placeholder:text-ink-3 focus-visible:border-ink-3'
+  'h-9 w-full min-w-0 rounded-[9px] border border-line bg-ground px-3 font-medium text-base mouse:text-[14px] text-ink outline-none placeholder:text-ink-3 focus-visible:border-ink-3'
 
 const SOURCE_NAMES: Record<SubtitleSourceId, string> = {
   assrt: '伪射手（assrt.net）',

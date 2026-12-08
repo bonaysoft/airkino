@@ -482,7 +482,7 @@ function SiteOriginRow({ settings }: { settings: InstanceSettings }) {
               value={origin}
               onChange={(event) => setOrigin(event.target.value)}
               aria-invalid={error ? true : undefined}
-              className="font-mono text-[13px]"
+              className="font-mono text-base mouse:text-[13px]"
               autoComplete="off"
               spellCheck={false}
             />
@@ -572,7 +572,7 @@ function MailRow({ settings }: { settings: InstanceSettings }) {
               value={from}
               onChange={(event) => setFrom(event.target.value)}
               aria-invalid={error ? true : undefined}
-              className="font-mono text-[13px]"
+              className="font-mono text-base mouse:text-[13px]"
               autoComplete="off"
               spellCheck={false}
             />
@@ -677,7 +677,7 @@ function TraktRow({ settings }: { settings: InstanceSettings }) {
                   id="trakt-client-id"
                   value={clientId}
                   onChange={(event) => setClientId(event.target.value)}
-                  className="font-mono text-[13px]"
+                  className="font-mono text-base mouse:text-[13px]"
                   autoComplete="off"
                   spellCheck={false}
                 />
@@ -692,7 +692,7 @@ function TraktRow({ settings }: { settings: InstanceSettings }) {
                   value={clientSecret}
                   placeholder={configured ? t('traktClientSecretKept') : undefined}
                   onChange={(event) => setClientSecret(event.target.value)}
-                  className="font-mono text-[13px]"
+                  className="font-mono text-base mouse:text-[13px]"
                   autoComplete="new-password"
                   spellCheck={false}
                 />

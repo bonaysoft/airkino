@@ -5,6 +5,10 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* A touch screen has no hover, so a phone keeps the 16px text that stops its browser zooming the
+   page in when a field is focused, at any width. */
+@custom-variant mouse (@media (hover: hover) and (pointer: fine));
+
 /*
  * Design tokens (DESIGN.md). One set of semantic tokens, two values: dark is the default,
  * `data-theme="light"` on <html> switches the page, and `data-theme="dark"` on an element keeps

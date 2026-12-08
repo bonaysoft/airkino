@@ -126,7 +126,7 @@ function CopyField({ label, value, onCopy }: { label: string; value: string; onC
         aria-label={label}
         value={value}
         onFocus={(event) => event.target.select()}
-        className="w-[min(300px,52vw)] min-w-0 truncate bg-transparent font-medium font-mono text-[13px] text-ink outline-none"
+        className="w-[min(300px,52vw)] min-w-0 truncate bg-transparent font-medium font-mono text-base mouse:text-[13px] text-ink outline-none"
       />
       <button type="button" className={smallButtonClassName} onClick={onCopy} disabled={!value}>
         <Copy aria-hidden="true" />
