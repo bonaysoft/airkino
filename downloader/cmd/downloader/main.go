@@ -5,7 +5,6 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"log/slog"
 	"os"
@@ -18,6 +17,8 @@ import (
 	"time"
 
 	"github.com/anacrolix/torrent"
+	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
 
 	"github.com/bonaysoft/airtrove/downloader/internal/cloud"
 	"github.com/bonaysoft/airtrove/downloader/internal/engine"
@@ -41,67 +42,131 @@ func embeddedVersion(raw []byte) string {
 	return file.Version
 }
 
+const (
+	defaultStateDir          = "/data/state"
+	defaultDownloadDir       = "/data/downloads"
+	defaultUploadConcurrency = 4
+	defaultPartSizeBytes     = int64(8 * 1024 * 1024)
+	defaultProgressInterval  = 2 * time.Second
+	defaultPingInterval      = 25 * time.Second
+)
+
 func main() {
-	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
-		Level: parseLogLevel(os.Getenv("LOG_LEVEL")),
-	}))
-	if len(os.Args) > 1 && os.Args[1] == "join" {
-		os.Exit(runJoin(os.Args[2:], logger))
+	if err := newRootCmd().Execute(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
-	os.Exit(runNode(logger))
 }
 
-func runJoin(args []string, logger *slog.Logger) int {
-	if len(args) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: downloader join <instance-url> <join-code>")
-		return 2
+func newRootCmd() *cobra.Command {
+	v := newViper()
+
+	root := &cobra.Command{
+		Use:           "downloader",
+		Short:         "Pure-outbound download node for Airtrove",
+		Version:       version,
+		Args:          cobra.NoArgs,
+		SilenceUsage:  true,
+		SilenceErrors: true,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			cfg, err := loadNodeConfig(cmd, v)
+			if err != nil {
+				return err
+			}
+			logger := newLogger(cfg.LogLevel)
+			ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+			defer stop()
+			if err := serve(ctx, cfg, logger); err != nil {
+				logger.Error("downloader stopped with error", "error", err)
+				return err
+			}
+			logger.Info("downloader stopped cleanly")
+			return nil
+		},
 	}
-	stateDir := envOrDefault("STATE_DIR", defaultStateDir)
-	key, err := node.LoadOrCreateKey(stateDir)
-	if err != nil {
-		logger.Error("failed to load the node key", "error", err)
-		return 1
-	}
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
-	attachment, err := node.Join(ctx, nil, key, args[0], args[1], nodeInfo(), time.Now())
-	if err != nil {
-		logger.Error("join failed", "instance", args[0], "error", err)
-		return 1
-	}
-	if err := node.OpenAttachments(stateDir).Save(attachment); err != nil {
-		logger.Error("failed to save the attachment", "error", err)
-		return 1
-	}
-	logger.Info("joined", "instance", attachment.InstanceURL, "downloaderId", attachment.DownloaderID, "node", key.Thumbprint())
-	return 0
+
+	pf := root.PersistentFlags()
+	pf.String("state-dir", defaultStateDir, "directory holding the node key and saved attachments [STATE_DIR]")
+	pf.String("log-level", "info", "log level: debug, info, warn, or error [LOG_LEVEL]")
+
+	f := root.Flags()
+	f.String("airtrove-url", "", "Airtrove instance URL to join on startup (requires --node-token) [AIRTROVE_URL]")
+	f.String("cloud-url", "", "hosted-download service endpoint (requires --node-token) [CLOUD_URL]")
+	f.String("node-token", "", "join code for --airtrove-url, or bearer token for --cloud-url [NODE_TOKEN]")
+	f.String("download-dir", defaultDownloadDir, "temporary working directory for active downloads [DOWNLOAD_DIR]")
+	f.Float64("seed-ratio", 0, "stop seeding an archived torrent once it uploaded this many times its size (0: no ratio limit) [SEED_RATIO]")
+	f.Duration("seed-time", 0, "stop seeding an archived torrent after this long, e.g. 30m or 24h (0: no time limit) [SEED_TIME]")
+	f.Int("upload-concurrency", defaultUploadConcurrency, "concurrent multipart upload workers [UPLOAD_CONCURRENCY]")
+	f.Int64("part-size-bytes", defaultPartSizeBytes, "preferred multipart upload part size in bytes [PART_SIZE_BYTES]")
+	f.Duration("progress-interval", defaultProgressInterval, "minimum interval between task progress updates [PROGRESS_INTERVAL]")
+	f.Duration("ping-interval", defaultPingInterval, "WebSocket ping keepalive interval [PING_INTERVAL]")
+
+	_ = v.BindPFlags(pf)
+	_ = v.BindPFlags(f)
+
+	root.AddCommand(newJoinCmd(v))
+	return root
 }
 
-func runNode(logger *slog.Logger) int {
-	cfg, err := parseNodeConfig(os.Args[1:], os.Getenv)
-	if err != nil {
-		logger.Error("invalid configuration", "error", err)
-		return 1
+func newJoinCmd(v *viper.Viper) *cobra.Command {
+	return &cobra.Command{
+		Use:           "join <instance-url> <node-token>",
+		Short:         "Join this node to an Airtrove instance",
+		Args:          cobra.ExactArgs(2),
+		SilenceUsage:  true,
+		SilenceErrors: true,
+		RunE: func(_ *cobra.Command, args []string) error {
+			level, err := parseLogLevel(v.GetString("log-level"))
+			if err != nil {
+				return err
+			}
+			logger := newLogger(level)
+			stateDir := valueOr(v.GetString("state-dir"), defaultStateDir)
+			key, err := node.LoadOrCreateKey(stateDir)
+			if err != nil {
+				return fmt.Errorf("load the node key: %w", err)
+			}
+			ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+			defer stop()
+			attachment, err := node.Join(ctx, nil, key, args[0], args[1], nodeInfo(), time.Now())
+			if err != nil {
+				return fmt.Errorf("join %s: %w", args[0], err)
+			}
+			if err := node.OpenAttachments(stateDir).Save(attachment); err != nil {
+				return fmt.Errorf("save the attachment: %w", err)
+			}
+			logger.Info("joined", "instance", attachment.InstanceURL, "downloaderId", attachment.DownloaderID, "node", key.Thumbprint())
+			return nil
+		},
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
-	if err := serve(ctx, cfg, logger); err != nil {
-		logger.Error("downloader stopped with error", "error", err)
-		return 1
-	}
-	logger.Info("downloader stopped cleanly")
-	return 0
+}
+
+func newViper() *viper.Viper {
+	v := viper.New()
+	v.SetEnvKeyReplacer(strings.NewReplacer("-", "_"))
+	v.AutomaticEnv()
+	return v
+}
+
+func newLogger(level slog.Level) *slog.Logger {
+	return slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: level}))
+}
+
+type joinConfig struct {
+	InstanceURL string
+	Token       string
 }
 
 type nodeConfig struct {
 	StateDir          string
 	DownloadDir       string
+	LogLevel          slog.Level
 	UploadConcurrency int
 	PartSizeBytes     int64
 	ProgressInterval  time.Duration
 	PingInterval      time.Duration
 	Seed              engine.SeedPolicy
-	Join              string
+	Join              *joinConfig
 	Cloud             *cloud.Config
 
 	tuneSessions func(*sessions.Config)
@@ -109,28 +174,95 @@ type nodeConfig struct {
 	tuneTorrent  func(*torrent.ClientConfig)
 }
 
-func parseNodeConfig(args []string, getenv func(string) string) (nodeConfig, error) {
-	cfg := nodeConfig{
-		StateDir:          valueOr(getenv("STATE_DIR"), defaultStateDir),
-		DownloadDir:       valueOr(getenv("DOWNLOAD_DIR"), "/data/downloads"),
-		UploadConcurrency: envIntOrDefault(getenv, "UPLOAD_CONCURRENCY", 4),
-		PartSizeBytes:     envInt64OrDefault(getenv, "PART_SIZE_BYTES", 8*1024*1024),
-		ProgressInterval:  envDurationOrDefault(getenv, "PROGRESS_INTERVAL", 2*time.Second),
-		PingInterval:      envDurationOrDefault(getenv, "PING_INTERVAL", 25*time.Second),
-		Join:              getenv("JOIN_TOKENS"),
-	}
-	var err error
-	if cfg.Seed, err = parseSeedPolicy(args, getenv); err != nil {
-		return cfg, err
-	}
-	cloudCfg, ok, err := cloud.ParseConfig(getenv("CLOUD_URL"), getenv("NODE_TOKEN"))
+func loadNodeConfig(cmd *cobra.Command, v *viper.Viper) (nodeConfig, error) {
+	level, err := parseLogLevel(v.GetString("log-level"))
 	if err != nil {
-		return cfg, err
+		return nodeConfig{}, err
 	}
-	if ok {
-		cfg.Cloud = &cloudCfg
+	uploadConcurrency, err := readPositiveInt(cmd, v, "upload-concurrency", "UPLOAD_CONCURRENCY", defaultUploadConcurrency)
+	if err != nil {
+		return nodeConfig{}, err
 	}
+	partSizeBytes, err := readPositiveInt64(cmd, v, "part-size-bytes", "PART_SIZE_BYTES", defaultPartSizeBytes)
+	if err != nil {
+		return nodeConfig{}, err
+	}
+	progressInterval, err := readPositiveDuration(cmd, v, "progress-interval", "PROGRESS_INTERVAL", defaultProgressInterval)
+	if err != nil {
+		return nodeConfig{}, err
+	}
+	pingInterval, err := readPositiveDuration(cmd, v, "ping-interval", "PING_INTERVAL", defaultPingInterval)
+	if err != nil {
+		return nodeConfig{}, err
+	}
+	seedRatio, err := readNonNegativeFloat64(cmd, v, "seed-ratio", "SEED_RATIO")
+	if err != nil {
+		return nodeConfig{}, err
+	}
+	seedTime, err := readNonNegativeDuration(cmd, v, "seed-time", "SEED_TIME")
+	if err != nil {
+		return nodeConfig{}, err
+	}
+
+	cfg := nodeConfig{
+		StateDir:          valueOr(v.GetString("state-dir"), defaultStateDir),
+		DownloadDir:       valueOr(v.GetString("download-dir"), defaultDownloadDir),
+		LogLevel:          level,
+		UploadConcurrency: uploadConcurrency,
+		PartSizeBytes:     partSizeBytes,
+		ProgressInterval:  progressInterval,
+		PingInterval:      pingInterval,
+		Seed:              engine.SeedPolicy{Ratio: seedRatio, Time: seedTime},
+	}
+
+	airtroveURL := strings.TrimSpace(v.GetString("airtrove-url"))
+	cloudURL := strings.TrimSpace(v.GetString("cloud-url"))
+	nodeToken := strings.TrimSpace(v.GetString("node-token"))
+
+	if airtroveURL != "" && cloudURL != "" {
+		return cfg, errors.New("AIRTROVE_URL and CLOUD_URL cannot be set together")
+	}
+	switch {
+	case airtroveURL != "":
+		if nodeToken == "" {
+			return cfg, errors.New("AIRTROVE_URL and NODE_TOKEN must be set together")
+		}
+		normalized, err := node.NormalizeInstanceURL(airtroveURL)
+		if err != nil {
+			return cfg, fmt.Errorf("AIRTROVE_URL: %w", err)
+		}
+		cfg.Join = &joinConfig{InstanceURL: normalized, Token: nodeToken}
+	case cloudURL != "":
+		cloudCfg, ok, err := cloud.ParseConfig(cloudURL, nodeToken)
+		if err != nil {
+			return cfg, err
+		}
+		if ok {
+			cfg.Cloud = &cloudCfg
+		}
+	case nodeToken != "":
+		return cfg, errors.New("NODE_TOKEN requires either AIRTROVE_URL or CLOUD_URL")
+	}
+
 	return cfg, nil
+}
+
+func parseNodeConfig(args []string) (nodeConfig, error) {
+	var parsed nodeConfig
+	cmd := newRootCmd()
+	v := newViper()
+	_ = v.BindPFlags(cmd.PersistentFlags())
+	_ = v.BindPFlags(cmd.Flags())
+	cmd.RunE = func(c *cobra.Command, _ []string) error {
+		var err error
+		parsed, err = loadNodeConfig(c, v)
+		return err
+	}
+	cmd.SetArgs(args)
+	if err := cmd.Execute(); err != nil {
+		return nodeConfig{}, err
+	}
+	return parsed, nil
 }
 
 func serve(ctx context.Context, cfg nodeConfig, logger *slog.Logger) error {
@@ -140,7 +272,7 @@ func serve(ctx context.Context, cfg nodeConfig, logger *slog.Logger) error {
 	}
 	attachments := node.OpenAttachments(cfg.StateDir)
 
-	joinFromEnv(ctx, key, attachments, cfg.Join, logger)
+	joinOnStart(ctx, key, attachments, cfg.Join, logger)
 
 	router, torrentEngine, err := newEngines(cfg.DownloadDir, cfg.Seed, cfg.ProgressInterval, cfg.tuneTorrent, logger)
 	if err != nil {
@@ -164,6 +296,7 @@ func serve(ctx context.Context, cfg nodeConfig, logger *slog.Logger) error {
 		cloudCfg.Key = key
 		cloudCfg.Attachments = attachments
 		cloudCfg.NodeInfo = nodeInfo()
+		cloudCfg.PingInterval = cfg.PingInterval
 		cloudCfg.Logger = logger
 		if cfg.tuneCloud != nil {
 			cfg.tuneCloud(&cloudCfg)
@@ -227,36 +360,27 @@ func serve(ctx context.Context, cfg nodeConfig, logger *slog.Logger) error {
 	return err
 }
 
-const defaultStateDir = "/data/state"
-
-func joinFromEnv(ctx context.Context, key *node.Key, attachments *node.Attachments, raw string, logger *slog.Logger) {
-	for _, token := range strings.Split(raw, ",") {
-		if strings.TrimSpace(token) == "" {
-			continue
-		}
-		instanceURL, joinCode, err := node.ParseJoinToken(token)
-		if err != nil {
-			logger.Error("invalid JOIN_TOKENS token", "error", err)
-			continue
-		}
-		if _, ok, err := attachments.ForInstance(instanceURL); err != nil {
-			logger.Error("failed to read attachments", "error", err)
-			continue
-		} else if ok {
-			logger.Info("already joined; skipping its JOIN_TOKENS token", "instance", instanceURL)
-			continue
-		}
-		attachment, err := node.Join(ctx, nil, key, instanceURL, joinCode, nodeInfo(), time.Now())
-		if err != nil {
-			logger.Error("join failed", "instance", instanceURL, "error", err)
-			continue
-		}
-		if err := attachments.Save(attachment); err != nil {
-			logger.Error("failed to save the attachment", "error", err)
-			continue
-		}
-		logger.Info("joined", "instance", instanceURL, "downloaderId", attachment.DownloaderID)
+func joinOnStart(ctx context.Context, key *node.Key, attachments *node.Attachments, join *joinConfig, logger *slog.Logger) {
+	if join == nil {
+		return
 	}
+	if _, ok, err := attachments.ForInstance(join.InstanceURL); err != nil {
+		logger.Error("failed to read attachments", "error", err)
+		return
+	} else if ok {
+		logger.Info("already joined; skipping AIRTROVE_URL join", "instance", join.InstanceURL)
+		return
+	}
+	attachment, err := node.Join(ctx, nil, key, join.InstanceURL, join.Token, nodeInfo(), time.Now())
+	if err != nil {
+		logger.Error("join failed", "instance", join.InstanceURL, "error", err)
+		return
+	}
+	if err := attachments.Save(attachment); err != nil {
+		logger.Error("failed to save the attachment", "error", err)
+		return
+	}
+	logger.Info("joined", "instance", join.InstanceURL, "downloaderId", attachment.DownloaderID)
 }
 
 func nodeInfo() node.NodeInfo {
@@ -281,36 +405,109 @@ func newEngines(downloadDir string, seed engine.SeedPolicy, progressInterval tim
 	}, torrentEngine, nil
 }
 
-func parseSeedPolicy(args []string, getenv func(string) string) (engine.SeedPolicy, error) {
-	var policy engine.SeedPolicy
-	if raw := strings.TrimSpace(getenv("SEED_RATIO")); raw != "" {
-		ratio, err := strconv.ParseFloat(raw, 64)
-		if err != nil {
-			return policy, fmt.Errorf("SEED_RATIO: %w", err)
+func readPositiveInt(cmd *cobra.Command, v *viper.Viper, key, envName string, fallback int) (int, error) {
+	var val int
+	if cmd.Flags().Changed(key) {
+		val = v.GetInt(key)
+	} else {
+		raw := strings.TrimSpace(v.GetString(key))
+		if raw == "" {
+			return fallback, nil
 		}
-		policy.Ratio = ratio
-	}
-	if raw := strings.TrimSpace(getenv("SEED_TIME")); raw != "" {
-		d, err := time.ParseDuration(raw)
+		parsed, err := strconv.Atoi(raw)
 		if err != nil {
-			return policy, fmt.Errorf("SEED_TIME: %w", err)
+			return 0, fmt.Errorf("%s: %w", envName, err)
 		}
-		policy.Time = d
+		val = parsed
 	}
-	flags := flag.NewFlagSet("downloader", flag.ContinueOnError)
-	flags.Float64Var(&policy.Ratio, "seed-ratio", policy.Ratio, "stop seeding an archived torrent once it uploaded this many times its size (0: no ratio limit) [SEED_RATIO]")
-	flags.DurationVar(&policy.Time, "seed-time", policy.Time, "stop seeding an archived torrent after this long, e.g. 30m or 24h (0: no time limit) [SEED_TIME]")
-	if err := flags.Parse(args); err != nil {
-		return policy, err
+	if val <= 0 {
+		return 0, fmt.Errorf("%s must be positive", envName)
 	}
-	if policy.Ratio < 0 || policy.Time < 0 {
-		return policy, errors.New("seed ratio and seed time must not be negative")
-	}
-	return policy, nil
+	return val, nil
 }
 
-func envOrDefault(key, fallback string) string {
-	return valueOr(os.Getenv(key), fallback)
+func readPositiveInt64(cmd *cobra.Command, v *viper.Viper, key, envName string, fallback int64) (int64, error) {
+	var val int64
+	if cmd.Flags().Changed(key) {
+		val = v.GetInt64(key)
+	} else {
+		raw := strings.TrimSpace(v.GetString(key))
+		if raw == "" {
+			return fallback, nil
+		}
+		parsed, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil {
+			return 0, fmt.Errorf("%s: %w", envName, err)
+		}
+		val = parsed
+	}
+	if val <= 0 {
+		return 0, fmt.Errorf("%s must be positive", envName)
+	}
+	return val, nil
+}
+
+func readPositiveDuration(cmd *cobra.Command, v *viper.Viper, key, envName string, fallback time.Duration) (time.Duration, error) {
+	var val time.Duration
+	if cmd.Flags().Changed(key) {
+		val = v.GetDuration(key)
+	} else {
+		raw := strings.TrimSpace(v.GetString(key))
+		if raw == "" {
+			return fallback, nil
+		}
+		parsed, err := time.ParseDuration(raw)
+		if err != nil {
+			return 0, fmt.Errorf("%s: %w", envName, err)
+		}
+		val = parsed
+	}
+	if val <= 0 {
+		return 0, fmt.Errorf("%s must be positive", envName)
+	}
+	return val, nil
+}
+
+func readNonNegativeFloat64(cmd *cobra.Command, v *viper.Viper, key, envName string) (float64, error) {
+	var val float64
+	if cmd.Flags().Changed(key) {
+		val = v.GetFloat64(key)
+	} else {
+		raw := strings.TrimSpace(v.GetString(key))
+		if raw == "" {
+			return 0, nil
+		}
+		parsed, err := strconv.ParseFloat(raw, 64)
+		if err != nil {
+			return 0, fmt.Errorf("%s: %w", envName, err)
+		}
+		val = parsed
+	}
+	if val < 0 {
+		return 0, fmt.Errorf("%s must not be negative", envName)
+	}
+	return val, nil
+}
+
+func readNonNegativeDuration(cmd *cobra.Command, v *viper.Viper, key, envName string) (time.Duration, error) {
+	var val time.Duration
+	if cmd.Flags().Changed(key) {
+		val = v.GetDuration(key)
+	} else {
+		raw := strings.TrimSpace(v.GetString(key))
+		if raw == "" {
+			return 0, nil
+		}
+		parsed, err := time.ParseDuration(raw)
+		if err != nil {
+			return 0, fmt.Errorf("%s: %w", envName, err)
+		}
+		val = parsed
+	}
+	if val < 0 {
+		return 0, fmt.Errorf("%s must not be negative", envName)
+	}
+	return val, nil
 }
 
 func valueOr(raw, fallback string) string {
@@ -320,39 +517,17 @@ func valueOr(raw, fallback string) string {
 	return fallback
 }
 
-func envIntOrDefault(getenv func(string) string, key string, fallback int) int {
-	v, err := strconv.Atoi(strings.TrimSpace(getenv(key)))
-	if err != nil || v <= 0 {
-		return fallback
-	}
-	return v
-}
-
-func envInt64OrDefault(getenv func(string) string, key string, fallback int64) int64 {
-	v, err := strconv.ParseInt(strings.TrimSpace(getenv(key)), 10, 64)
-	if err != nil || v <= 0 {
-		return fallback
-	}
-	return v
-}
-
-func envDurationOrDefault(getenv func(string) string, key string, fallback time.Duration) time.Duration {
-	d, err := time.ParseDuration(strings.TrimSpace(getenv(key)))
-	if err != nil || d <= 0 {
-		return fallback
-	}
-	return d
-}
-
-func parseLogLevel(raw string) slog.Level {
+func parseLogLevel(raw string) (slog.Level, error) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", "info":
+		return slog.LevelInfo, nil
 	case "debug":
-		return slog.LevelDebug
+		return slog.LevelDebug, nil
 	case "warn", "warning":
-		return slog.LevelWarn
+		return slog.LevelWarn, nil
 	case "error":
-		return slog.LevelError
+		return slog.LevelError, nil
 	default:
-		return slog.LevelInfo
+		return 0, fmt.Errorf("LOG_LEVEL %q must be debug, info, warn, or error", raw)
 	}
 }

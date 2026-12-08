@@ -29,19 +29,6 @@ func (e *JoinError) Error() string {
 	return fmt.Sprintf("join refused (HTTP %d, %s): %s", e.Status, e.Type, e.Detail)
 }
 
-func ParseJoinToken(token string) (instanceURL, joinCode string, err error) {
-	token = strings.TrimSpace(token)
-	instanceURL, joinCode, found := strings.Cut(token, "#")
-	if !found || joinCode == "" {
-		return "", "", fmt.Errorf("join token %q is not <instance-url>#<join-code>", redact(token))
-	}
-	instanceURL, err = normalizeInstanceURL(instanceURL)
-	if err != nil {
-		return "", "", err
-	}
-	return instanceURL, joinCode, nil
-}
-
 func Join(ctx context.Context, client *http.Client, key *Key, instanceURL, joinCode string, info NodeInfo, now time.Time) (Attachment, error) {
 	return join(ctx, client, key, instanceURL, "", map[string]any{"joinCode": strings.TrimSpace(joinCode)}, info, now, SourceManual)
 }
@@ -63,7 +50,7 @@ func JoinCloud(ctx context.Context, client *http.Client, key *Key, instanceURL, 
 }
 
 func join(ctx context.Context, client *http.Client, key *Key, instanceURL, endpoint string, credentials map[string]any, info NodeInfo, now time.Time, source string) (Attachment, error) {
-	instanceURL, err := normalizeInstanceURL(instanceURL)
+	instanceURL, err := NormalizeInstanceURL(instanceURL)
 	if err != nil {
 		return Attachment{}, err
 	}
@@ -136,17 +123,10 @@ func join(ctx context.Context, client *http.Client, key *Key, instanceURL, endpo
 	}, nil
 }
 
-func normalizeInstanceURL(raw string) (string, error) {
+func NormalizeInstanceURL(raw string) (string, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
 		return "", fmt.Errorf("instance URL %q must be an http(s) URL", raw)
 	}
 	return strings.TrimRight(u.Scheme+"://"+u.Host+u.Path, "/"), nil
-}
-
-func redact(token string) string {
-	if instance, _, found := strings.Cut(token, "#"); found {
-		return instance + "#…"
-	}
-	return "…"
 }

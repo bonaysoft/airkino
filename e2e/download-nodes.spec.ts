@@ -115,14 +115,17 @@ test('the join command an administrator copies joins a node, which shows online 
   await page.getByRole('link', { name: 'Add node' }).click()
   const panel = page.getByRole('region', { name: 'Add node' })
   const command = panel.locator('code')
-  await expect(command).toContainText(/JOIN_TOKENS='http:\/\/localhost:\d+#akj_[A-Za-z0-9_-]{43}'/u)
-  const joinToken = /JOIN_TOKENS='([^']+)'/u.exec((await command.textContent()) ?? '')?.[1] ?? ''
+  await expect(command).toContainText(/AIRTROVE_URL='http:\/\/localhost:\d+'/u)
+  await expect(command).toContainText(/NODE_TOKEN='akj_[A-Za-z0-9_-]{43}'/u)
+  const text = (await command.textContent()) ?? ''
+  const instanceUrl = /AIRTROVE_URL='([^']+)'/u.exec(text)?.[1] ?? ''
+  const nodeToken = /NODE_TOKEN='([^']+)'/u.exec(text)?.[1] ?? ''
   await panel.getByRole('button', { name: 'Run directly' }).click()
-  await expect(command).toHaveText(`JOIN_TOKENS='${joinToken}' ./downloader`)
+  await expect(command).toHaveText(`AIRTROVE_URL='${instanceUrl}' NODE_TOKEN='${nodeToken}' ./downloader`)
   await panel.getByRole('button', { name: 'Docker', exact: true }).click()
   await expect(panel.getByText('Waiting for the node to connect…')).toBeVisible()
 
-  const node = startAgent(rig.workDir, joinToken, rig.nodeLog)
+  const node = startAgent(rig.workDir, { instanceUrl, nodeToken }, rig.nodeLog)
   rig.defer(() => node.kill('SIGKILL'))
   await expect(panel).toBeHidden({ timeout: 60_000 })
   const joined = (
@@ -216,7 +219,7 @@ test('a restarted node continues its download and finishes archiving it [spec: d
     status: 'submitted',
     progress: { downloadBps: 0 },
   })
-  const restarted = startAgent(rig.workDir, '', rig.nodeLog)
+  const restarted = startAgent(rig.workDir, null, rig.nodeLog)
   rig.defer(() => restarted.kill('SIGKILL'))
   seeder.unthrottle()
 

@@ -782,18 +782,22 @@ func (r *recordingTransport) RoundTrip(req *http.Request) (*http.Response, error
 
 // [spec: downloads/nodes/no-cloud-without-config]
 func TestNodeWithoutCloudConfigNeverContactsACloud(t *testing.T) {
-	if cfg, err := parseNodeConfig(nil, env(map[string]string{})); err != nil || cfg.Cloud != nil {
+	setEnv(t, nil)
+	if cfg, err := parseNodeConfig(nil); err != nil || cfg.Cloud != nil {
 		t.Fatalf("no CLOUD_URL: cloud = %+v err=%v, want no channel", cfg.Cloud, err)
 	}
 	for _, vars := range []map[string]string{{"NODE_TOKEN": "t"}, {"CLOUD_URL": "https://cloud.example/v1/hosted-download"}, {"CLOUD_URL": "ftp://x", "NODE_TOKEN": "t"}} {
-		if _, err := parseNodeConfig(nil, env(vars)); err == nil {
+		setEnv(t, vars)
+		if _, err := parseNodeConfig(nil); err == nil {
 			t.Errorf("%v: want a configuration error", vars)
 		}
 	}
-	if cfg, err := parseNodeConfig(nil, env(map[string]string{"CLOUD_URL": "https://cloud.example/v1/hosted-download/", "NODE_TOKEN": "t"})); err != nil ||
+	setEnv(t, map[string]string{"CLOUD_URL": "https://cloud.example/v1/hosted-download/", "NODE_TOKEN": "t"})
+	if cfg, err := parseNodeConfig(nil); err != nil ||
 		cfg.Cloud == nil || cfg.Cloud.URL != "https://cloud.example/v1/hosted-download" || cfg.Cloud.Token != "t" {
 		t.Fatalf("CLOUD_URL and NODE_TOKEN: cloud = %+v err=%v", cfg.Cloud, err)
 	}
+	setEnv(t, nil)
 
 	recording := &recordingTransport{next: http.DefaultTransport, hosts: map[string]int{}}
 	http.DefaultTransport = recording
@@ -804,7 +808,7 @@ func TestNodeWithoutCloudConfigNeverContactsACloud(t *testing.T) {
 	inst.assignOnConnect = true
 	metered := true
 	startNode(t, nil, func(cfg *nodeConfig) {
-		cfg.Join = inst.srv.URL + "#" + testJoinCode
+		cfg.Join = &joinConfig{InstanceURL: inst.srv.URL, Token: testJoinCode}
 		tune := cfg.tuneSessions
 		cfg.tuneSessions = func(c *sessions.Config) {
 			tune(c)

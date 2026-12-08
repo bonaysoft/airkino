@@ -21,7 +21,6 @@ import {
   fromNow,
 } from '@/components/admin/admin-ui'
 import {
-  buildJoinToken,
   buildNodeInstallCommand,
   buildNodeUpdateCommand,
   compareVersions,
@@ -608,7 +607,7 @@ export function JoinPanel({
     onClose()
   }
 
-  const command = issued ? buildNodeInstallCommand(method, buildJoinToken(issued.code)) : null
+  const command = issued ? buildNodeInstallCommand(method, issued.code) : null
   return (
     <section aria-label={t('nodesAdd')} className={cn(adminCardClass, 'mb-3.5')}>
       <div className="mb-4 flex flex-wrap items-center gap-3">
