@@ -82,7 +82,9 @@ Password-reset and notification mail goes out through [Cloudflare Email Service]
 
 ### Updating
 
-Open your fork on GitHub and choose **Sync fork**. Workers Builds deploys the synced code and applies its migrations.
+Open your fork's **Actions** tab and enable workflows once to turn on automatic upgrades: the `Auto Upgrade` workflow checks daily for new minor and patch releases and pushes them to your fork, where Workers Builds deploys the release and applies its migrations. Major releases open a reminder issue instead so you can review breaking changes before upgrading.
+
+To update manually at any time, open your fork on GitHub and choose **Sync fork**, or run **Actions → Auto Upgrade** (with `allow_major` checked for a major release). If a release changes `.github/workflows/`, GitHub's default token cannot push workflow files; sync once from the repository page, or add a PAT with `repo` and `workflow` scopes as the `UPGRADE_TOKEN` secret.
 
 ### Editions
 
