@@ -65,6 +65,9 @@ Tests run on three tiers:
   routes and repos are exercised end-to-end against SQLite.
 - **E2E** — Playwright (`pnpm test:e2e`) drives the built app (SPA + Worker), with
   an instance of its own for each worker; see [AGENTS.md](AGENTS.md).
+  `node scripts/e2e-self-hosted-stack.mjs` runs the whole self-hosted pipeline with
+  Docker: a local Knaben test source, the `DownloaderHub` Durable Object, a real
+  `downloader/` container, a direct multipart upload to MinIO, and SHA-256 verification.
 
 Every suite writes a JUnit report under `reports/`, which is ignored.
 
