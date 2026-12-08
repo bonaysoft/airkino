@@ -357,17 +357,21 @@ describe('StoragesPage', () => {
         return HttpResponse.json(target, { headers: { ETag: `"storage-${target.id}-${target.updatedAt + 1}"` } })
       }),
     )
-    const popup = { closed: false }
-    const open = vi.spyOn(window, 'open').mockReturnValue(popup as Window)
+    const popup = { closed: false, location: { replace: vi.fn() } }
+    const open = vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window)
 
     renderApp('/admin/storages')
     fireEvent.click(await screen.findByRole('button', { name: 'More for Personal ZPan' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit storage' }))
     fireEvent.click(await screen.findByRole('button', { name: /re-authorize|重新授权/i }))
-    expect(open).toHaveBeenCalledWith(
-      `/api/storages/zpan/authorize?${new URLSearchParams({ endpoint: target.endpoint ?? '' })}`,
-      'zpan-authorization',
-      expect.any(String),
+    expect(open).toHaveBeenCalledWith('', 'zpan-authorization', expect.any(String))
+    await waitFor(() =>
+      expect(popup.location.replace).toHaveBeenCalledWith(
+        new URL(
+          `/api/storages/zpan/authorize?${new URLSearchParams({ endpoint: target.endpoint ?? '' })}`,
+          window.location.origin,
+        ).toString(),
+      ),
     )
 
     const post = (source: unknown) => {
@@ -384,6 +388,89 @@ describe('StoragesPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /save changes|保存更改/i }))
     await waitFor(() => expect(patchBody).toMatchObject({ credentials: { authorization: 'sealed-grant' } }))
+    open.mockRestore()
+  })
+
+  it('authorizes a Google Drive storage in a popup and creates it with the granted refresh token', async () => {
+    const created: StorageSummary = {
+      id: '01950000-0000-7000-8000-000000000098',
+      name: 'Google Drive',
+      kind: 'google_drive',
+      endpoint: 'https://www.googleapis.com',
+      bucket: 'root',
+      region: 'auto',
+      prefix: null,
+      capacityBytes: null,
+      forcePathStyle: true,
+      isDefault: true,
+      isEnabled: true,
+      credentialsConfigured: true,
+      healthStatus: 'online',
+      healthMessage: 'Connection check succeeded.',
+      healthCheckedAt: now,
+      createdAt: now,
+      updatedAt: now,
+    }
+    let startBody: unknown = null
+    let createBody: Record<string, unknown> | null = null
+    server.use(
+      ...storageExtras(),
+      http.get('/api/storages', () =>
+        HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 50, totalItems: 0, totalPages: 0 } }),
+      ),
+      http.post('/api/storages/google-drive/authorizations', async ({ request }) => {
+        startBody = await request.json()
+        return HttpResponse.json(
+          { authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth?state=s1' },
+          { status: 201 },
+        )
+      }),
+      http.post('/api/storages', async ({ request }) => {
+        createBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json(created, { status: 201 })
+      }),
+      http.get(`/api/storages/${created.id}/health`, () =>
+        HttpResponse.json({ status: 'online', message: 'Connection check succeeded.', checkedAt: now }),
+      ),
+    )
+    const popup = { closed: false, close: vi.fn(), location: { replace: vi.fn() } }
+    const open = vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window)
+
+    renderApp('/admin/storages')
+    const addButtons = await screen.findAllByRole('button', { name: 'Add storage' })
+    fireEvent.click(addButtons[0]!)
+    fireEvent.click(await screen.findByRole('button', { name: /Google Drive/ }))
+    fireEvent.change(screen.getByPlaceholderText('OAuth Client ID'), { target: { value: 'google-client-id' } })
+    fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'google-client-secret' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Authorize' }))
+
+    await waitFor(() =>
+      expect(popup.location.replace).toHaveBeenCalledWith('https://accounts.google.com/o/oauth2/v2/auth?state=s1'),
+    )
+    expect(startBody).toEqual({ clientId: 'google-client-id', clientSecret: 'google-client-secret' })
+
+    const message = new MessageEvent('message', {
+      origin: window.location.origin,
+      data: { type: 'google-drive-authorization', refreshToken: 'google-refresh-1', account: 'owner@example.test' },
+    })
+    Object.defineProperty(message, 'source', { value: popup })
+    window.dispatchEvent(message)
+
+    expect(await screen.findByText('Authorized as owner@example.test')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Finish & connect' }))
+
+    await waitFor(() => {
+      expect(createBody).toMatchObject({
+        name: 'Google Drive',
+        kind: 'google_drive',
+        credentials: {
+          clientId: 'google-client-id',
+          clientSecret: 'google-client-secret',
+          refreshToken: 'google-refresh-1',
+        },
+      })
+    })
     open.mockRestore()
   })
 

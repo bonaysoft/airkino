@@ -6,6 +6,7 @@ import { storedFileProxy } from './gateways/stored-file-proxy'
 import type { Storage } from './ports'
 import { createStoragesRepo } from './repos/storages'
 
+export { createGoogleDriveOAuth } from './gateways/google-drive-oauth'
 export { storageGateways } from './gateways/storages'
 export { createStoredFileAccessCache } from './gateways/stored-file-access-cache'
 export { createStoragesRepo } from './repos/storages'

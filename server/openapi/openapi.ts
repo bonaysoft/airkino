@@ -364,6 +364,8 @@ export function openapiDocument(config: { resourceUrl: string }) {
       '/storages/{storageId}/health': storageHealthPath(),
       '/storages/zpan/authorize': zpanAuthorizePath(),
       '/storages/zpan/callback': zpanCallbackPath(),
+      '/storages/google-drive/authorizations': googleDriveAuthorizationCollectionPath(),
+      '/storages/google-drive/callback': googleDriveCallbackPath(),
       '/downloaders/{downloaderId}/join-codes': downloaderJoinCodesPath(),
       '/downloaders/{downloaderId}/join-codes/{codeId}': downloaderJoinCodePath(),
       '/downloaders/{downloaderId}/nodes/{keyThumbprint}': downloaderNodePath(),
@@ -1340,11 +1342,11 @@ function sessionQueryParameters(operationId: string): object[] {
   return byOperation[operationId] ?? []
 }
 
-function queryParameter(name: string, schema: object, required = false) {
+function queryParameter(name: string, schema: Record<string, unknown>, required = false) {
   return { name, in: 'query', required, schema }
 }
 
-function pageParameters(pageSize: number, maxPageSize: number): object[] {
+function pageParameters(pageSize: number, maxPageSize: number): Record<string, unknown>[] {
   return [
     queryParameter('page', { type: 'integer', minimum: 1, default: 1 }),
     queryParameter('pageSize', { type: 'integer', minimum: 1, maximum: maxPageSize, default: pageSize }),
@@ -6385,6 +6387,23 @@ function schemas() {
         },
       },
     },
+    GoogleDriveAuthorizationInput: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['clientId', 'clientSecret'],
+      properties: {
+        clientId: { type: 'string', minLength: 1, maxLength: 512 },
+        clientSecret: { type: 'string', minLength: 1, maxLength: 512 },
+      },
+    },
+    GoogleDriveAuthorization: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['authorizationUrl'],
+      properties: {
+        authorizationUrl: { type: 'string', format: 'uri' },
+      },
+    },
     StorageHealth: {
       type: 'object',
       additionalProperties: false,
@@ -7829,6 +7848,65 @@ function zpanCallbackPath() {
   }
 }
 
+const googleDriveAuthorizationPage = {
+  description:
+    'A page that posts `{ type: "google-drive-authorization", refreshToken, account }`, or `{ type, error }` when the authorization failed, to the window that opened it, on this site’s origin only, and closes',
+  headers: headers(),
+  content: { 'text/html': { schema: { type: 'string' } } },
+}
+
+function googleDriveAuthorizationCollectionPath() {
+  return {
+    post: {
+      operationId: 'createGoogleDriveAuthorization',
+      summary: 'Start authorizing a Google account for a Google Drive storage',
+      description:
+        'Called by the storage form before it opens the consent page in a popup. Starts the authorization code flow with PKCE for the caller’s own OAuth client, keeps it in a sealed cookie, and answers with the page the browser continues at.',
+      tags: ['configuration'],
+      security: sessionSecurity,
+      'x-local-role': 'admin',
+      parameters,
+      requestBody: {
+        required: true,
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/GoogleDriveAuthorizationInput' } } },
+      },
+      responses: {
+        '201': {
+          ...success('#/components/schemas/GoogleDriveAuthorization'),
+          description: 'The authorization, which continues at the consent page in Location',
+          headers: { ...headers(), Location: { $ref: '#/components/headers/Location' } },
+        },
+        ...errors,
+      },
+    },
+  }
+}
+
+function googleDriveCallbackPath() {
+  return {
+    get: {
+      operationId: 'getGoogleDriveAuthorizationCallback',
+      summary: 'Finish authorizing a Google account for a Google Drive storage',
+      description:
+        'The OAuth redirect URI. Redeems the code for a refresh token and hands it to the storage form that started the authorization.',
+      tags: ['configuration'],
+      security: sessionSecurity,
+      'x-local-role': 'admin',
+      parameters: [
+        ...parameters,
+        queryParameter('code', { type: 'string' }),
+        queryParameter('state', { type: 'string' }),
+        queryParameter('error', { type: 'string' }),
+        queryParameter('error_description', { type: 'string' }),
+      ],
+      responses: {
+        '200': googleDriveAuthorizationPage,
+        ...errors,
+      },
+    },
+  }
+}
+
 function stremioAddonPath() {
   return {
     get: {
@@ -8420,7 +8498,7 @@ function downloadUploadCancellationPath() {
   }
 }
 
-function torrentProperties(nullableDateTime: object) {
+function torrentProperties(nullableDateTime: Record<string, unknown>) {
   return {
     id: { type: 'string', pattern: '^torrent:[0-9a-f]{64}$' },
     mediaKey: {

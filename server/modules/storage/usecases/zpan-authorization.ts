@@ -3,6 +3,7 @@ import { decryptConnectorPayload, encryptConnectorPayload } from '@server/module
 import type { StorageCredentialsInput } from '@shared/types/storage'
 import type { StorageDeps } from '../ports'
 import { type StorageSession, ZpanGrantError, type ZpanOAuth, type ZpanOAuthClient } from '../ports'
+import { randomToken, s256CodeChallenge, unsealTransaction } from './authorization-transaction'
 
 const AUTHORIZATION_TTL_MS = 10 * 60 * 1000
 const GRANT_TTL_MS = 60 * 60 * 1000
@@ -63,7 +64,7 @@ export async function startZpanAuthorization(
     client,
     redirectUri: input.redirectUri,
     state,
-    codeChallenge: await s256(codeVerifier),
+    codeChallenge: await s256CodeChallenge(codeVerifier),
   })
   const expiresAt = now + AUTHORIZATION_TTL_MS
   const transaction: ZpanAuthorizationTransaction = {
@@ -92,7 +93,7 @@ export async function completeZpanAuthorization(
 ): Promise<{ endpoint: string; authorization: string }> {
   const oauth = requireZpanOAuth(deps)
   const transaction = input.transaction
-    ? await unseal<ZpanAuthorizationTransaction>(secret, input.transaction, 'zpan-authorization')
+    ? await unsealTransaction<ZpanAuthorizationTransaction>(secret, input.transaction, 'zpan-authorization')
     : null
   if (!transaction || transaction.expiresAt < now) {
     throw new ZpanAuthorizationError('The ZPan authorization expired or was started elsewhere; start it again.')
@@ -130,7 +131,7 @@ export async function redeemZpanGrant(
   endpoint: string,
   now = Date.now(),
 ): Promise<StorageCredentialsInput> {
-  const grant = await unseal<ZpanGrant>(secret, authorization, 'zpan-grant')
+  const grant = await unsealTransaction<ZpanGrant>(secret, authorization, 'zpan-grant')
   if (!grant || grant.expiresAt < now) {
     throw new ZpanAuthorizationError('The ZPan authorization expired; authorize the storage again.')
   }
@@ -244,32 +245,4 @@ async function refreshZpanSession(
 function requireZpanOAuth(deps: Pick<StorageDeps, 'zpanOAuth'>): ZpanOAuth {
   if (!deps.zpanOAuth) throw new ResourceUnavailableError('ZPan OAuth is not configured.')
   return deps.zpanOAuth
-}
-
-async function unseal<T extends { purpose: string }>(
-  secret: string,
-  sealed: string,
-  purpose: T['purpose'],
-): Promise<T | null> {
-  try {
-    const value = (await decryptConnectorPayload(secret, sealed)) as T | null
-    return value && typeof value === 'object' && value.purpose === purpose ? value : null
-  } catch {
-    return null
-  }
-}
-
-function randomToken(): string {
-  return base64Url(crypto.getRandomValues(new Uint8Array(32)))
-}
-
-async function s256(verifier: string): Promise<string> {
-  return base64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))))
-}
-
-function base64Url(bytes: Uint8Array): string {
-  return btoa(String.fromCharCode(...bytes))
-    .replace(/\+/gu, '-')
-    .replace(/\//gu, '_')
-    .replace(/=+$/u, '')
 }

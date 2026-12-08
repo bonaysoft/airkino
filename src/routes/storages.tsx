@@ -31,8 +31,9 @@ import {
   spokenDay,
   storageCapacity,
 } from '@/components/admin/admin-ui'
+import { AuthorizationCancelled } from '@/components/admin/oauth-popup'
 import { type CapacityUnit, capacityBytesToInput, parseCapacityInput } from '@/components/admin/storage-presets'
-import { authorizeZpan, ZpanAuthorizationCancelled } from '@/components/admin/zpan-authorization'
+import { authorizeZpan } from '@/components/admin/zpan-authorization'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -839,7 +840,7 @@ function ZpanAuthorizationField({
     try {
       onAuthorized((await authorizeZpan(endpoint.trim())).authorization)
     } catch (cause) {
-      if (!(cause instanceof ZpanAuthorizationCancelled)) {
+      if (!(cause instanceof AuthorizationCancelled)) {
         setError(cause instanceof Error ? cause.message : t('storageHealthCheckFailed'))
       }
     } finally {

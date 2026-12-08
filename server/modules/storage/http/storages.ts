@@ -14,6 +14,11 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
 import { ZpanOAuthError } from '../ports'
 import {
+  completeGoogleDriveAuthorization,
+  GoogleDriveAuthorizationError,
+  startGoogleDriveAuthorization,
+} from '../usecases/google-drive-authorization'
+import {
   checkStorageHealth,
   createStorage,
   deleteStorage,
@@ -39,6 +44,13 @@ const listQuerySchema = z.object({
   page: z.coerce.number().int().positive().default(1),
   pageSize: z.coerce.number().int().min(1).max(50).default(20),
 })
+
+const googleDriveAuthorizationSchema = z
+  .object({
+    clientId: z.string().trim().min(1).max(512),
+    clientSecret: z.string().trim().min(1).max(512),
+  })
+  .strict()
 
 const credentialsSchema = z
   .object({
@@ -169,6 +181,54 @@ export const storageRoutes = new Hono<StorageEnv>()
 registerStorageRoutes(storageRoutes)
 
 function registerStorageRoutes(routes: Hono<StorageEnv>) {
+  routes.post('/storages/google-drive/authorizations', requireAdminMiddleware, async (c) => {
+    const body = await readJsonBody(c)
+    if (body === INVALID_JSON) return problem(c, 400, 'invalid-json', 'Request body must be valid JSON')
+    const parsed = googleDriveAuthorizationSchema.safeParse(body)
+    if (!parsed.success) return validationProblem(c, parsed.error, 'body')
+    const { appOrigin } = readResourceConfig(c.env)
+    const started = await startGoogleDriveAuthorization(c.get('deps'), credentialsSecret(c), {
+      clientId: parsed.data.clientId,
+      clientSecret: parsed.data.clientSecret,
+      redirectUri: googleDriveRedirectUri(appOrigin),
+    })
+    setCookie(c, GOOGLE_DRIVE_AUTHORIZATION_COOKIE, started.transaction, {
+      path: GOOGLE_DRIVE_COOKIE_PATH,
+      httpOnly: true,
+      secure: appOrigin.startsWith('https:'),
+      sameSite: 'Lax',
+      maxAge: Math.floor((started.expiresAt - Date.now()) / 1000),
+    })
+    c.header('Location', started.authorizationUrl)
+    c.header('Cache-Control', 'no-store')
+    return c.json({ authorizationUrl: started.authorizationUrl }, 201)
+  })
+
+  routes.get('/storages/google-drive/callback', requireAdminMiddleware, async (c) => {
+    const { appOrigin } = readResourceConfig(c.env)
+    const transaction = getCookie(c, GOOGLE_DRIVE_AUTHORIZATION_COOKIE)
+    deleteCookie(c, GOOGLE_DRIVE_AUTHORIZATION_COOKIE, { path: GOOGLE_DRIVE_COOKIE_PATH })
+    try {
+      const granted = await completeGoogleDriveAuthorization(c.get('deps'), credentialsSecret(c), {
+        transaction,
+        state: c.req.query('state'),
+        code: c.req.query('code'),
+        error: c.req.query('error'),
+        errorDescription: c.req.query('error_description'),
+        redirectUri: googleDriveRedirectUri(appOrigin),
+      })
+      return authorizationPage(c, appOrigin, GOOGLE_DRIVE_AUTHORIZATION_CHANNEL, 'Google authorization', {
+        type: GOOGLE_DRIVE_AUTHORIZATION_CHANNEL,
+        ...granted,
+      })
+    } catch (error) {
+      return authorizationPage(c, appOrigin, GOOGLE_DRIVE_AUTHORIZATION_CHANNEL, 'Google authorization', {
+        type: GOOGLE_DRIVE_AUTHORIZATION_CHANNEL,
+        error: googleDriveAuthorizationFailure(error),
+      })
+    }
+  })
+
   routes.get('/storages/zpan/authorize', requireAdminMiddleware, async (c) => {
     const { appOrigin } = readResourceConfig(c.env)
     try {
@@ -185,7 +245,7 @@ function registerStorageRoutes(routes: Hono<StorageEnv>) {
       })
       return c.redirect(started.authorizationUrl, 302)
     } catch (error) {
-      return zpanAuthorizationResult(c, appOrigin, { error: authorizationFailure(error) })
+      return zpanAuthorizationResult(c, appOrigin, { error: zpanAuthorizationFailure(error) })
     }
   })
 
@@ -204,7 +264,7 @@ function registerStorageRoutes(routes: Hono<StorageEnv>) {
       })
       return zpanAuthorizationResult(c, appOrigin, completed)
     } catch (error) {
-      return zpanAuthorizationResult(c, appOrigin, { error: authorizationFailure(error) })
+      return zpanAuthorizationResult(c, appOrigin, { error: zpanAuthorizationFailure(error) })
     }
   })
 
@@ -331,21 +391,38 @@ function registerStorageRoutes(routes: Hono<StorageEnv>) {
 
 const ZPAN_AUTHORIZATION_COOKIE = 'zpan_authorization'
 const ZPAN_COOKIE_PATH = '/api/storages/zpan'
+const GOOGLE_DRIVE_AUTHORIZATION_COOKIE = 'google_drive_authorization'
+const GOOGLE_DRIVE_AUTHORIZATION_CHANNEL = 'google-drive-authorization'
+const GOOGLE_DRIVE_COOKIE_PATH = '/api/storages/google-drive'
 
 function zpanRedirectUri(appOrigin: string): string {
   return `${appOrigin}/api/storages/zpan/callback`
 }
 
-function authorizationFailure(error: unknown): string {
+function googleDriveRedirectUri(appOrigin: string): string {
+  return `${appOrigin}/api/storages/google-drive/callback`
+}
+
+function zpanAuthorizationFailure(error: unknown): string {
   if (error instanceof ZpanAuthorizationError || error instanceof ZpanOAuthError) return error.message
+  logAuthorizationFailure('storage.zpan.authorization.failed', error)
+  return 'The ZPan authorization could not be completed.'
+}
+
+function googleDriveAuthorizationFailure(error: unknown): string {
+  if (error instanceof GoogleDriveAuthorizationError) return error.message
+  logAuthorizationFailure('storage.google-drive.authorization.failed', error)
+  return 'The Google authorization could not be completed.'
+}
+
+function logAuthorizationFailure(event: string, error: unknown): void {
   console.error(
     JSON.stringify({
-      event: 'storage.zpan.authorization.failed',
+      event,
       errorClass: error instanceof Error ? error.name : 'UnknownError',
       message: error instanceof Error ? error.message : String(error),
     }),
   )
-  return 'The ZPan authorization could not be completed.'
 }
 
 function zpanAuthorizationResult(
@@ -353,13 +430,25 @@ function zpanAuthorizationResult(
   appOrigin: string,
   result: { endpoint: string; authorization: string } | { error: string },
 ) {
-  const message = { type: 'zpan-authorization', ...result }
+  return authorizationPage(c, appOrigin, 'zpan-authorization', 'ZPan authorization', {
+    type: 'zpan-authorization',
+    ...result,
+  })
+}
+
+function authorizationPage(
+  c: Context<StorageEnv>,
+  appOrigin: string,
+  channel: string,
+  title: string,
+  message: { type: string; error?: string },
+) {
   const json = JSON.stringify(message).replace(/</gu, '\\u003c')
-  const text = 'error' in result ? result.error : 'Airtrove is authorized. You can close this window.'
+  const text = message.error ?? 'Airtrove is authorized. You can close this window.'
   c.header('Cache-Control', 'no-store')
   c.header('Referrer-Policy', 'no-referrer')
   return c.html(
-    `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ZPan authorization</title></head><body style="font-family:system-ui,sans-serif;padding:24px"><p>${escapeHtml(text)}</p><script>(function(){var m=${json};try{var c=new BroadcastChannel('zpan-authorization');c.postMessage(m);c.close();}catch(e){}if(window.opener){window.opener.postMessage(m,${JSON.stringify(appOrigin)});}window.close();})();</script></body></html>`,
+    `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(title)}</title></head><body style="font-family:system-ui,sans-serif;padding:24px"><p>${escapeHtml(text)}</p><script>(function(){var m=${json};try{var c=new BroadcastChannel(${JSON.stringify(channel)});c.postMessage(m);c.close();}catch(e){}if(window.opener){window.opener.postMessage(m,${JSON.stringify(appOrigin)});}window.close();})();</script></body></html>`,
   )
 }
 
