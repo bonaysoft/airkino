@@ -436,12 +436,6 @@ export interface ComposedMusicSearch {
 }
 
 export interface MusicProvider {
-  search(
-    source: MusicSourceTargets,
-    input: MusicSearchInput,
-    artworkLimit?: number,
-    options?: MetadataReadOptions,
-  ): Promise<MusicSearchPage>
   details(source: MusicSourceTargets, mediaKey: string): Promise<MusicAlbumDetails>
   album(source: MusicSourceTargets, mediaKey: string): Promise<MusicAlbumOverview>
   artist(
@@ -461,18 +455,6 @@ export interface MusicProvider {
     input: { title: string; artist: string | null },
   ): Promise<RecordingCandidate[]>
   probe(target: SourceTarget): Promise<void>
-  searchArtists(
-    source: MusicSourceTargets,
-    query: string,
-    artworkLimit?: number,
-    options?: MetadataReadOptions,
-  ): Promise<MusicSearchResults<MusicArtistSearchItem>>
-  searchSongs(
-    source: MusicSourceTargets,
-    query: string,
-    artworkLimit?: number,
-    options?: MetadataReadOptions,
-  ): Promise<MusicSearchResults<MusicSongSearchItem>>
 }
 
 export interface ImdbTitle {

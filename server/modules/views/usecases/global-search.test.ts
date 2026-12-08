@@ -35,10 +35,10 @@ it('enriches only preview rows with availability in the all stream and preserves
     userSettings: createMemoryUserSettings(),
     mediaSourcesRepo: { findEnabled: mediaSource },
     mediaProvider: { searchPage: media, searchPeople: async () => [] },
-    musicProvider: {
-      search: async () => ({ results: [] }),
-      searchArtists: async () => ({ items: [] }),
-      searchSongs: async () => ({ items: [] }),
+    composedMusicSearch: {
+      albums: async () => ({ results: [], page: 1, totalResults: 0, totalPages: 0 }),
+      artists: async () => ({ items: [] }),
+      songs: async () => ({ items: [] }),
     },
     composedBooks: {
       read: async () => ({ items: [], pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 } }),

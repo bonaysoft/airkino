@@ -27,7 +27,7 @@ export function startGlobalSearch(
   let screen: ReturnType<typeof resolveSourceTarget> | undefined
   const screenTarget = () =>
     (screen ??= resolveSourceTarget(deps, 'tmdb', { userId: viewer.userId, language }, options))
-  const music = musicSearch(deps, options, enrichmentLimit)
+  const music = musicSearch(deps, options)
 
   const searches = {
     media: async () => {

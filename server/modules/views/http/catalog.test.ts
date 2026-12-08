@@ -207,8 +207,23 @@ function fixture(overrides: Partial<Deps> = {}) {
         totalPages: 2,
       })),
     },
+    composedMusicSearch: {
+      albums: vi.fn(
+        async (_input: {
+          q?: string
+          artist?: string
+          title?: string
+          genre?: string
+          releaseType?: string
+          year?: string
+          page?: number
+          pageSize?: number
+        }) => ({ results: [album], page: 1, totalResults: 99, totalPages: 5, degraded: false }),
+      ),
+      artists: vi.fn(async () => ({ items: [] })),
+      songs: vi.fn(async () => ({ items: [] })),
+    },
     musicProvider: {
-      search: vi.fn(async () => ({ results: [album], page: 1, totalResults: 99, totalPages: 5 })),
       details: vi.fn(async () => albumDetails),
       album: vi.fn(async () => {
         const { media: _media, aliases: _aliases, preferredRelease: _preferred, ...summary } = albumDetails
@@ -575,10 +590,9 @@ describe('catalog resources and parent relationships', () => {
   it('exposes filters on album collections and omits invented totals', async () => {
     const { request, deps } = fixture()
     const response = await request('/api/catalog/albums?genre=jazz&year=2024&releaseType=ep&pageSize=25')
-    expect(deps.musicProvider.search.mock.calls[0]).toEqual([
-      expect.objectContaining({ musicbrainz: expect.objectContaining({ baseUrl: 'https://musicbrainz.org/ws/2' }) }),
-      expect.objectContaining({ genre: 'jazz', year: '2024', releaseType: 'ep', pageSize: 25 }),
-    ])
+    expect(deps.composedMusicSearch.albums.mock.calls[0][0]).toEqual(
+      expect.objectContaining({ genre: 'jazz', year: '2024', releaseType: 'ep', page: 1, pageSize: 25 }),
+    )
     expect(await response.json()).toMatchObject({ pagination: { page: 1, pageSize: 25 } })
     expect((await request('/api/catalog/albums?mode=popular')).status).toBe(422)
   })
@@ -603,7 +617,7 @@ describe('catalog resources and parent relationships', () => {
   it('rejects a 257-character album query before calling the provider', async () => {
     const { request, deps } = fixture()
     expect((await request(`/api/catalog/albums?q=${'a'.repeat(257)}`)).status).toBe(400)
-    expect(deps.musicProvider.search).not.toHaveBeenCalled()
+    expect(deps.composedMusicSearch.albums).not.toHaveBeenCalled()
   })
 
   it('publishes chart definitions and validates their periods and entry types', async () => {
