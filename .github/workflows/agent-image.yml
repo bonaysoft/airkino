@@ -19,6 +19,8 @@ concurrency:
 
 jobs:
   publish:
+    # Only the upstream repository publishes the image; a self-hoster's fork does not.
+    if: github.repository == 'bonaysoft/airtrove'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

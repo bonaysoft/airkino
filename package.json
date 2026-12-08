@@ -10,7 +10,7 @@
     "dev": "vite dev",
     "dev:admin": "tsx --env-file-if-exists=.dev.vars scripts/dev-admin.ts",
     "build": "vite build",
-    "deploy": "pnpm run build && pnpm db:migrate:remote && wrangler deploy",
+    "deploy": "pnpm run build && node scripts/ensure-cloudflare-resources.mjs && pnpm db:migrate:remote && wrangler deploy",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
     "db:generate": "drizzle-kit generate && node scripts/prune-snapshots.mjs",

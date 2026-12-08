@@ -71,31 +71,24 @@ Public metadata comes through [AirMeta](https://airmeta.tftt.cc), which needs no
 
 ## Self-hosting
 
-You need a Cloudflare account and a cloud drive Airtrove can write to. Building needs Node.js 24 and pnpm 10.
+You need a GitHub account, a Cloudflare account and a cloud drive Airtrove can write to. Cloudflare builds and deploys your copy, so nothing runs on your machine.
 
-### 1. Deploy the Worker
+### 1. Deploy your fork
 
-```bash
-git clone https://github.com/bonaysoft/airtrove.git
-cd airtrove
-pnpm install
+1. [Fork this repository](https://github.com/bonaysoft/airtrove/fork) into your GitHub account.
+2. Open [Create a Worker](https://dash.cloudflare.com/?to=/:account/workers-and-pages/create) in the Cloudflare dashboard, choose **Import a repository**, and pick your fork.
+3. Set the **Deploy command** to `pnpm run deploy` and deploy. It creates the D1 database, R2 bucket and queue on the first run, applies migrations, then deploys the Worker.
+4. The API token Workers Builds creates cannot create a D1 database or a queue. In [My Profile › API Tokens](https://dash.cloudflare.com/profile/api-tokens), edit that token to add **D1 Edit** and **Queues Edit**, then retry the build.
 
-npx wrangler d1 create airtrove
-npx wrangler r2 bucket create airtrove-stream-buffer
-npx wrangler queues create media-download-dispatch
-```
+No secret is required: the instance secret is generated on first use and kept in D1. To keep it out of D1, add an `INSTANCE_SECRET` secret of at least 32 random characters to the Worker before its first visit.
 
-In `wrangler.toml`, set `database_id` to the id `d1 create` printed, and set `PUBLIC_APP_ORIGIN` to your instance's address or delete it, in which case the origin is the first request's and can be changed later in Admin › Instance. Give the bucket a lifecycle rule that deletes objects after one day, then deploy:
+### Updating
 
-```bash
-pnpm run deploy   # builds, applies D1 migrations, deploys the Worker
-```
-
-No secret is required: the instance secret is generated on first use and kept in D1. To keep it out of D1, set one before the first deploy with `npx wrangler secret put INSTANCE_SECRET` (at least 32 random characters).
+When a new version is out, open your fork on GitHub and choose **Sync fork**. Workers Builds deploys the synced code and applies its migrations.
 
 ### 2. Set up the instance
 
-Open the instance. The first visit creates the administrator account. Then, in Admin:
+Open the Worker's address. The first visit creates the administrator account, and the address it was opened at becomes the site's, which Admin › Instance can change. Then, in Admin:
 
 1. **Metadata**: use the AirMeta proxy, or connect a provider directly with your own key.
 2. **Storages**: add an S3-compatible bucket, a ZPan workspace, a Google Drive or a OneDrive, and check that its health check passes.

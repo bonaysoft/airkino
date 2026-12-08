@@ -1,0 +1,20 @@
+- id: app/no-deploy-workflow
+  level: error
+  source: adr:0029
+  message: No workflow of ours deploys the Worker; Workers Builds deploys each fork.
+  scope: {include: [".github/workflows/**"]}
+  check: {engine: grep, pattern: "wrangler(-action)?[@ ].*deploy|cloudflare/wrangler-action"}
+
+- id: app/deploy-creates-missing-resources
+  level: error
+  source: adr:0029
+  message: pnpm run deploy creates the resources wrangler.toml names before it applies migrations.
+  scope: {include: ["package.json"]}
+  check: {engine: grep, pattern: "\"deploy\": \"[^\"]*ensure-cloudflare-resources\\.mjs && pnpm db:migrate:remote && wrangler deploy\"", require: true}
+
+- id: app/wrangler-config-has-no-account-ids
+  level: error
+  source: adr:0029
+  message: wrangler.toml names its resources and carries no account's ids or addresses, so a fork deploys to its own account.
+  scope: {include: ["wrangler.toml"]}
+  check: {engine: grep, pattern: "^\\s*(database_id|preview_database_id|account_id|id|PUBLIC_APP_ORIGIN)\\s*="}
