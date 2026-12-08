@@ -535,7 +535,7 @@ function useRemoveNode() {
   }
 }
 
-function JoinPanel({
+export function JoinPanel({
   target,
   nodes,
   onIssued,
@@ -595,8 +595,9 @@ function JoinPanel({
     announced.current = true
     writePending(null)
     toast.success(t('nodeJoined', { name: joined.nodeName ?? t('overviewUnnamedNode') }))
+    void queryClient.invalidateQueries({ queryKey: queryKeys.onboarding })
     onClose()
-  }, [joined, onClose, t])
+  }, [joined, onClose, queryClient, t])
 
   async function cancel() {
     if (issued?.created && !joined) {

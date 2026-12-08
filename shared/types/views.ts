@@ -277,3 +277,32 @@ export interface MusicPageState {
 export interface MusicChartEntry extends MusicChartItem {
   held: boolean
 }
+
+export interface OnboardingStatus {
+  required: boolean
+  complete: boolean
+  steps: {
+    downloader: {
+      done: boolean
+      hosted: boolean
+      selfHostedCount: number
+    }
+    indexer: {
+      done: boolean
+      count: number
+    }
+    storage: {
+      done: boolean
+      count: number
+      healthyCount: number
+    }
+    metadata: {
+      done: boolean
+      configuredCount: number
+    }
+    members: {
+      done: boolean
+      count: number
+    }
+  }
+}

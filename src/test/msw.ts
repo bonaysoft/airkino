@@ -1,4 +1,4 @@
-import { ws } from 'msw'
+import { HttpResponse, http, ws } from 'msw'
 import { setupServer } from 'msw/node'
 
 const live = ws.link('ws://localhost:3000/api/live')
@@ -16,6 +16,19 @@ export function resetLive() {
 }
 
 export const server = setupServer(
+  http.get('/api/onboarding', () =>
+    HttpResponse.json({
+      required: false,
+      complete: true,
+      steps: {
+        downloader: { done: true, hosted: true, selfHostedCount: 0 },
+        indexer: { done: true, count: 1 },
+        storage: { done: true, count: 1, healthyCount: 1 },
+        metadata: { done: true, configuredCount: 2 },
+        members: { done: true, count: 2 },
+      },
+    }),
+  ),
   live.addEventListener('connection', ({ client }) => {
     if (!liveOpen) client.close(1011, 'down')
   }),

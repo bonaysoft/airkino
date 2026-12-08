@@ -1,5 +1,6 @@
 import type { EditionSummary } from '@shared/editions'
 import type { InstanceClaim, InstanceLicense, LicenseSync } from '@shared/types/platform'
+import type { OnboardingStatus } from '@shared/types/views'
 import { apiRequest } from './client'
 
 export async function getLicense() {
@@ -13,6 +14,10 @@ export async function syncLicense() {
 
 export async function getEdition() {
   return apiRequest<EditionSummary>('/api/edition', 'Failed to load the edition.')
+}
+
+export async function getOnboardingStatus() {
+  return apiRequest<OnboardingStatus>('/api/onboarding', 'Failed to load onboarding status.')
 }
 
 export async function startLicenseClaim() {

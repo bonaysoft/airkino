@@ -25565,6 +25565,83 @@
         }
       }
     },
+    "/onboarding": {
+      "get": {
+        "operationId": "getOnboarding",
+        "summary": "Read this instance’s onboarding setup progress",
+        "description": "Reports whether onboarding is still required (while either a downloader or an indexer is missing), whether full setup is complete, and the status of each setup step.",
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "x-local-role": "admin",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/instance-settings": {
       "get": {
         "operationId": "getInstanceSettings",
@@ -40288,6 +40365,130 @@
             "format": "date-time"
           }
         }
+      },
+      "OnboardingStatus": {
+        "type": "object",
+        "required": [
+          "required",
+          "complete",
+          "steps"
+        ],
+        "properties": {
+          "required": {
+            "type": "boolean"
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "steps": {
+            "type": "object",
+            "required": [
+              "downloader",
+              "indexer",
+              "storage",
+              "metadata",
+              "members"
+            ],
+            "properties": {
+              "downloader": {
+                "type": "object",
+                "required": [
+                  "done",
+                  "hosted",
+                  "selfHostedCount"
+                ],
+                "properties": {
+                  "done": {
+                    "type": "boolean"
+                  },
+                  "hosted": {
+                    "type": "boolean"
+                  },
+                  "selfHostedCount": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "additionalProperties": false
+              },
+              "indexer": {
+                "type": "object",
+                "required": [
+                  "done",
+                  "count"
+                ],
+                "properties": {
+                  "done": {
+                    "type": "boolean"
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "additionalProperties": false
+              },
+              "storage": {
+                "type": "object",
+                "required": [
+                  "done",
+                  "count",
+                  "healthyCount"
+                ],
+                "properties": {
+                  "done": {
+                    "type": "boolean"
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "healthyCount": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "additionalProperties": false
+              },
+              "metadata": {
+                "type": "object",
+                "required": [
+                  "done",
+                  "configuredCount"
+                ],
+                "properties": {
+                  "done": {
+                    "type": "boolean"
+                  },
+                  "configuredCount": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "additionalProperties": false
+              },
+              "members": {
+                "type": "object",
+                "required": [
+                  "done",
+                  "count"
+                ],
+                "properties": {
+                  "done": {
+                    "type": "boolean"
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
       },
       "Edition": {
         "type": "object",

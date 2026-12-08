@@ -43,6 +43,23 @@ export function renderRoutes(
   if (!serves('/auth/backdrops')) {
     server.use(http.get('/auth/backdrops', () => HttpResponse.json({ items: [] })))
   }
+  if (!serves('/api/onboarding')) {
+    server.use(
+      http.get('/api/onboarding', () =>
+        HttpResponse.json({
+          required: false,
+          complete: true,
+          steps: {
+            downloader: { done: true, hosted: true, selfHostedCount: 0 },
+            indexer: { done: true, count: 1 },
+            storage: { done: true, count: 1, healthyCount: 1 },
+            metadata: { done: true, configuredCount: 2 },
+            members: { done: true, count: 2 },
+          },
+        }),
+      ),
+    )
+  }
   server.use(
     http.get('/auth/session', () =>
       HttpResponse.json(

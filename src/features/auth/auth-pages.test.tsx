@@ -16,7 +16,7 @@ async function fill(label: string, value: string) {
 }
 
 describe('first run', () => {
-  it('creates the administrator and lands on the admin overview', async () => {
+  it('creates the administrator and lands on the onboarding page', async () => {
     let state: Record<string, unknown> = { user: null, setupRequired: true, passwordReset: 'administrator' }
     let posted: unknown
     server.use(
@@ -41,7 +41,7 @@ describe('first run', () => {
     await fill('Password', 'orbit-lamp-77')
     fireEvent.click(screen.getByRole('button', { name: 'Create and continue' }))
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/admin'))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/onboarding'))
     expect(posted).toEqual({ name: 'Saltbo', email: 'saltbo@example.com', password: 'orbit-lamp-77' })
   })
 })

@@ -379,6 +379,7 @@ export function openapiDocument(config: { resourceUrl: string }) {
       '/license/claims': licenseClaimsPath(),
       '/license/claims/{claimId}': licenseClaimPath(),
       '/edition': editionPath(),
+      '/onboarding': onboardingPath(),
       '/instance-settings': instanceSettingsPath(),
       '/downloader-order': downloaderOrderPath(),
       '/downloaders/{downloaderId}/session': downloaderSessionPath(),
@@ -4559,6 +4560,69 @@ function schemas() {
         expiresAt: dateTime,
       },
     },
+    OnboardingStatus: {
+      type: 'object',
+      required: ['required', 'complete', 'steps'],
+      properties: {
+        required: { type: 'boolean' },
+        complete: { type: 'boolean' },
+        steps: {
+          type: 'object',
+          required: ['downloader', 'indexer', 'storage', 'metadata', 'members'],
+          properties: {
+            downloader: {
+              type: 'object',
+              required: ['done', 'hosted', 'selfHostedCount'],
+              properties: {
+                done: { type: 'boolean' },
+                hosted: { type: 'boolean' },
+                selfHostedCount: { type: 'integer', minimum: 0 },
+              },
+              additionalProperties: false,
+            },
+            indexer: {
+              type: 'object',
+              required: ['done', 'count'],
+              properties: {
+                done: { type: 'boolean' },
+                count: { type: 'integer', minimum: 0 },
+              },
+              additionalProperties: false,
+            },
+            storage: {
+              type: 'object',
+              required: ['done', 'count', 'healthyCount'],
+              properties: {
+                done: { type: 'boolean' },
+                count: { type: 'integer', minimum: 0 },
+                healthyCount: { type: 'integer', minimum: 0 },
+              },
+              additionalProperties: false,
+            },
+            metadata: {
+              type: 'object',
+              required: ['done', 'configuredCount'],
+              properties: {
+                done: { type: 'boolean' },
+                configuredCount: { type: 'integer', minimum: 0 },
+              },
+              additionalProperties: false,
+            },
+            members: {
+              type: 'object',
+              required: ['done', 'count'],
+              properties: {
+                done: { type: 'boolean' },
+                count: { type: 'integer', minimum: 0 },
+              },
+              additionalProperties: false,
+            },
+          },
+          additionalProperties: false,
+        },
+      },
+      additionalProperties: false,
+    },
     Edition: {
       type: 'object',
       additionalProperties: false,
@@ -8270,6 +8334,22 @@ function editionPath() {
       'x-local-role': 'admin',
       parameters,
       responses: { '200': success('#/components/schemas/Edition'), ...errors },
+    },
+  }
+}
+
+function onboardingPath() {
+  return {
+    get: {
+      operationId: 'getOnboarding',
+      summary: 'Read this instance’s onboarding setup progress',
+      description:
+        'Reports whether onboarding is still required (while either a downloader or an indexer is missing), whether full setup is complete, and the status of each setup step.',
+      tags: ['configuration'],
+      security: sessionSecurity,
+      'x-local-role': 'admin',
+      parameters,
+      responses: { '200': success('#/components/schemas/OnboardingStatus'), ...errors },
     },
   }
 }

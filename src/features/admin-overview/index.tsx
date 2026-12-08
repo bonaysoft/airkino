@@ -2,11 +2,20 @@ import { HOSTED_DOWNLOADER_KIND } from '@shared/types/acquisition'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { AdminBar, AdminMain, formatSize, formatSpeed, fromNow, storageCapacity } from '@/components/admin/admin-ui'
+import {
+  AdminBar,
+  AdminMain,
+  adminButtonClass,
+  formatSize,
+  formatSpeed,
+  fromNow,
+  storageCapacity,
+} from '@/components/admin/admin-ui'
 import { BrandMark } from '@/components/app-shell/app-sidebar'
 import { useAppRuntimeConfig, useIndexers, useMediaSources } from '@/hooks/use-admin-queries'
 import { useDownloaders } from '@/hooks/use-downloader-queries'
 import { useRunningNodeTasks } from '@/hooks/use-node-task-queries'
+import { useOnboarding } from '@/hooks/use-onboarding'
 import { useStorageScans, useStorages, useStorageUsage } from '@/hooks/use-storage-queries'
 import { listMembers, listNodeTasks } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
@@ -17,6 +26,7 @@ type Health = 'online' | 'offline' | 'unknown'
 
 export function AdminOverviewPage() {
   const { t, i18n } = useTranslation()
+  const onboarding = useOnboarding()
   const runtime = useAppRuntimeConfig()
   const sources = useMediaSources()
   const indexers = useIndexers()
@@ -178,6 +188,17 @@ export function AdminOverviewPage() {
     <>
       <AdminBar title={t('navAdminOverview')} />
       <AdminMain className="max-w-none pb-6">
+        {onboarding.data && !onboarding.data.complete ? (
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-ground-raise px-5 py-3.5">
+            <div>
+              <p className="font-semibold text-[14px] text-ink">{t('onboardingBannerTitle')}</p>
+              <p className="text-[12.5px] text-ink-3">{t('onboardingBannerBody')}</p>
+            </div>
+            <Link to="/onboarding" className={adminButtonClass}>
+              {t('onboardingBannerAction')}
+            </Link>
+          </div>
+        ) : null}
         <OverviewDiagram
           nodes={nodes}
           activity={activity}
