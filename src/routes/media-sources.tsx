@@ -13,7 +13,6 @@ import type {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Award,
-  BookMarked,
   BookOpen,
   CalendarClock,
   Film,
@@ -78,21 +77,22 @@ const PRIMARY_SOURCES: Array<{ kind: MediaSourceKind; name: string; icon: ReactN
   { kind: 'openlibrary', name: 'Open Library', icon: <BookOpen /> },
 ]
 
-const ADDON_ROWS: Record<MetadataAddonId, { name: string; icon: ReactNode; last?: true }> = {
+type AddonPlacement = 'first' | 'last'
+
+const ADDON_ROWS: Record<MetadataAddonId, { name: string; icon: ReactNode; placement?: AddonPlacement }> = {
+  airmeta: { name: 'AirMeta', icon: <Globe />, placement: 'first' },
   bangumi: { name: 'Bangumi', icon: <Sparkles /> },
   fanart: { name: 'fanart.tv', icon: <ImageIcon /> },
   tvmaze: { name: 'TVmaze', icon: <CalendarClock /> },
   anizip: { name: 'ani.zip', icon: <ListOrdered /> },
-  doubanbook: { name: 'Douban Book', icon: <BookMarked /> },
-  airmeta: { name: 'AirMeta', icon: <Globe /> },
-  omdb: { name: 'OMDb', icon: <Star />, last: true },
-  mdblist: { name: 'MDBList', icon: <Award />, last: true },
+  omdb: { name: 'OMDb', icon: <Star />, placement: 'last' },
+  mdblist: { name: 'MDBList', icon: <Award />, placement: 'last' },
 }
 
-const addonRows = (last: boolean) =>
+const addonRows = (placement?: AddonPlacement) =>
   (Object.keys(ADDON_ROWS) as MetadataAddonId[])
-    .filter((id) => Boolean(ADDON_ROWS[id].last) === last)
-    .map((id) => ({ id, ...ADDON_ROWS[id] }))
+    .filter((id) => ADDON_ROWS[id].placement === placement)
+    .map((id) => ({ id, name: ADDON_ROWS[id].name, icon: ADDON_ROWS[id].icon }))
 
 export function MediaSourcesPage() {
   const { t } = useTranslation()
@@ -126,14 +126,17 @@ function SourcesTab() {
   return (
     <AdminSection title={t('metadataSources')}>
       <div className="grid gap-3.5">
+        {addonRows('first').map((addon) => (
+          <AddonCard key={addon.id} {...addon} addon={addons.data?.find((item) => item.id === addon.id)} />
+        ))}
         {PRIMARY_SOURCES.map((source) => (
           <PrimarySourceCard key={source.kind} {...source} config={runtime.data} />
         ))}
-        {addonRows(false).map((addon) => (
+        {addonRows().map((addon) => (
           <AddonCard key={addon.id} {...addon} addon={addons.data?.find((item) => item.id === addon.id)} />
         ))}
         <SubtitleSourceRows />
-        {addonRows(true).map((addon) => (
+        {addonRows('last').map((addon) => (
           <AddonCard key={addon.id} {...addon} addon={addons.data?.find((item) => item.id === addon.id)} />
         ))}
       </div>

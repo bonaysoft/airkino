@@ -3,13 +3,7 @@ import { metadataSources } from '@server/db/schema'
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import type { SecretSealer } from '@server/modules/platform'
 import { STORED_METADATA_ADDON_IDS } from '@shared/metadata-sources'
-import type {
-  MediaSourceConnection,
-  MediaSourceInput,
-  MediaSourceKind,
-  MetadataAddonId,
-  SubtitleSourceId,
-} from '@shared/types/metadata'
+import type { MediaSourceConnection, MediaSourceInput, MediaSourceKind, SubtitleSourceId } from '@shared/types/metadata'
 import { and, asc, eq, isNull, lt, or, sql } from 'drizzle-orm'
 import type {
   MediaSourceRecord,
@@ -154,10 +148,14 @@ function createMetadataSettingsRepo(db: Db, sealer: SecretSealer): MetadataSetti
         .select()
         .from(metadataSources)
         .where(and(eq(metadataSources.role, 'addon'), live))
+      const stored = rows.flatMap((row) => {
+        const id = STORED_METADATA_ADDON_IDS.find((candidate) => candidate === row.provider)
+        return id ? [{ id, row }] : []
+      })
       return Promise.all(
-        rows.map(
-          async (row): Promise<MetadataAddonRecord> => ({
-            id: row.provider as MetadataAddonId,
+        stored.map(
+          async ({ id, row }): Promise<MetadataAddonRecord> => ({
+            id,
             enabled: row.isEnabled,
             apiKey: (await open<{ apiKey: string }>(sealer, row.credentialsEncrypted))?.apiKey ?? null,
             updatedAt: new Date(row.updatedAt).toISOString(),

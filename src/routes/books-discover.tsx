@@ -1,3 +1,4 @@
+import { isChineseLanguage } from '@shared/language'
 import { sameMusicName } from '@shared/music-names'
 import type { LibraryBook } from '@shared/types/library'
 import type { BookSearchItem } from '@shared/types/metadata'
@@ -62,22 +63,13 @@ type BookList =
   | { kind: 'subject'; subject: string }
   | { kind: 'douban'; chart: DoubanBookChart }
 
-export function readsChinese(languages: readonly string[]): boolean {
-  const first = languages[0]
-  if (!first) return false
-  try {
-    return new Intl.Locale(first).language === 'zh'
-  } catch {
-    return false
-  }
-}
-
 export function BooksDiscoverPage() {
   const { t, i18n } = useTranslation()
   const [params, setParams] = useSearchParams()
   const query = params.get('q')?.trim() ?? ''
   const subject = pick(params.get('subject'), ['', ...SUBJECT_KEYS], '')
-  const chart: BookChart | '' = subject ? '' : pick(params.get('chart'), ['', ...CHARTS], '')
+  const charts = isChineseLanguage(i18n.language) ? CHARTS : (['trending'] as const)
+  const chart: BookChart | '' = subject ? '' : pick(params.get('chart'), ['', ...charts], '')
   const period = pick(params.get('period'), PERIODS, 'weekly')
   const trending = !subject && (chart === '' || chart === 'trending')
   const language = trending ? pick(params.get('lang'), ['', ...Object.keys(LANGUAGES)], '') : ''
@@ -122,7 +114,7 @@ export function BooksDiscoverPage() {
           label={t('bookChartFilter')}
           anyLabel={t('all')}
           value={chart}
-          options={CHARTS.map((value) => ({ value, label: t(`bookChart.${value}`) }))}
+          options={charts.map((value) => ({ value, label: t(`bookChart.${value}`) }))}
           onChange={(value) => update('chart', value)}
         />
         <FilterMenu
@@ -165,7 +157,7 @@ interface Shelf {
   more: string
 }
 
-function shelvesFor(chinese: boolean, t: (key: string) => string): { charts: Shelf[]; subjects: Shelf[] } {
+function shelvesFor(showDouban: boolean, t: (key: string) => string): { charts: Shelf[]; subjects: Shelf[] } {
   const more = (query: Record<string, string>) => `${booksTabPaths.discover}?${new URLSearchParams(query)}`
   const trending: Shelf = {
     key: 'trending',
@@ -191,14 +183,13 @@ function shelvesFor(chinese: boolean, t: (key: string) => string): { charts: She
       more: more({ subject }),
     }),
   )
-  return { charts: chinese ? [...douban, trending] : [trending, ...douban], subjects }
+  return { charts: showDouban ? [...douban, trending] : [trending], subjects }
 }
 
 function DiscoverRails() {
   const { t, i18n } = useTranslation()
   const language = getTmdbLanguage(i18n.language)
-  const chinese = readsChinese(navigator.languages ?? [navigator.language])
-  const { charts, subjects } = shelvesFor(chinese, t)
+  const { charts, subjects } = shelvesFor(isChineseLanguage(i18n.language), t)
   const discover = useQuery({
     queryKey: [...queryKeys.books.drive.discover, language],
     queryFn: () => getBookDiscover(language),

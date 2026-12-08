@@ -44,7 +44,7 @@ describe('composed multi search', () => {
     isbns13: ['9787539923895'],
   }
 
-  it('excludes Douban and drops Douban-only rows when Douban Book is off', async () => {
+  it('reads the composed search as asked and keeps every book it answers with', async () => {
     const search = vi.fn().mockResolvedValueOnce({
       albums: { items: [], degraded: false },
       artists: { items: [], degraded: false },
@@ -56,47 +56,11 @@ describe('composed multi search', () => {
       },
       degraded: true,
     })
-    const deps = {
-      composedMultiSearch: { search },
-      metadataCloud: { baseUrl: (id: string) => `https://airmeta.test/${id}`, providers: async () => ['openlibrary'] },
-      metadataSettingsRepo: { listAddons: async () => [] },
-    } as unknown as Deps
+    const deps = { composedMultiSearch: { search } } as unknown as Deps
     const options = { signal: new AbortController().signal }
-    const result = await multiSearch(deps, { q: 'dune', pageSize: 20, language: 'zh-CN' }, options)
-    expect(search).toHaveBeenCalledExactlyOnceWith(
-      { q: 'dune', pageSize: 20, language: 'zh-CN', exclude: ['douban'] },
-      options,
-    )
+    const result = await multiSearch(deps, { q: '沙丘', pageSize: 20, language: 'zh-CN' }, options)
+    expect(search).toHaveBeenCalledExactlyOnceWith({ q: '沙丘', pageSize: 20, language: 'zh-CN' }, options)
     expect(result.books.degraded).toBe(true)
-    expect(result.books.items.map(({ mediaKey }) => mediaKey)).toEqual(['openlibrary:work:OL1W'])
-  })
-
-  it('includes Douban and proxies Douban covers when Douban Book is enabled', async () => {
-    const search = vi.fn().mockResolvedValueOnce({
-      albums: { items: [], degraded: false },
-      artists: { items: [], degraded: false },
-      songs: { items: [], degraded: false },
-      books: {
-        items: [workBook, doubanBook],
-        pagination: { page: 1, pageSize: 20, total: 2, totalPages: 1 },
-      },
-      degraded: false,
-    })
-    const deps = {
-      composedMultiSearch: { search },
-      metadataCloud: {
-        baseUrl: (id: string) => `https://airmeta.test/${id}`,
-        providers: async () => ['openlibrary', 'doubanbook'],
-      },
-      metadataSettingsRepo: {
-        listAddons: async () => [{ id: 'doubanbook', enabled: true, apiKey: null, updatedAt: null }],
-      },
-    } as unknown as Deps
-    const result = await multiSearch(deps, { q: '沙丘', pageSize: 20, language: 'zh-CN' })
-    expect(search).toHaveBeenCalledExactlyOnceWith(
-      { q: '沙丘', pageSize: 20, language: 'zh-CN', exclude: undefined },
-      undefined,
-    )
     expect(result.books.items).toMatchObject([
       { mediaKey: 'openlibrary:work:OL1W' },
       {

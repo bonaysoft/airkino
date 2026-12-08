@@ -78,20 +78,6 @@ describe('add-on state', () => {
     await expect(addonSources(depsWith([]), 'anizip')).resolves.toBeNull()
   })
 
-  it('keeps a switch on Douban Book, on until turned off, and stops reading one turned off', async () => {
-    expect(toAddon('doubanbook', undefined, true)).toMatchObject({ enabled: true, switchable: true, takesKey: false })
-    expect(toAddon('doubanbook', undefined, false)).toMatchObject({ enabled: false, available: false })
-    await expect(addonSources(depsWith(['doubanbook']), 'doubanbook')).resolves.toEqual({
-      doubanbook: 'https://airmeta.test/api/mirrors/doubanbook',
-    })
-    await expect(
-      addonSources(depsWith(['doubanbook'], [record('doubanbook', false)]), 'doubanbook'),
-    ).resolves.toBeNull()
-    await expect(
-      addonSources(depsWith(['doubanbook'], [record('doubanbook', false)]), 'doubanbook', { evenIfOff: true }),
-    ).resolves.toEqual({ doubanbook: 'https://airmeta.test/api/mirrors/doubanbook' })
-  })
-
   it('reads a source without a switch even while the stored settings cannot be read', async () => {
     const deps = {
       metadataCloud: { providers: async () => ['tvmaze'], baseUrl: () => 'https://airmeta.test/api/mirrors/tvmaze' },

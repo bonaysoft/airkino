@@ -13,7 +13,7 @@ function authorId(id: string): string {
 const authorPath = (id: string) => `authors/${encodeURIComponent(authorId(id))}`
 
 export async function getBookAuthor(deps: Deps, id: string, language?: string): Promise<BookAuthorDetails> {
-  const { data: author } = await readComposedBook(
+  const author = await readComposedBook(
     deps,
     authorPath(id),
     new URLSearchParams(language ? { lang: language } : {}),

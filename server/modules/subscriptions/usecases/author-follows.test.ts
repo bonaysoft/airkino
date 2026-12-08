@@ -3,10 +3,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { readAuthorWorks } from './author-follows'
 import type { Deps } from './deps'
 
-vi.mock('@server/modules/metadata/usecases/addon-state', async (original) => ({
-  ...(await original<typeof import('@server/modules/metadata/usecases/addon-state')>()),
-  addonSources: async (deps: { douban: boolean }) => (deps.douban ? { doubanbook: 'https://douban.test' } : null),
-}))
 type DoubanBookHit = {
   id: string
   title: string
@@ -50,9 +46,8 @@ function fixture(options: { works?: BookSearchItem[]; douban?: DoubanBookHit[] |
     items: (options.douban ?? []).slice((page - 1) * 10, page * 10),
   }))
   const deps = {
-    douban: options.douban !== null,
     composedBooks: {
-      async read(_kind: string, path: string, params: URLSearchParams) {
+      async read(_kind: string, _path: string, params: URLSearchParams) {
         const id = params.get('author') ?? ''
         const page = Number(params.get('page'))
         const pageSize = Number(params.get('pageSize'))
@@ -107,7 +102,7 @@ describe("a followed author's works [spec: follows/author-new-books]", () => {
     expect(f.authorWorks).toHaveBeenCalledTimes(1)
   })
 
-  it("reads a Douban author's books newest first, and nothing while Douban Book is off", async () => {
+  it("reads a Douban author's books newest first", async () => {
     const hit = (id: string, year: number): DoubanBookHit => ({
       id,
       title: `Book ${id}`,
@@ -121,9 +116,6 @@ describe("a followed author's works [spec: follows/author-new-books]", () => {
     const read = await readAuthorWorks(f.deps, 'douban-4561353', 'all')
     expect(f.doubanAuthorWorks).toHaveBeenCalledWith('https://douban.test', '4561353', 1, 'newest')
     expect(read?.map((item) => item.mediaKey)).toEqual(['doubanbook:book:300', 'doubanbook:book:100'])
-
-    const off = fixture({ douban: null })
-    expect(await readAuthorWorks(off.deps, 'douban-4561353', 'new')).toBeNull()
-    expect(await readAuthorWorks(off.deps, 'not-an-author', 'new')).toBeNull()
+    expect(await readAuthorWorks(f.deps, 'not-an-author', 'new')).toBeNull()
   })
 })

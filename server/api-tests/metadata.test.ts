@@ -102,9 +102,8 @@ describe('Admin › Metadata', () => {
         },
         { id: 'tvmaze', ...unserved },
         { id: 'anizip', ...unserved },
-        { id: 'doubanbook', ...unserved, switchable: true },
       ],
-      pagination: onePage(8),
+      pagination: onePage(7),
     })
 
     const refused = await request('/api/metadata/addons/omdb', {

@@ -9,7 +9,6 @@ import {
   enabledAddons,
   fanartTarget,
   getAppRuntimeConfig,
-  getBook,
   type KeyedAddonId,
   MusicProviderError,
   metadataCooldownUntil,
@@ -36,7 +35,6 @@ const SAMPLE_BOOK_KEY = 'openlibrary:edition:OL7353617M'
 const SAMPLE_BANGUMI_ID = 400602
 const SAMPLE_SERIES = { title: 'Severance', imdbId: 'tt11280740' }
 const SAMPLE_ANIME = { title: 'Frieren', tmdbId: 209867 }
-const SAMPLE_DOUBAN_BOOK_ID = '2567698'
 
 const REFRESH_INTERVAL_MS: Record<MetadataRefreshInterval, number> = {
   daily: 24 * 60 * 60 * 1000,
@@ -233,11 +231,6 @@ async function readSample(deps: LibraryDeps, provider: MetadataSampleProvider, l
       const first = [...times.values()].sort()[0]
       if (!first) throw new Error('TVmaze has no air times for the sample series.')
       return plainSample(SAMPLE_SERIES.title, first.slice(0, 10), null, 'poster')
-    }
-    case 'doubanbook': {
-      const key = `doubanbook:book:${SAMPLE_DOUBAN_BOOK_ID}`
-      const book = await getBook(deps, key, language, true)
-      return plainSample(book.title, book.authors.join(', ') || null, book.coverUrl, 'poster')
     }
     case 'anizip': {
       const sources = await keylessSample(deps, 'anizip')

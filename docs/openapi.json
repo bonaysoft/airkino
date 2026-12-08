@@ -35662,8 +35662,7 @@
               "mdblist",
               "bangumi",
               "tvmaze",
-              "anizip",
-              "doubanbook"
+              "anizip"
             ]
           },
           "enabled": {
@@ -35795,8 +35794,7 @@
               "mdblist",
               "bangumi",
               "tvmaze",
-              "anizip",
-              "doubanbook"
+              "anizip"
             ]
           },
           "latencyMs": {
