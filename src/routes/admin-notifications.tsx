@@ -166,7 +166,8 @@ function Matrix({ channels, routes }: { channels: NotificationChannel[]; routes:
   ]
 
   return (
-    <div className="overflow-x-auto rounded-2xl border border-line bg-ground-raise">
+    // [spec: notifications/matrix-fits-a-phone]
+    <div className="relative overflow-x-auto rounded-2xl border border-line bg-ground-raise">
       <table className="w-full min-w-[520px] border-collapse text-[14px]">
         <thead>
           <tr>

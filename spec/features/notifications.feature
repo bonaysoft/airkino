@@ -145,3 +145,9 @@ Feature: Notifications
     When one of its steps fails
     Then each administrator's inbox gets a message naming the task and the steps that failed
     And a scheduled run that fails tells nobody, because Admin › Background tasks and the health alert already show it
+
+  @notifications/matrix-fits-a-phone @e2e
+  Scenario: A wide settings table scrolls inside its card, and the page stays the width of a phone
+    Given an administrator on a phone-sized screen
+    When they open the page that chooses which events go to which channels
+    Then the table scrolls sideways inside its own card, and the page stays the width of the screen
