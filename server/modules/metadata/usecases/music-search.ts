@@ -1,5 +1,4 @@
 import type { ComposedMusicSearch, MetadataReadOptions } from '../ports'
-import { addonSources } from './addon-state'
 import { bookListResults } from './books'
 import type { Deps } from './deps'
 
@@ -20,20 +19,13 @@ export async function multiSearch(
 ) {
   const search = deps.composedMultiSearch
   if (!search) throw new Error('Multi search requires the composed AirMeta search.')
-  const douban = await addonSources(deps, 'doubanbook', options)
-  const result = await search.search(
-    {
-      ...input,
-      exclude: douban ? undefined : ['douban'],
-    },
-    options,
-  )
+  const result = await search.search(input, options)
   return {
     albums: result.albums,
     artists: result.artists,
     songs: result.songs,
     books: {
-      items: bookListResults(result.books.items, Boolean(douban)),
+      items: bookListResults(result.books.items),
       degraded: result.books.degraded,
     },
     degraded: result.degraded,

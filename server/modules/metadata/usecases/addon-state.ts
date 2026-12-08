@@ -13,7 +13,7 @@ import type {
   MetadataReadOptions,
 } from '../ports'
 
-export const METADATA_PROVIDER_SOURCES: Record<MetadataProviderId, MediaSourceKind | MetadataAddonId> = {
+export const METADATA_PROVIDER_SOURCES: Partial<Record<MetadataProviderId, MediaSourceKind | MetadataAddonId>> = {
   tmdb: 'tmdb',
   musicbrainz: 'musicbrainz',
   openlibrary: 'openlibrary',
@@ -23,7 +23,6 @@ export const METADATA_PROVIDER_SOURCES: Record<MetadataProviderId, MediaSourceKi
   tvmaze: 'tvmaze',
   anizip: 'anizip',
   bangumi: 'bangumi',
-  doubanbook: 'doubanbook',
 }
 
 type AddonAccess = 'key' | 'optional-key' | 'public' | 'airmeta'
@@ -36,7 +35,6 @@ const ADDON_ACCESS: Record<MetadataAddonId, AddonAccess> = {
   bangumi: 'public',
   tvmaze: 'airmeta',
   anizip: 'airmeta',
-  doubanbook: 'airmeta',
 }
 
 export const ADDON_NAMES: Record<MetadataAddonId, string> = {
@@ -47,12 +45,11 @@ export const ADDON_NAMES: Record<MetadataAddonId, string> = {
   bangumi: 'Bangumi',
   tvmaze: 'TVmaze',
   anizip: 'ani.zip',
-  doubanbook: 'Douban Book',
 }
 
 const OFF_UNTIL_TURNED_ON: ReadonlySet<MetadataAddonId> = new Set(['bangumi'])
 
-const SWITCHABLE_WITHOUT_KEY: ReadonlySet<MetadataAddonId> = new Set(['bangumi', 'doubanbook'])
+const SWITCHABLE_WITHOUT_KEY: ReadonlySet<MetadataAddonId> = new Set(['bangumi'])
 
 export function isSwitchable(id: MetadataAddonId): boolean {
   return ADDON_ACCESS[id] === 'key' || SWITCHABLE_WITHOUT_KEY.has(id)

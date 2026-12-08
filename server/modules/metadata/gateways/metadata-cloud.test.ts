@@ -252,8 +252,12 @@ describe('AirMeta saying it is busy', () => {
 describe('the providers AirMeta is read for', () => {
   it('each has a row on Admin › Metadata › Sources [spec: metadata/source-listed-before-use]', () => {
     const rows = new Set<string>([...MEDIA_SOURCE_KINDS, ...METADATA_ADDON_IDS])
-    expect(Object.keys(METADATA_PROVIDER_SOURCES).sort()).toEqual([...PROVIDER_IDS].sort())
-    for (const provider of PROVIDER_IDS) expect(rows).toContain(METADATA_PROVIDER_SOURCES[provider])
+    expect(Object.keys(METADATA_PROVIDER_SOURCES).sort()).toEqual(
+      PROVIDER_IDS.filter((provider) => provider !== 'doubanbook').sort(),
+    )
+    for (const provider of PROVIDER_IDS) {
+      if (provider !== 'doubanbook') expect(rows).toContain(METADATA_PROVIDER_SOURCES[provider])
+    }
   })
 })
 

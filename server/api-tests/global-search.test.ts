@@ -78,7 +78,7 @@ it('contacts only the selected catalog and its dependencies [spec: search/scope-
   for (const [scope, upstream] of [
     ['people', ['/api/mirrors/providers', '/api/mirrors/tmdb/search/person']],
     ['music', ['/api/music/albums']],
-    ['books', ['/api/mirrors/providers', '/api/book/works']],
+    ['books', ['/api/book/works']],
   ] as const) {
     resetMetadataCloudListings()
     expect(await readGroups(await search(scope))).toMatchObject([{ group: scope, items: expect.any(Array) }])

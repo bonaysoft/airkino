@@ -282,7 +282,6 @@ const resources = {
       metadataAddonProvides_bangumi: '动画的中文名、集数对应、评分',
       metadataAddonProvides_tvmaze: '日历里剧集的播出时间',
       metadataAddonProvides_anizip: '动画按总集数对应季和集',
-      metadataAddonProvides_doubanbook: '书籍的中文书名、简介、评分、页数、出版社、译者和丛书；用中文搜书',
       metadataAddonNotServed: 'AirMeta 暂未提供',
       metadataAirMetaUnavailable: 'AirMeta 暂不可用',
       metadataAddonAlwaysOn: '无需凭证，始终开启',
@@ -2896,8 +2895,6 @@ const resources = {
       metadataAddonProvides_bangumi: 'Chinese anime names, episode mapping, scores',
       metadataAddonProvides_tvmaze: 'Air times of episodes in the calendar',
       metadataAddonProvides_anizip: 'Places anime episodes numbered from the start by season',
-      metadataAddonProvides_doubanbook:
-        'Chinese book titles, descriptions, scores, page counts, publishers, translators and series; book search in Chinese',
       metadataAddonNotServed: 'Not served by AirMeta now',
       metadataAirMetaUnavailable: 'AirMeta unavailable',
       metadataAddonAlwaysOn: 'Needs no credentials; always on',

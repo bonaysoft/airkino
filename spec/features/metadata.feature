@@ -7,14 +7,15 @@ Feature: Metadata
   Scenario: Admin › Metadata › Sources lists every metadata and subtitle source alike
     Given an authenticated administrator on Admin › Metadata › Sources
     When the page loads
-    Then every metadata source and every subtitle source is listed together, the required sources first
+    Then every metadata source and every subtitle source is listed together, AirMeta first and then the required sources
     And each says how it is read (through AirMeta, with the administrator's own key, or directly), what it last found, and whether it works
 
   @metadata/source-listed-before-use @unit
   Scenario: Airtrove reads no outside source that is not listed on Admin › Metadata › Sources
     Given an outside service Airtrove reads metadata, artwork, charts or schedules from
     Then it has its own row on Admin › Metadata › Sources, or is named among AirMeta's upstreams on AirMeta's row
-    And it is read only while its row allows it
+    And Douban Book has no row of its own: it comes inside AirMeta's composed book answers, named on AirMeta's row
+    And a source with a row of its own is read only while its row allows it
 
   @metadata/keyed-source-on-with-key @unit
   Scenario: A source that needs a key is on only while it can be read
@@ -24,9 +25,9 @@ Feature: Metadata
 
   @metadata/title-changing-source-starts-off @unit
   Scenario: A source that changes what titles show starts off
-    Given a source that needs no key but changes what titles show, such as Bangumi or Douban Book
-    Then Bangumi stays off until the administrator turns it on, and Douban Book starts on where it is available
-    And while one is off it is not read
+    Given a source that needs no key but changes what titles show, such as Bangumi
+    Then Bangumi stays off until the administrator turns it on
+    And while it is off it is not read
 
   @metadata/proxy-reads-without-key @api
   Scenario: A source read through AirMeta needs no key of the administrator's

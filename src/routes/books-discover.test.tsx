@@ -4,12 +4,15 @@ import { BOOK_DISCOVER_SUBJECTS } from '@shared/types/views'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import i18n from '@/i18n'
 import { server } from '@/test/msw'
 import { paged } from '@/test/paged'
 import { renderApp } from '@/test/render-app'
-import { readsChinese } from './books-discover'
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  window.localStorage.removeItem('language')
+})
 
 function item(mediaKey: string, title: string, extra: Partial<BookSearchItem> = {}): BookSearchItem {
   return {
@@ -106,28 +109,28 @@ function railTitles(): string[] {
   return screen.getAllByRole('region').map((region) => region.getAttribute('aria-label') ?? '')
 }
 
-function browserLanguages(languages: string[]) {
-  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(languages)
+async function interfaceLanguage(language: 'en-US' | 'zh-CN') {
+  server.use(http.put('/api/account/interface-language', () => new HttpResponse(null, { status: 204 })))
+  window.localStorage.setItem('language', language)
+  await i18n.changeLanguage(language)
 }
 
 describe('Books → Discover', () => {
-  it("shows Open Library's trending books first, what the member is reading, Douban's lists and each subject as rails [spec: books/discover-rails-and-grid]", async () => {
-    browserLanguages(['en-US'])
+  it("shows Open Library's trending books first, what the member is reading and each subject as rails, without Douban's lists in English [spec: books/discover-rails-and-grid]", async () => {
+    await interfaceLanguage('en-US')
     serveLists()
     renderApp('/books/discover', { role: 'user' })
 
     expect(await screen.findByRole('region', { name: 'Science fiction' })).toBeInTheDocument()
-    await screen.findByRole('region', { name: 'Douban Book Top 250' })
     await screen.findByRole('region', { name: 'Reading now' })
-    expect(railTitles().slice(0, 7)).toEqual([
+    expect(railTitles().slice(0, 5)).toEqual([
       'Trending on Open Library',
       'Reading now',
-      'New on Douban Book',
-      'Douban Book Top 250',
       'Browse by subject',
       'Fiction',
       'Science fiction',
     ])
+    expect(screen.queryByRole('region', { name: 'Douban Book Top 250' })).toBeNull()
     const trending = screen.getByRole('region', { name: 'Trending on Open Library' })
     await waitFor(() =>
       expect(within(trending).getByRole('link', { name: /Dune/ })).toHaveAttribute('href', '/books/OL1W'),
@@ -137,7 +140,27 @@ describe('Books → Discover', () => {
       '/books/discover?chart=trending',
     )
 
-    const top = screen.getByRole('region', { name: 'Douban Book Top 250' })
+    expect(
+      within(screen.getByRole('region', { name: 'Reading now' })).getByRole('link', { name: 'All' }),
+    ).toHaveAttribute('href', '/books?state=reading&sort=recent')
+  })
+
+  it("shows Douban's lists first to a reader in Chinese [spec: books/discover-rails-and-grid]", async () => {
+    await interfaceLanguage('zh-CN')
+    const t = i18n.getFixedT('zh-CN')
+    serveLists()
+    renderApp('/books/discover', { role: 'user' })
+
+    await screen.findByRole('region', { name: t('bookChart.trending') })
+    await screen.findByRole('region', { name: t('bookChart.douban-new') })
+    await screen.findByRole('region', { name: t('bookReadingNow') })
+    expect(railTitles().slice(0, 4)).toEqual([
+      t('bookChart.douban-new'),
+      t('bookReadingNow'),
+      t('bookChart.douban-top250'),
+      t('bookChart.trending'),
+    ])
+    const top = screen.getByRole('region', { name: t('bookChart.douban-top250') })
     await waitFor(() =>
       expect(within(top).getByRole('link', { name: /中国历代政治得失/ })).toHaveAttribute(
         'href',
@@ -145,30 +168,39 @@ describe('Books → Discover', () => {
       ),
     )
     expect(within(top).getByRole('link', { name: /三体/ })).toHaveAttribute('href', '/books/OL17267881W')
-    expect(within(top).getByText('Ebook · Read 50%')).toBeInTheDocument()
-    expect(
-      within(screen.getByRole('region', { name: 'Reading now' })).getByRole('link', { name: 'All' }),
-    ).toHaveAttribute('href', '/books?state=reading&sort=recent')
+    expect(within(top).getByText(/50%/)).toBeInTheDocument()
   })
 
-  it("shows Douban's lists first to a reader in Chinese [spec: books/discover-rails-and-grid]", async () => {
-    browserLanguages(['zh-CN', 'en'])
+  it('offers no Douban list among the charts to a reader not reading Chinese [spec: books/discover-rails-and-grid]', async () => {
+    await interfaceLanguage('en-US')
     serveLists()
     renderApp('/books/discover', { role: 'user' })
 
     await screen.findByRole('region', { name: 'Trending on Open Library' })
-    await screen.findByRole('region', { name: 'New on Douban Book' })
-    await screen.findByRole('region', { name: 'Reading now' })
-    expect(railTitles().slice(0, 4)).toEqual([
-      'New on Douban Book',
-      'Reading now',
-      'Douban Book Top 250',
-      'Trending on Open Library',
-    ])
+    fireEvent.click(screen.getByRole('button', { name: 'Chart' }))
+    expect(await screen.findByRole('menuitemradio', { name: 'Trending on Open Library' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitemradio', { name: 'Douban Book Top 250' })).toBeNull()
+    expect(screen.queryByRole('menuitemradio', { name: 'New on Douban Book' })).toBeNull()
+  })
+
+  it("shows Douban's Top 250 as a chart to a reader reading Chinese [spec: books/discover-rails-and-grid]", async () => {
+    await interfaceLanguage('zh-CN')
+    const t = i18n.getFixedT('zh-CN')
+    serveLists()
+    const { router } = renderApp('/books/discover', { role: 'user' })
+    await screen.findByRole('region', { name: t('bookChart.trending') })
+
+    fireEvent.click(screen.getByRole('button', { name: t('bookChartFilter') }))
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: t('bookChart.douban-top250') }))
+    await waitFor(() => expect(router.state.location.search).toBe('?chart=douban-top250'))
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: /中国历代政治得失/ })).toHaveAttribute('href', '/books/douban-1003479'),
+    )
+    expect(screen.getByText(t('musicFromSource', { source: t('bookSourceDouban') }))).toBeInTheDocument()
   })
 
   it('turns into one grid once a chart, subject or language is chosen, kept in the address [spec: books/discover-rails-and-grid]', async () => {
-    browserLanguages(['en-US'])
+    await interfaceLanguage('en-US')
     const asked = serveLists()
     const { router } = renderApp('/books/discover', { role: 'user' })
     await screen.findByRole('region', { name: 'Trending on Open Library' })
@@ -182,16 +214,6 @@ describe('Books → Discover', () => {
     expect(asked.some((url) => url.searchParams.get('subject') === 'history')).toBe(true)
 
     fireEvent.click(screen.getByRole('button', { name: 'Chart' }))
-    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Douban Book Top 250' }))
-    await waitFor(() => expect(router.state.location.search).toBe('?chart=douban-top250'))
-    await waitFor(() =>
-      expect(
-        within(screen.getByRole('region', { name: 'Discover' })).getByRole('link', { name: /中国历代政治得失/ }),
-      ).toHaveAttribute('href', '/books/douban-1003479'),
-    )
-    expect(screen.getByText('From Douban Book')).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: /^Chart/ }))
     fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Trending on Open Library' }))
     await waitFor(() => expect(router.state.location.search).toBe('?chart=trending'))
     fireEvent.click(screen.getByRole('button', { name: 'Language' }))
@@ -207,13 +229,5 @@ describe('Books → Discover', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Clear filters' }))
     await waitFor(() => expect(router.state.location.search).toBe(''))
     expect(await screen.findByRole('region', { name: 'Browse by subject' })).toBeInTheDocument()
-  })
-
-  it('takes Chinese readers by their first browser language', () => {
-    expect(readsChinese(['zh-CN', 'en'])).toBe(true)
-    expect(readsChinese(['zh-Hant-TW'])).toBe(true)
-    expect(readsChinese(['en-US', 'zh-CN'])).toBe(false)
-    expect(readsChinese(['not a tag!'])).toBe(false)
-    expect(readsChinese([])).toBe(false)
   })
 })

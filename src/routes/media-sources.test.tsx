@@ -299,12 +299,13 @@ describe('MediaSourcesPage', () => {
     expect(within(dialog).getByRole('radio', { name: /^Direct/ })).toBeEnabled()
   })
 
-  it('keeps every source in one list, primary sources first [spec: metadata/sources-one-list]', async () => {
+  it('keeps every source in one list, AirMeta first and then the required sources [spec: metadata/sources-one-list]', async () => {
     useSourcesApi()
     renderApp('/admin/media-sources')
 
     await screen.findByRole('article', { name: 'Bangumi' })
     expect(screen.getAllByRole('article').map((item) => item.getAttribute('aria-label'))).toEqual([
+      'AirMeta',
       'TMDB',
       'MusicBrainz',
       'Open Library',
@@ -312,8 +313,6 @@ describe('MediaSourcesPage', () => {
       'fanart.tv',
       'TVmaze',
       'ani.zip',
-      'Douban Book',
-      'AirMeta',
       '伪射手（assrt.net）',
       'OpenSubtitles',
       'OMDb',
@@ -443,7 +442,7 @@ describe('Admin › Metadata › Subtitles', () => {
     nextSearchAt: '2099-12-03T08:00:00.000Z',
   }
 
-  function useSubtitlesApi() {
+  function serveSubtitlesApi() {
     let prefs = structuredClone(subtitlePreferences)
     const patches: unknown[] = []
     let searches = 0
@@ -501,7 +500,7 @@ describe('Admin › Metadata › Subtitles', () => {
   }
 
   it('shows the coverage and the missing titles, and changes the rules, timing and translation [spec: subtitles/coverage-shown]', async () => {
-    const api = useSubtitlesApi()
+    const api = serveSubtitlesApi()
     renderApp('/admin/media-sources?tab=subs')
 
     expect(await screen.findByText('92%')).toBeInTheDocument()

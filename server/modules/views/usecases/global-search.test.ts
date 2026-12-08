@@ -77,10 +77,7 @@ it('enriches only preview rows with availability in the all stream and preserves
   expect(rows.items.slice(4).every((item) => !('held' in item))).toBe(true)
   expect(mediaSource.mock.calls.filter(([kind]) => kind === 'tmdb')).toHaveLength(1)
   expect(multiSearch).toHaveBeenCalledTimes(1)
-  expect(multiSearch).toHaveBeenCalledWith(
-    { q: 'dune', pageSize: 20, language: 'en-US', exclude: ['douban'] },
-    { signal },
-  )
+  expect(multiSearch).toHaveBeenCalledWith({ q: 'dune', pageSize: 20, language: 'en-US' }, { signal })
   expect(musicAlbums).not.toHaveBeenCalled()
   expect(musicArtists).not.toHaveBeenCalled()
   expect(musicSongs).not.toHaveBeenCalled()

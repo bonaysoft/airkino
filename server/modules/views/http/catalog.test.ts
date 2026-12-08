@@ -468,7 +468,7 @@ describe('catalog resources and parent relationships', () => {
     expect(deps.composedBooks.read).toHaveBeenCalledWith(
       'page',
       'works',
-      new URLSearchParams({ page: '1', pageSize: '12', authorName: 'Liu Cixin', exclude: 'douban' }),
+      new URLSearchParams({ page: '1', pageSize: '12', authorName: 'Liu Cixin' }),
       undefined,
     )
     expect((await request('/api/catalog/books?author=Liu&q=dune')).status).toBe(422)
@@ -852,7 +852,9 @@ describe('AirMeta list and detail languages', () => {
     expect(detailLanguage).toBe(language)
     const charts = urls.filter(({ pathname }) => pathname.startsWith('/api/book/charts/'))
     const subjects = urls.filter((url) => url.pathname === '/api/book/works' && url.searchParams.has('subject'))
-    expect(charts.map((url) => url.searchParams.get('lang'))).toEqual(Array(5).fill(detailLanguage))
+    expect(charts.map((url) => url.searchParams.get('lang'))).toEqual(
+      Array(language === 'zh-CN' ? 5 : 3).fill(detailLanguage),
+    )
     expect(subjects.map((url) => url.searchParams.get('lang'))).toEqual(Array(6).fill(detailLanguage))
   })
 })

@@ -219,7 +219,6 @@ describe('metadata add-ons', () => {
       },
       { id: 'tvmaze', ...unserved },
       { id: 'anizip', ...unserved },
-      { id: 'doubanbook', ...unserved, switchable: true },
     ])
     await expect(updateMetadataAddon(deps, 'airmeta', { enabled: false })).rejects.toThrow(
       'AirMeta has no settings and is always on when available.',
@@ -255,7 +254,6 @@ describe('metadata add-ons', () => {
       { id: 'bangumi', enabled: false, requiresKey: false, servedByAirMeta: false },
       { id: 'tvmaze', enabled: false, requiresKey: false, servedByAirMeta: false },
       { id: 'anizip', enabled: false, requiresKey: false, servedByAirMeta: false },
-      { id: 'doubanbook', enabled: false, requiresKey: false, servedByAirMeta: false },
     ])
     await updateMetadataAddon(deps, 'omdb', { enabled: false })
     expect((await listMetadataAddons(deps)).find((addon) => addon.id === 'omdb')?.enabled).toBe(false)
@@ -671,15 +669,6 @@ describe('readMetadataSample', () => {
     await expect(readMetadataSample(unserved, 'tvmaze')).resolves.toMatchObject({
       ok: false,
       message: 'AirMeta does not serve TVmaze now.',
-    })
-  })
-
-  it('reads composed book samples', async () => {
-    const { deps, composedBooks } = createDeps([], {}, [...MEDIA_PROVIDERS, 'doubanbook'])
-    composedBooks.read.mockResolvedValueOnce(bookWork({ title: '三体' }))
-    await expect(readMetadataSample(deps, 'doubanbook')).resolves.toMatchObject({ ok: true, title: '三体' })
-    expect(composedBooks.read).toHaveBeenCalledWith('work', 'works/douban%3A2567698', expect.anything(), {
-      evenIfOff: true,
     })
   })
 

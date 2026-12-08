@@ -128,7 +128,6 @@ export const METADATA_SAMPLE_PROVIDERS = [
   'bangumi',
   'tvmaze',
   'anizip',
-  'doubanbook',
 ] as const
 export type MetadataSampleProvider = (typeof METADATA_SAMPLE_PROVIDERS)[number]
 

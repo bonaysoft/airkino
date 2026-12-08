@@ -1,10 +1,10 @@
 import type { DoubanBookList, MetadataReadOptions } from '@server/modules/metadata'
-import { addonSources, getBook, isbnKey, readBookPage, resolveSourceTarget } from '@server/modules/metadata'
+import { getBook, isbnKey, readBookPage, resolveSourceTarget } from '@server/modules/metadata'
 import type { BookDiscoveryInput } from '@shared/types/views'
 import type { Deps } from './deps'
 
 export async function readDoubanCover(deps: Deps, url: string): Promise<Response | null> {
-  return (await addonSources(deps, 'doubanbook'))?.doubanbook ? ((await deps.doubanCover?.(url)) ?? null) : null
+  return (await deps.doubanCover?.(url)) ?? null
 }
 
 export function searchBooks(

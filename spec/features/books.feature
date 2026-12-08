@@ -104,17 +104,17 @@ Feature: Books
   Scenario: Discover shows book charts as rails, and becomes a grid once a chart, subject or language is chosen
     Given a member on the Books Discover tab
     When it opens
-    Then it shows Open Library's trending books, the books the member is reading, Douban's new books and Top 250, a tile for each subject and each subject's books as rails, each with a link to see all of it
-    And a member whose browser's first language is Chinese sees Douban's lists first
+    Then it shows Open Library's trending books, the books the member is reading, a tile for each subject and each subject's books as rails, each with a link to see all of it
+    And a member whose interface language is Chinese also sees Douban's new books and Top 250, first among the rails, while any other language leaves them out
     And every book opens its clean address at once, and a book the drive holds says where the member is in it
     And choosing a chart, a subject, a language or a period replaces the rails with one grid, kept in the address, and clearing the filters brings the rails back
 
   @books/douban-charts @unit
-  Scenario: Douban's Top 250 and new books are listed in Douban's order while Douban Book is on
-    Given Douban Book is turned on
-    When a member opens Douban's Top 250 or new books (新书速递)
+  Scenario: Douban's Top 250 and new books are listed in Douban's order for a member reading Chinese
+    Given a member whose interface language is Chinese
+    When they open Douban's Top 250 or new books (新书速递)
     Then each book is listed with its cover in Douban's order, without waiting on a match to Open Library
-    And while Douban Book is turned off the lists are not read and Discover leaves them out
+    And a member whose interface language is not Chinese is offered neither list, and Discover reads neither for them
 
   @books/edition-facts @unit
   Scenario: A book shows what Douban Book and Google Books know of its editions

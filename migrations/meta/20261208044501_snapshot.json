@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "e1481b19-542e-4548-a86b-31e75fc80137",
-  "prevId": "470e3a4b-e68d-4bbc-97ab-9ea9f80d5fd1",
+  "id": "2a033360-c029-41ef-b5ff-7759625bf22b",
+  "prevId": "e1481b19-542e-4548-a86b-31e75fc80137",
   "tables": {
     "accounts": {
       "name": "accounts",
@@ -4067,7 +4067,7 @@
       "checkConstraints": {
         "metadata_sources_provider_check": {
           "name": "metadata_sources_provider_check",
-          "value": "\"metadata_sources\".\"provider\" IN ('tmdb', 'musicbrainz', 'openlibrary', 'omdb', 'fanart', 'mdblist', 'bangumi', 'tvmaze', 'anizip', 'doubanbook', 'assrt', 'opensubtitles')"
+          "value": "\"metadata_sources\".\"provider\" IN ('tmdb', 'musicbrainz', 'openlibrary', 'omdb', 'fanart', 'mdblist', 'bangumi', 'tvmaze', 'anizip', 'assrt', 'opensubtitles')"
         },
         "metadata_sources_role_check": {
           "name": "metadata_sources_role_check",

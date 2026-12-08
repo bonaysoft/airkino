@@ -523,16 +523,7 @@ export interface AppRuntimeConfig {
   openlibrary: MetadataSourceRuntimeConfig
 }
 
-export const METADATA_ADDON_IDS = [
-  'airmeta',
-  'omdb',
-  'fanart',
-  'mdblist',
-  'bangumi',
-  'tvmaze',
-  'anizip',
-  'doubanbook',
-] as const
+export const METADATA_ADDON_IDS = ['airmeta', 'omdb', 'fanart', 'mdblist', 'bangumi', 'tvmaze', 'anizip'] as const
 export type MetadataAddonId = (typeof METADATA_ADDON_IDS)[number]
 
 export interface MetadataAddon {
