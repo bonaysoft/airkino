@@ -47,3 +47,10 @@
   message: composition.ts holds the one list of each event's subscribers.
   scope: {include: ["server/composition.ts"]}
   check: {engine: grep, pattern: "(?m)^export function eventSubscribers\\(", require: true}
+
+- id: app/settings-normalized-on-read
+  level: error
+  source: adr:0028
+  message: A setting that changed shape is read through a schema that accepts the older one; no settings migration is written.
+  scope: {include: ["shared/settings.ts"]}
+  check: {engine: grep, pattern: "fulfilment_rules: storedFulfilmentRulesSchema", require: true}

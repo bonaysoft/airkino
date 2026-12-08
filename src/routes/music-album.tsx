@@ -3,11 +3,11 @@ import type { LibraryTrack } from '@shared/types/library'
 import type { MusicAlbumDetails, MusicArtistDetails, MusicArtistLink } from '@shared/types/metadata'
 import type { RequestSummary } from '@shared/types/requests'
 import type { MusicPageState } from '@shared/types/views'
-import { Clock3, Download, Ellipsis, ExternalLink, Play, Search, Shuffle, UserRound } from 'lucide-react'
+import { Clock3, Download, Ellipsis, ExternalLink, Play, Search, Shuffle } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useLocation, useNavigate } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { toast } from 'sonner'
 import { FollowControl } from '@/components/follows/follow-control'
 import { AlbumReleaseDialog } from '@/components/music/album-release-dialog'
@@ -28,7 +28,15 @@ import { ScrollRow } from '@/components/scroll-row'
 import { TextExcerpt } from '@/components/text-excerpt'
 import { EmptyList } from '@/components/title/films-chrome'
 import { SaveMarkIcon, saveMarkLabel } from '@/components/title/save-mark'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/contexts/auth'
 import { useLibrary } from '@/contexts/library'
@@ -44,6 +52,7 @@ import { isRequestDownloadActive, requestProgress } from '@/hooks/use-request-qu
 import { type AlbumTracksState, useMusicAlbumPage } from '@/hooks/use-resource-queries'
 import { useMarkFollowSeen } from '@/hooks/use-subscription-queries'
 import { routeMusicPreview } from '@/lib/media-preview'
+import { openExternal } from '@/lib/open-external'
 import { cn } from '@/lib/utils'
 import { ActionSibling, brandClassName, primaryClassName, quietClassName, TopBar } from '@/routes/title-page'
 import { usePlayAlbum } from './music'
@@ -122,7 +131,7 @@ export function MusicAlbumPage({ mediaKey: key }: { mediaKey: string }) {
             )}
           </div>
           <div className="mt-1.5 text-[14px] text-ink-2 tabular-nums">{meta}</div>
-          <AlbumActions album={album} albumKey={albumKey} tracks={tracks} request={request} artistKey={artistKey} />
+          <AlbumActions album={album} albumKey={albumKey} tracks={tracks} request={request} />
         </div>
       </div>
       <AlbumTracks
@@ -151,13 +160,11 @@ function AlbumActions({
   albumKey,
   tracks,
   request,
-  artistKey,
 }: {
   album: MusicAlbumDetails
   albumKey: string
   tracks: LibraryTrack[]
   request: RequestSummary | null
-  artistKey: string | null
 }) {
   const { t } = useTranslation()
   const player = useMusicPlayer()
@@ -167,8 +174,8 @@ function AlbumActions({
   const editionMark = { mediaKey: albumKey, kind: 'music' as const }
   const markedEdition = library.getResourceStatus(editionMark) !== 'none'
   const mark = markedEdition ? 'saved' : library.getResourceStatus(albumMark)
-  const navigate = useNavigate()
   const { isAdmin } = useAuth()
+  const [searching, setSearching] = useState(false)
 
   let primary: ReactNode
   if (tracks.length > 0) {
@@ -196,6 +203,13 @@ function AlbumActions({
 
   return (
     <>
+      {searching ? (
+        <AlbumReleaseDialog
+          albumKey={albumKey}
+          requestId={request?.status === 'approved' ? request.id : undefined}
+          onClose={() => setSearching(false)}
+        />
+      ) : null}
       <div className="mt-6 flex items-start gap-3">
         {primary}
         {tracks.length > 0 ? (
@@ -240,37 +254,30 @@ function AlbumActions({
                 {t('musicShuffle')}
               </DropdownMenuItem>
             ) : null}
-            {artistKey ? (
-              <DropdownMenuItem
-                className="gap-2.5 rounded-lg px-2.5 py-2 text-[14px]"
-                onClick={() => navigate(artistPath(artistKey))}
-              >
-                <UserRound strokeWidth={1.8} />
-                {t('musicGoToArtist')}
-              </DropdownMenuItem>
-            ) : null}
-            {isAdmin ? (
-              <DropdownMenuItem
-                className="gap-2.5 rounded-lg px-2.5 py-2 text-[14px]"
-                onClick={() => navigate(`${albumPath(albumKey)}/releases`)}
-              >
-                <Search strokeWidth={1.8} />
-                {t('musicSearchReleases')}
-              </DropdownMenuItem>
-            ) : null}
             <DropdownMenuItem
               className="gap-2.5 rounded-lg px-2.5 py-2 text-[14px]"
-              onClick={() =>
-                window.open(
-                  `https://musicbrainz.org/release-group/${album.releaseGroupMbid}`,
-                  '_blank',
-                  'noopener,noreferrer',
-                )
-              }
+              onClick={() => openExternal(`https://musicbrainz.org/release-group/${album.releaseGroupMbid}`)}
             >
               <ExternalLink strokeWidth={1.8} />
               {t('musicOpenMusicBrainz')}
             </DropdownMenuItem>
+            {isAdmin ? (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel className="px-2.5 pt-2 text-[12px] text-ink-3">
+                    {t('navGroupAdmin')}
+                  </DropdownMenuLabel>
+                  <DropdownMenuItem
+                    className="gap-2.5 rounded-lg px-2.5 py-2 text-[14px]"
+                    onClick={() => setSearching(true)}
+                  >
+                    <Search strokeWidth={1.8} />
+                    {t('searchReleases')}
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
+              </>
+            ) : null}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

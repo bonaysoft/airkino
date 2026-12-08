@@ -3497,8 +3497,28 @@ function schemas() {
       type: 'object',
       additionalProperties: false,
       description: "How a request's release is chosen, one paragraph per media kind (Indexing → Rules).",
-      required: ['video', 'music', 'book'],
+      required: ['automation', 'video', 'music', 'book'],
       properties: {
+        automation: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['retryEvery', 'upgrade', 'upgradeCeiling'],
+          properties: {
+            retryEvery: { type: 'string', enum: [...RETRY_INTERVALS] },
+            upgrade: { type: 'boolean' },
+            upgradeCeiling: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['video', 'music', 'ebook', 'audiobook'],
+              properties: {
+                video: { type: 'string', enum: [...VIDEO_TIERS] },
+                music: { type: 'string', enum: [...MUSIC_FORMATS] },
+                ebook: { type: 'string', enum: [...EBOOK_FORMATS] },
+                audiobook: { type: 'string', enum: [...AUDIOBOOK_FORMATS] },
+              },
+            },
+          },
+        },
         video: {
           type: 'object',
           additionalProperties: false,
@@ -3510,9 +3530,6 @@ function schemas() {
             'audio',
             'subtitles',
             'excludedWords',
-            'upgrade',
-            'upgradeCeiling',
-            'retryEvery',
           ],
           properties: {
             tiers: { type: 'array', minItems: 1, items: { type: ['string', 'null'], enum: [...VIDEO_TIERS, null] } },
@@ -3522,9 +3539,6 @@ function schemas() {
             audio: { type: 'string', enum: [...AUDIO_PREFERENCES] },
             subtitles: { type: 'string', enum: [...SUBTITLE_PREFERENCES] },
             excludedWords: { type: 'array', items: { type: 'string' } },
-            upgrade: { type: 'boolean' },
-            upgradeCeiling: { type: 'string', enum: [...VIDEO_TIERS] },
-            retryEvery: { type: 'string', enum: [...RETRY_INTERVALS] },
           },
         },
         music: {

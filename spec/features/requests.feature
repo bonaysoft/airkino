@@ -111,6 +111,12 @@ Feature: Requests
     When a release of a higher tier, not above the ceiling, appears
     Then its download starts for the request, and a title already at the ceiling is never searched again
 
+  @requests/upgrade-format @unit
+  Scenario: A held album or book is upgraded to a better format, up to its ceiling
+    Given upgrades are on, with a ceiling for music and for ebooks
+    When an album or a book already held in a lower format is searched again
+    Then a copy in a better format, not above the ceiling, is fetched for the request
+
   @requests/get-series @web
   Scenario: Requesting a series asks which seasons, and follows an airing one
     Given a member on a series page

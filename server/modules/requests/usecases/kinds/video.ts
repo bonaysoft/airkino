@@ -67,7 +67,7 @@ export function createVideoRequestKind(library: LibraryKind, acquisition: Acquis
       const plan = await acquisition.searchPlan(run.deps, request, { bookFormat: 'ebook' })
       const upgradeRules: FulfilmentRules = { ...rules, video: { ...rules.video, tiers: upgradeTiers(rules, current) } }
       const found = await run.search(plan, upgradeRules)
-      if (!found.outcome.choice || !isUpgrade(rules.video, current, found.outcome.choice.grade)) {
+      if (!found.outcome.choice || !isUpgrade(rules, 'video', current, found.outcome.choice.grade)) {
         await run.note({
           fulfilment: null,
           fulfilmentMessage: null,
@@ -83,7 +83,9 @@ export function createVideoRequestKind(library: LibraryKind, acquisition: Acquis
 
     async followUpAt({ request, rules, now, interval }) {
       const current = (request.release?.grade ?? null) as VideoTier | null
-      return rules.video.upgrade && isUpgrade(rules.video, current, rules.video.upgradeCeiling) ? now + interval : null
+      return rules.automation.upgrade && isUpgrade(rules, 'video', current, rules.automation.upgradeCeiling.video)
+        ? now + interval
+        : null
     },
 
     downloadCategory() {
@@ -164,8 +166,8 @@ async function fulfilSeason(acquisition: AcquisitionKind, run: FulfilmentRun): P
 
 function upgradeTiers(rules: FulfilmentRules, current: VideoTier | null): FulfilmentRules['video']['tiers'] {
   const order = ['2160p-hdr', '2160p', '1080p', '720p'] as const
-  const ceiling = order.indexOf(rules.video.upgradeCeiling)
+  const ceiling = order.indexOf(rules.automation.upgradeCeiling.video)
   const have = current ? order.indexOf(current) : order.length
   const tiers = order.slice(ceiling, have) as VideoTier[]
-  return (tiers.length > 0 ? tiers : [rules.video.upgradeCeiling]) as FulfilmentRules['video']['tiers']
+  return (tiers.length > 0 ? tiers : [rules.automation.upgradeCeiling.video]) as FulfilmentRules['video']['tiers']
 }

@@ -1,5 +1,5 @@
 import type { MusicArtistCredit } from '@shared/types/metadata'
-import { Disc3, Download, Ellipsis, ExternalLink, Play, UserRound } from 'lucide-react'
+import { Disc3, Download, Ellipsis, ExternalLink, Play } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Fragment } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -11,6 +11,7 @@ import { EmptyList } from '@/components/title/films-chrome'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useMusicPlayer } from '@/contexts/music-player'
 import { useMusicPageState, useMusicRecording } from '@/hooks/use-music-queries'
+import { openExternal } from '@/lib/open-external'
 import { cn } from '@/lib/utils'
 import { AlbumSkeleton, RequestState } from '@/routes/music-album'
 import { ActionSibling, brandClassName, primaryClassName, TopBar } from '@/routes/title-page'
@@ -39,7 +40,6 @@ export function MusicSongPage({ mediaKey }: { mediaKey: string }) {
   }
   const album = song.album
   const coverUrl = album ? (album.coverArt.frontUrl ?? album.coverArt.frontThumbnailUrl) : null
-  const artistKey = song.artists.find((artist) => artist.id)?.id ?? null
   const durationMs = song.durationMs ?? held?.durationMs ?? null
 
   let primary: ReactNode
@@ -129,24 +129,9 @@ export function MusicSongPage({ mediaKey }: { mediaKey: string }) {
                     {t('musicGoToAlbum')}
                   </DropdownMenuItem>
                 ) : null}
-                {artistKey ? (
-                  <DropdownMenuItem
-                    className="gap-2.5 rounded-lg px-2.5 py-2 text-[14px]"
-                    onClick={() => navigate(artistPath(artistKey))}
-                  >
-                    <UserRound strokeWidth={1.8} />
-                    {t('musicGoToArtist')}
-                  </DropdownMenuItem>
-                ) : null}
                 <DropdownMenuItem
                   className="gap-2.5 rounded-lg px-2.5 py-2 text-[14px]"
-                  onClick={() =>
-                    window.open(
-                      `https://musicbrainz.org/recording/${mediaKey.split(':').at(-1)}`,
-                      '_blank',
-                      'noopener,noreferrer',
-                    )
-                  }
+                  onClick={() => openExternal(`https://musicbrainz.org/recording/${mediaKey.split(':').at(-1)}`)}
                 >
                   <ExternalLink strokeWidth={1.8} />
                   {t('musicOpenMusicBrainz')}

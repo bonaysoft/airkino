@@ -25,8 +25,17 @@ import { RequestRefusal, useRequestComposer } from '@/components/requests/reques
 import { TextExcerpt } from '@/components/text-excerpt'
 import { EmptyList } from '@/components/title/films-chrome'
 import { SaveMarkIcon, SaveMarkMenu, saveMarkLabel } from '@/components/title/save-mark'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useAuth } from '@/contexts/auth'
 import { useMusicPlayer } from '@/contexts/music-player'
 import {
   audiobookChapters,
@@ -38,6 +47,7 @@ import {
 import { isRequestDownloadActive, requestProgress } from '@/hooks/use-request-queries'
 import { useBookAuthorWorks, useBookDetails } from '@/hooks/use-resource-queries'
 import { routeBookPreview } from '@/lib/media-preview'
+import { openExternal } from '@/lib/open-external'
 import { getBookReleaseSearchContext } from '@/lib/release-search-context'
 import { cn } from '@/lib/utils'
 import { ActionSibling, brandClassName, primaryClassName, quietClassName, TopBar } from '@/routes/title-page'
@@ -261,6 +271,13 @@ function HeldFormats({
   )
 }
 
+function bookSourceUrl(mediaKey: string): string {
+  const id = mediaKey.split(':').at(-1) ?? ''
+  return mediaKey.startsWith('doubanbook:')
+    ? `https://book.douban.com/subject/${id}/`
+    : `https://openlibrary.org/works/${id}`
+}
+
 function BookActions({
   book,
   held,
@@ -282,6 +299,7 @@ function BookActions({
   const navigate = useNavigate()
   const [searching, setSearching] = useState<'ebook' | 'audiobook' | null>(null)
   const player = useMusicPlayer()
+  const { isAdmin } = useAuth()
   const { requestItem, pending, refusalFor } = useRequestComposer()
   const inner = useAudiobookFileChapters(held?.files ?? [])
   const playAudiobook = usePlayAudiobook(held, inner.data ?? [])
@@ -315,7 +333,7 @@ function BookActions({
           <DropdownMenuItem
             key={file.id}
             className={menuItemClassName}
-            onClick={() => window.open(file.downloadUrl, '_self')}
+            onClick={() => window.location.assign(file.downloadUrl)}
           >
             <Download strokeWidth={1.8} />
             <span className="flex-1">{t('bookDownloadFormat', { format: file.fileFormat.toUpperCase() })}</span>
@@ -348,7 +366,7 @@ function BookActions({
         {audiobook.length === 1 ? (
           <DropdownMenuItem
             className={menuItemClassName}
-            onClick={() => window.open(audiobook[0].downloadUrl, '_self')}
+            onClick={() => window.location.assign(audiobook[0].downloadUrl)}
           >
             <Download strokeWidth={1.8} />
             <span className="flex-1">{t('bookDownloadFormat', { format: audiobook[0].fileFormat.toUpperCase() })}</span>
@@ -406,23 +424,6 @@ function BookActions({
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
-              <ActionSibling label={t('searchDownloads')}>
-                <Search className="size-[22px]" strokeWidth={1.8} aria-hidden="true" />
-              </ActionSibling>
-            }
-          />
-          <DropdownMenuContent align="end" sideOffset={8} className="w-48 rounded-xl p-1.5">
-            {(['ebook', 'audiobook'] as const).map((target) => (
-              <DropdownMenuItem key={target} className={menuItemClassName} onClick={() => setSearching(target)}>
-                <Search strokeWidth={1.8} />
-                {t(target)}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
               <ActionSibling label={t('more')}>
                 <Ellipsis className="size-[22px]" strokeWidth={1.8} aria-hidden="true" />
               </ActionSibling>
@@ -441,21 +442,26 @@ function BookActions({
                 {t('bookGetAnotherCopy')}
               </DropdownMenuItem>
             ) : null}
-            <DropdownMenuItem
-              className={menuItemClassName}
-              onClick={() =>
-                window.open(
-                  book.mediaKey.startsWith('doubanbook:')
-                    ? `https://book.douban.com/subject/${book.mediaKey.split(':').at(-1)}/`
-                    : `https://openlibrary.org/works/${book.mediaKey.split(':').at(-1)}`,
-                  '_blank',
-                  'noopener,noreferrer',
-                )
-              }
-            >
+            <DropdownMenuItem className={menuItemClassName} onClick={() => openExternal(bookSourceUrl(book.mediaKey))}>
               <ExternalLink strokeWidth={1.8} />
               {t(book.mediaKey.startsWith('doubanbook:') ? 'bookOpenDouban' : 'bookOpenOpenLibrary')}
             </DropdownMenuItem>
+            {isAdmin ? (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel className="px-2.5 pt-2 text-[12px] text-ink-3">
+                    {t('navGroupAdmin')}
+                  </DropdownMenuLabel>
+                  {(['ebook', 'audiobook'] as const).map((target) => (
+                    <DropdownMenuItem key={target} className={menuItemClassName} onClick={() => setSearching(target)}>
+                      <Search strokeWidth={1.8} />
+                      {`${t('searchReleases')} · ${t(target)}`}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuGroup>
+              </>
+            ) : null}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

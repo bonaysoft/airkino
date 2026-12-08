@@ -1,7 +1,15 @@
 import type { AcquisitionKind } from '@server/modules/acquisition'
 import { bookKey, type LibraryKind } from '@server/modules/library'
+import { isPro } from '@server/modules/platform'
 import { isBookMediaKey } from '@shared/book-address'
-import { audiobookFormat } from '@shared/fulfilment-rules'
+import {
+  AUDIOBOOK_FORMATS,
+  audiobookFormat,
+  EBOOK_FORMATS,
+  type FulfilmentRules,
+  formatRank,
+  isUpgrade,
+} from '@shared/fulfilment-rules'
 import { BOOK_FORMATS, type BookFormat } from '@shared/types/library'
 import { RequestItemInvalidError } from '../../errors'
 import { fetchOnce } from './fetch'
@@ -43,33 +51,45 @@ export function createBookRequestKind(library: LibraryKind, acquisition: Acquisi
     },
 
     async followUp(run) {
-      const { request, now } = run
-      const stop = async () => {
-        await run.note({ fulfilment: null, fulfilmentMessage: null, lastSearchedAt: now, nextSearchAt: null })
+      const { request, rules, now } = run
+      const stop = async (nextSearchAt: number | null = null) => {
+        await run.note({ fulfilment: null, fulfilmentMessage: null, lastSearchedAt: now, nextSearchAt })
         return { kind: 'skipped' } as const
       }
       const [format] = await missingFormats(run)
       const arrived = await arrivedAt(run)
-      if (!format || arrived === null || now - arrived > MISSING_FORMAT_SEARCH_MS) return stop()
-      const found = await run.search(await acquisition.searchPlan(run.deps, request, { bookFormat: format }))
-      if (!found.outcome.choice) {
-        await run.note({
-          fulfilment: null,
-          fulfilmentMessage: null,
-          lastSearchedAt: now,
-          nextSearchAt: now + run.interval,
-        })
-        return { kind: 'skipped' }
+      if (format && arrived !== null && now - arrived <= MISSING_FORMAT_SEARCH_MS) {
+        const found = await run.search(await acquisition.searchPlan(run.deps, request, { bookFormat: format }))
+        if (!found.outcome.choice) return stop(now + run.interval)
+        const download = await run.start(found, `${now}:${format}`)
+        await run.note({ fulfilment: null, fulfilmentMessage: null, lastSearchedAt: now, nextSearchAt: null })
+        return { kind: 'started', downloadIds: [download.id] }
       }
-      const download = await run.start(found, `${now}:${format}`)
+      const current = request.release?.grade ?? null
+      const kind = upgradeKindOf(current)
+      if (!rules.automation.upgrade || !kind || (await this.followUpAt(run)) === null) return stop()
+      if (!(await isPro(run.deps))) return stop()
+      const plan = await acquisition.searchPlan(run.deps, request, { bookFormat: kind })
+      const found = await run.search(plan, upgradeBookRules(rules, kind, current))
+      if (!found.outcome.choice || !isUpgrade(rules, kind, current, found.outcome.choice.grade)) {
+        return stop(now + run.interval)
+      }
+      const download = await run.start(found, `${now}:${kind}:upgrade`)
       await run.note({ fulfilment: null, fulfilmentMessage: null, lastSearchedAt: now, nextSearchAt: null })
       return { kind: 'started', downloadIds: [download.id] }
     },
 
     async followUpAt(run) {
-      if ((await missingFormats(run)).length === 0) return null
-      const arrived = await arrivedAt(run)
-      return arrived !== null && run.now - arrived <= MISSING_FORMAT_SEARCH_MS ? run.now + run.interval : null
+      const missing = await missingFormats(run)
+      if (missing.length > 0) {
+        const arrived = await arrivedAt(run)
+        if (arrived !== null && run.now - arrived <= MISSING_FORMAT_SEARCH_MS) return run.now + run.interval
+      }
+      const current = run.request.release?.grade ?? null
+      const kind = upgradeKindOf(current)
+      if (!kind) return null
+      const best = kind === 'audiobook' ? run.rules.book.audiobookFormat : run.rules.automation.upgradeCeiling[kind]
+      return isUpgrade(run.rules, kind, current, best) ? run.now + run.interval : null
     },
 
     downloadCategory(request, releaseTitle, target) {
@@ -77,6 +97,31 @@ export function createBookRequestKind(library: LibraryKind, acquisition: Acquisi
       return `media:${format}`
     },
   }
+}
+
+function upgradeKindOf(grade: string | null): 'ebook' | 'audiobook' | null {
+  if (!grade) return null
+  if ((AUDIOBOOK_FORMATS as readonly string[]).includes(grade)) return 'audiobook'
+  if ((EBOOK_FORMATS as readonly string[]).includes(grade)) return 'ebook'
+  return null
+}
+
+function upgradeBookRules(
+  rules: FulfilmentRules,
+  kind: 'ebook' | 'audiobook',
+  current: string | null,
+): FulfilmentRules {
+  if (kind === 'audiobook') return rules
+  const ceiling = formatRank('ebook', rules.automation.upgradeCeiling.ebook)
+  const have = formatRank('ebook', current)
+  const wanted = EBOOK_FORMATS.filter((format) => {
+    const rank = formatRank('ebook', format)
+    return rank > have && rank <= ceiling
+  })
+  const ebookFormats = (
+    wanted.length > 0 ? wanted : [rules.automation.upgradeCeiling.ebook]
+  ) as FulfilmentRules['book']['ebookFormats']
+  return { ...rules, book: { ...rules.book, ebookFormats } }
 }
 
 function wholeBook(request: { itemType: string }): boolean {

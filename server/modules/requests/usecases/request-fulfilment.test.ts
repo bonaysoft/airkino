@@ -534,7 +534,11 @@ describe('automatic fulfilment', () => {
     })
     await saveFulfilmentRules(deps, {
       ...DEFAULT_FULFILMENT_RULES,
-      video: { ...DEFAULT_FULFILMENT_RULES.video, upgrade: true, upgradeCeiling: '2160p' },
+      automation: {
+        ...DEFAULT_FULFILMENT_RULES.automation,
+        upgrade: true,
+        upgradeCeiling: { ...DEFAULT_FULFILMENT_RULES.automation.upgradeCeiling, video: '2160p' },
+      },
     })
     await put(
       requestRecord({
@@ -599,7 +603,11 @@ describe('automatic fulfilment', () => {
     })
     await saveFulfilmentRules(deps, {
       ...DEFAULT_FULFILMENT_RULES,
-      video: { ...DEFAULT_FULFILMENT_RULES.video, upgrade: true, upgradeCeiling: '2160p' },
+      automation: {
+        ...DEFAULT_FULFILMENT_RULES.automation,
+        upgrade: true,
+        upgradeCeiling: { ...DEFAULT_FULFILMENT_RULES.automation.upgradeCeiling, video: '2160p' },
+      },
     })
     await put(
       requestRecord({
@@ -609,6 +617,139 @@ describe('automatic fulfilment', () => {
     )
     expect(await fulfilRequest(deps, env, 'request-1')).toEqual({ kind: 'skipped' })
     expect((await record('request-1'))?.nextSearchAt).toBe(NOW + DAY)
+  })
+
+  it('upgrades an album format up to the music ceiling [spec: requests/upgrade-format]', async () => {
+    const ALBUM = 'musicbrainz:release-group:b1392450-e666-3926-a536-22c65f834433'
+    const { deps, put, record, searches } = createDeps({
+      releases: {
+        'Joni Mitchell Blue': [
+          release('Joni Mitchell - Blue (1971) [FLAC]'),
+          release('Joni Mitchell - Blue (1971) [320]'),
+        ],
+      },
+    })
+    await saveFulfilmentRules(deps, {
+      ...DEFAULT_FULFILMENT_RULES,
+      automation: {
+        ...DEFAULT_FULFILMENT_RULES.automation,
+        upgrade: true,
+        upgradeCeiling: { ...DEFAULT_FULFILMENT_RULES.automation.upgradeCeiling, music: 'flac' },
+      },
+      music: { formats: ['flac', 'mp3-320'], minSeeders: 0 },
+    })
+    await put(
+      requestRecord({
+        id: 'album',
+        mediaKey: ALBUM,
+        status: 'completed',
+        download: { id: 'download-old', status: 'completed', title: 'Joni Mitchell - Blue (1971) [MP3]' },
+      }),
+    )
+    await settleRequestForDownload(deps, { requestId: 'album', releaseTitle: null })
+    expect((await record('album'))?.nextSearchAt).toBe(NOW + DAY)
+
+    expect((await fulfilRequest(deps, env, 'album')).kind).toBe('started')
+    expect(vi.mocked(startStreamingDownload).mock.calls.at(-1)?.[4]).toMatchObject({
+      title: 'Joni Mitchell - Blue (1971) [FLAC]',
+    })
+    expect(searches.map((search) => search.query)).toEqual(['Joni Mitchell Blue'])
+  })
+
+  it('upgrades an ebook format up to the ebook ceiling [spec: requests/upgrade-format]', async () => {
+    const DUNE = 'openlibrary:work:OL893415W'
+    const { deps, put, record } = createDeps({
+      releases: { 'Dune Frank Herbert': [release('Frank Herbert - Dune.epub'), release('Frank Herbert - Dune.pdf')] },
+      heldBookFormats: ['ebook', 'audiobook'],
+    })
+    await saveFulfilmentRules(deps, {
+      ...DEFAULT_FULFILMENT_RULES,
+      automation: {
+        ...DEFAULT_FULFILMENT_RULES.automation,
+        upgrade: true,
+        upgradeCeiling: { ...DEFAULT_FULFILMENT_RULES.automation.upgradeCeiling, ebook: 'epub' },
+      },
+    })
+    await put(
+      requestRecord({
+        id: 'book',
+        mediaKey: DUNE,
+        status: 'completed',
+        download: {
+          id: 'download-0',
+          status: 'completed',
+          completedAt: new Date(NOW - DAY).toISOString(),
+          title: 'Frank Herbert - Dune.pdf',
+        },
+      }),
+    )
+    await settleRequestForDownload(deps, { requestId: 'book', releaseTitle: null })
+    expect((await record('book'))?.nextSearchAt).toBe(NOW + DAY)
+
+    expect((await fulfilRequest(deps, env, 'book')).kind).toBe('started')
+    expect(vi.mocked(startStreamingDownload).mock.calls.at(-1)?.[4]).toMatchObject({
+      title: 'Frank Herbert - Dune.epub',
+      category: 'media:ebook',
+    })
+  })
+
+  it('never upgrades a song request, whose grade is only its file format', async () => {
+    const SONG = 'musicbrainz:recording:11111111-1111-4111-8111-111111111111'
+    const { deps, put, record, searches } = createDeps()
+    await saveFulfilmentRules(deps, {
+      ...DEFAULT_FULFILMENT_RULES,
+      automation: { ...DEFAULT_FULFILMENT_RULES.automation, upgrade: true },
+    })
+    await put(
+      requestRecord({
+        id: 'song',
+        mediaKey: SONG,
+        status: 'completed',
+        download: {
+          id: 'download-0',
+          status: 'completed',
+          completedAt: new Date(NOW - DAY).toISOString(),
+          title: 'Joni Mitchell - Blue.mp3',
+        },
+      }),
+    )
+    await settleRequestForDownload(deps, { requestId: 'song', releaseTitle: null })
+
+    expect(await fulfilRequest(deps, env, 'song')).toEqual({ kind: 'skipped' })
+    expect(searches).toEqual([])
+    expect((await record('song'))?.nextSearchAt).toBeNull()
+  })
+
+  it('schedules no audiobook upgrade when the preferred format cannot beat what is held', async () => {
+    const DUNE = 'openlibrary:work:OL893415W'
+    const { deps, put, record, searches } = createDeps({ heldBookFormats: ['ebook', 'audiobook'] })
+    await saveFulfilmentRules(deps, {
+      ...DEFAULT_FULFILMENT_RULES,
+      automation: {
+        ...DEFAULT_FULFILMENT_RULES.automation,
+        upgrade: true,
+        upgradeCeiling: { ...DEFAULT_FULFILMENT_RULES.automation.upgradeCeiling, audiobook: 'mp3' },
+      },
+      book: { ...DEFAULT_FULFILMENT_RULES.book, audiobookFormat: 'mp3' },
+    })
+    await put(
+      requestRecord({
+        id: 'book',
+        mediaKey: DUNE,
+        status: 'completed',
+        download: {
+          id: 'download-0',
+          status: 'completed',
+          completedAt: new Date(NOW - DAY).toISOString(),
+          title: 'Frank Herbert - Dune.mp3',
+        },
+      }),
+    )
+    await settleRequestForDownload(deps, { requestId: 'book', releaseTitle: null })
+
+    expect(await fulfilRequest(deps, env, 'book')).toEqual({ kind: 'skipped' })
+    expect(searches).toEqual([])
+    expect((await record('book'))?.nextSearchAt).toBeNull()
   })
 
   it('searches albums and books by artist or author', async () => {

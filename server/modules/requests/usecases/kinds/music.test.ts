@@ -3,6 +3,7 @@ import type { DownloadRecord } from '@server/modules/acquisition'
 import type { MusicLibraryAlbumRecord } from '@server/modules/library/ports'
 import { createMemoryLibraryCatalog } from '@server/modules/library/testing'
 import { testMediaKinds } from '@server/test-support/media-kinds'
+import { DEFAULT_FULFILMENT_RULES } from '@shared/fulfilment-rules'
 import type { MusicAlbumDetails } from '@shared/types/metadata'
 import type { MusicBrainzMatch } from '@shared/types/shelf'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -446,6 +447,7 @@ describe('music requests', () => {
     const note = vi.fn(async () => undefined)
     const base = {
       request: { mediaKey: ALBUM_KEY, status: 'approved' },
+      rules: DEFAULT_FULFILMENT_RULES,
       now: 1,
       note,
     }

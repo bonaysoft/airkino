@@ -1,10 +1,16 @@
+import { DEFAULT_FULFILMENT_RULES } from '@shared/fulfilment-rules'
 import type { TorrentFull } from '@shared/types/acquisition'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import '@/i18n'
 import { render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { HttpResponse, http } from 'msw'
+import { MemoryRouter, Route, Routes } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ReleaseSearchRunDialog } from '@/components/release-search-run-dialog'
+import { ApiError } from '@/lib/api'
 import { type ReleaseSearchProgressHandler, searchMediaReleasesInSteps } from '@/lib/release-search'
 import type { ReleaseSearchContext } from '@/lib/release-search-context'
+import { server } from '@/test/msw'
 
 vi.mock('@/lib/release-search', async (original) => ({
   ...(await original<typeof import('@/lib/release-search')>()),
@@ -17,6 +23,10 @@ vi.mock('@/hooks/use-downloader-queries', () => ({
 vi.mock('@/hooks/use-storage-queries', () => ({
   useStorageChoices: () => ({ data: [], error: null, isLoading: false }),
 }))
+
+beforeEach(() => {
+  server.use(http.get('/api/fulfilment-rules', () => HttpResponse.json(DEFAULT_FULFILMENT_RULES)))
+})
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -34,21 +44,57 @@ describe('ReleaseSearchRunDialog', () => {
       })
     })
 
-    const view = render(<ReleaseSearchRunDialog context={context()} onClose={() => undefined} />)
+    const view = renderRunDialog()
 
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
     expect(searchMediaReleasesInSteps).toHaveBeenCalledOnce()
     report({ completed: 0, total: 2, active: 2, phase: 'automatic', steps: [] }, [])
     expect((await screen.findAllByText('0 / 2 complete, 2 requests running')).length).toBeGreaterThan(0)
 
-    finish([release('Dune 2021 2160p WEB-DL')])
-    expect((await screen.findAllByText('Dune 2021 2160p WEB-DL')).length).toBeGreaterThan(0)
+    finish([release('Dune 2021 1080p WEB-DL')])
+    expect((await screen.findAllByText('Dune 2021 1080p WEB-DL')).length).toBeGreaterThan(0)
     expect(signal?.aborted).toBe(false)
 
     view.unmount()
     expect(signal?.aborted).toBe(true)
   })
+
+  it('offers a way to the indexer settings when no indexer is enabled', async () => {
+    mockDesktop()
+    const onClose = vi.fn()
+    vi.mocked(searchMediaReleasesInSteps).mockRejectedValue(
+      new ApiError('No indexer is configured', 503, {
+        type: 'https://app.test/problems/indexer-not-configured',
+        title: 'No indexer is configured',
+      }),
+    )
+
+    renderRunDialog({ onClose })
+
+    expect(await screen.findByText('No indexer is enabled')).toBeInTheDocument()
+    const configure = await screen.findByRole('button', { name: 'Configure indexers' })
+    expect(screen.getAllByRole('button', { name: 'Retry' }).length).toBeGreaterThan(0)
+
+    configure.click()
+
+    expect(await screen.findByText('Indexer settings')).toBeInTheDocument()
+    expect(onClose).toHaveBeenCalledOnce()
+  })
 })
+
+function renderRunDialog({ onClose = () => undefined }: { onClose?: () => void } = {}) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={['/movies/438631']}>
+        <Routes>
+          <Route path="/movies/:id" element={<ReleaseSearchRunDialog context={context()} onClose={onClose} />} />
+          <Route path="/admin/indexers" element={<p>Indexer settings</p>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
 
 function context(): ReleaseSearchContext {
   return {
@@ -56,6 +102,10 @@ function context(): ReleaseSearchContext {
     media: { id: 438631, kind: 'movie', title: 'Dune', releaseYear: '2021' } as ReleaseSearchContext['media'],
     displayQuery: 'Dune 2021',
     search: { query: 'Dune 2021', title: 'Dune', aliases: [], kind: 'movie', year: '2021' },
+    fulfilmentTarget: {
+      kind: 'movie',
+      subject: { titles: ['Dune'], year: '2021', imdbId: null, tmdbId: 438631 },
+    },
     fingerprint: 'movie:438631',
   }
 }
@@ -84,8 +134,6 @@ function release(title: string): TorrentFull {
       files: 1,
       publishDate: null,
       links: { self: '/api/torrents/release-1' },
-      resourceRef: 'torrent-ref:v1:test',
-      resourceRefExpiresAt: '2026-08-08T00:00:00.000Z',
       sourceType: 'torrent_url',
       infoUrl: null,
       categories: [],

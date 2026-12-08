@@ -26,18 +26,11 @@ import { IndexersPage } from '@/routes/indexers'
 import { MusicCollectionDetailPage } from '@/routes/library-music'
 import { MediaSourcesPage } from '@/routes/media-sources'
 import { MusicLibraryPage, MusicSavedPage } from '@/routes/music'
-import {
-  MusicAlbumAddress,
-  MusicAlbumReleasesAddress,
-  MusicArtistAddress,
-  MusicEditionAddress,
-  MusicSongAddress,
-} from '@/routes/music-addresses'
+import { MusicAlbumAddress, MusicArtistAddress, MusicEditionAddress, MusicSongAddress } from '@/routes/music-addresses'
 import { MusicDiscoverPage } from '@/routes/music-discover'
 import { PersonCreditsPage } from '@/routes/person-credits'
 import { PlaylistPage } from '@/routes/playlist-page'
 import { PlaylistsPage } from '@/routes/playlists'
-import { BookReleaseSearchPage, MediaReleaseSearchPage } from '@/routes/release-search'
 import { RequestsPage } from '@/routes/requests'
 import { SeriesTitlePage } from '@/routes/series-page'
 import { SettingsPage } from '@/routes/settings'
@@ -95,10 +88,6 @@ export const appRoutes: RouteObject[] = [
             element: <MovieTitlePage />,
           },
           {
-            path: 'movies/:id/releases',
-            element: <MediaReleaseSearchPage kind="movie" />,
-          },
-          {
             path: 'series',
             element: <Navigate to="/films/discover?kind=tv" replace />,
           },
@@ -125,10 +114,6 @@ export const appRoutes: RouteObject[] = [
             path: 'music/albums/:id',
             handle: pageHeaderRoute,
             element: <MusicAlbumAddress />,
-          },
-          {
-            path: 'music/albums/:id/releases',
-            element: <MusicAlbumReleasesAddress />,
           },
           {
             path: 'music/songs/:id',
@@ -176,17 +161,9 @@ export const appRoutes: RouteObject[] = [
             element: <BookReaderPage />,
           },
           {
-            path: 'books/:key/releases/:target',
-            element: <BookReleaseSearchPage />,
-          },
-          {
             path: 'series/:id',
             handle: pageHeaderRoute,
             element: <SeriesTitlePage />,
-          },
-          {
-            path: 'series/:id/releases',
-            element: <MediaReleaseSearchPage kind="tv" />,
           },
           {
             path: 'series/:id/seasons/:seasonNumber',

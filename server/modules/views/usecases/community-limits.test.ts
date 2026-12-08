@@ -215,9 +215,9 @@ describe('Pro-only features [spec: editions/pro-features]', () => {
       proRequired({ feature: 'weeklyQuotas' }),
     )
     const rules = await getFulfilmentRules(deps)
-    await expect(saveFulfilmentRules(deps, { ...rules, video: { ...rules.video, upgrade: true } })).rejects.toEqual(
-      proRequired({ feature: 'autoUpgrade' }),
-    )
+    await expect(
+      saveFulfilmentRules(deps, { ...rules, automation: { ...rules.automation, upgrade: true } }),
+    ).rejects.toEqual(proRequired({ feature: 'autoUpgrade' }))
     await expect(updateSubtitlePreferences(deps, { translation: { enabled: true } })).rejects.toEqual(
       proRequired({ feature: 'machineTranslatedSubtitles' }),
     )

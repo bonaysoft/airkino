@@ -1,3 +1,4 @@
+import { DEFAULT_FULFILMENT_RULES } from '@shared/fulfilment-rules'
 import type { MediaDetails, MediaEpisode, MediaSeasonDetails, MediaSeasonSummary } from '@shared/types/metadata'
 import type { RequestSummary } from '@shared/types/requests'
 import type { SeriesPlayback } from '@shared/types/shelf'
@@ -581,7 +582,71 @@ describe('series page', () => {
     const topWaiting = waiting.find((element) => element.hasAttribute('title'))
     expect(topWaiting).toHaveAttribute('title', 'This request is waiting for an administrator')
   })
+
+  it('searches the indexers for the season in view when an administrator asks to [spec: search/release-search-dialog]', async () => {
+    const queries: string[] = []
+    serveSeries(series(), {
+      ...noAvailability(KEY),
+      state: 'available',
+      seasons: [
+        { seasonNumber: 1, episodeCount: 9 },
+        { seasonNumber: 2, episodeCount: 6 },
+      ],
+    })
+    serveSeason(1, [episode(1)], seasonAvailability(1, {}))
+    serveSeason(2, [episode(1)], seasonAvailability(2, {}))
+    server.use(
+      http.get('/api/downloaders', () => HttpResponse.json({ items: [] })),
+      http.get('/api/fulfilment-rules', () => HttpResponse.json(DEFAULT_FULFILMENT_RULES)),
+      http.get('/api/storages', () =>
+        HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 50, totalItems: 0, totalPages: 0 } }),
+      ),
+      http.get('/api/torrents', ({ request }) => {
+        queries.push(new URL(request.url).searchParams.get('q') ?? '')
+        return HttpResponse.json({
+          items: [release('s01', 'Severance.S01.1080p'), release('s02', 'Severance.S02.1080p')],
+          pagination: { page: 1, pageSize: 50, totalItems: 2, totalPages: 1 },
+        })
+      }),
+    )
+
+    renderApp(`/series/${SEVERANCE}?s=2`, { role: 'admin' })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'More' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Search releases' }))
+
+    expect(await screen.findByText('Severance.S02.1080p')).toBeInTheDocument()
+    expect(queries.some((query) => query.includes('S02'))).toBe(true)
+    expect(screen.queryByText('Severance.S01.1080p')).toBeNull()
+  })
 })
+
+function release(id: string, title: string) {
+  return {
+    id,
+    downloadTarget: null,
+    title,
+    fileName: null,
+    indexer: 'Knaben',
+    size: 1_000,
+    quality: { resolution: '1080p', source: 'webdl', codec: null, hdr: null, audio: null, tier: 'good', warnings: [] },
+    availability: { tier: 'medium' },
+    seeders: 10,
+    leechers: 0,
+    files: 1,
+    publishDate: null,
+    sourceType: 'torrent_url',
+    infoUrl: null,
+    categories: [],
+    categoryIds: [],
+    indexerFlags: [],
+    imdbId: null,
+    tmdbId: null,
+    tvdbId: null,
+    resourceRef: 'torrent-ref:v1:opaque',
+    resourceRefExpiresAt: '2099-01-01T00:00:00.000Z',
+  }
+}
 
 function quotaProblem() {
   return {

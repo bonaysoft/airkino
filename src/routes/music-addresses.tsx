@@ -13,7 +13,6 @@ import { ApiError } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { AlbumSkeleton, MusicAlbumPage, MusicArtistPage } from '@/routes/music-album'
 import { MusicSongPage } from '@/routes/music-song'
-import { MusicReleaseSearchPage } from '@/routes/release-search'
 import { primaryClassName, quietClassName, TopBar } from '@/routes/title-page'
 
 type MusicPageKind = 'albums' | 'songs' | 'artists'
@@ -25,12 +24,6 @@ export function MusicAlbumAddress() {
   const { id = '' } = useParams()
   if (isMusicBrainzId(id)) return <MusicAlbumPage key={id} mediaKey={buildMusicBrainzMediaKey('release-group', id)} />
   return <MusicSourceAddress kind="albums" value={id} />
-}
-
-export function MusicAlbumReleasesAddress() {
-  const { id = '' } = useParams()
-  if (!isMusicBrainzId(id)) return <MusicNotFound />
-  return <MusicReleaseSearchPage key={id} mediaKey={buildMusicBrainzMediaKey('release-group', id)} />
 }
 
 export function MusicSongAddress() {
