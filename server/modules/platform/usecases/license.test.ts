@@ -125,4 +125,47 @@ describe('license syncs', () => {
     await createLicenseSync(deps, NOW + 2_000)
     await expect(getLicenseCertificateImage(deps, NOW + 2_000)).resolves.toBeNull()
   })
+
+  it('keeps license sync green if certificate image fetch fails, then fetches on demand when read', async () => {
+    const { deps, cloud } = fixture()
+    const withImage: CloudSync = {
+      ...synced,
+      license: {
+        ...(synced.license as NonNullable<CloudSync['license']>),
+        certificateImage: { url: 'https://cloud.test/v1/licenses/lic_1/certificate-image', sha256: 'sha_cert_1' },
+      },
+    }
+    vi.mocked(cloud.sync).mockResolvedValue(withImage)
+    vi.mocked(cloud.fetchCertificateImage).mockRejectedValueOnce(new Error('temporary outage'))
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      await expect(createLicenseSync(deps, NOW)).resolves.toMatchObject({ syncedAt: '2026-12-07T08:00:00.000Z' })
+      expect(warn).toHaveBeenCalledOnce()
+    } finally {
+      warn.mockRestore()
+    }
+
+    await expect(getLicenseCertificateImage(deps, NOW + 1_000)).resolves.toEqual({
+      sha256: 'sha_cert_1',
+      svg: '<svg xmlns="http://www.w3.org/2000/svg"/>',
+    })
+
+    vi.mocked(cloud.fetchCertificateImage).mockRejectedValueOnce(new Error('cloud unreachable'))
+    await deps.siteSettings.set(
+      'cloud_registration',
+      {
+        ...(await deps.siteSettings.get('cloud_registration'))!,
+        license: {
+          ...(synced.license as NonNullable<CloudSync['license']>),
+          certificateImage: { url: 'https://cloud.test/v1/licenses/lic_1/certificate-image', sha256: 'sha_cert_2' },
+        },
+      },
+      NOW + 2_000,
+    )
+    await expect(getLicenseCertificateImage(deps, NOW + 2_000)).resolves.toEqual({
+      sha256: 'sha_cert_1',
+      svg: '<svg xmlns="http://www.w3.org/2000/svg"/>',
+    })
+  })
 })

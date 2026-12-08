@@ -70,6 +70,20 @@ describe('The cloud gateway', () => {
     })
     expect(await cloud.fetchCertificateImage(key, certUrl, certSha)).toEqual({ status: 'not-modified' })
 
+    const unreachable = createCloud(ORIGIN, async () => {
+      throw new TypeError('offline')
+    })
+    await expect(unreachable.fetchCertificateImage(key, certUrl)).rejects.toBeInstanceOf(CloudUnavailableError)
+
+    const unauthorized = createCloud(ORIGIN, async () => new Response(null, { status: 401 }))
+    await expect(unauthorized.fetchCertificateImage(key, certUrl)).rejects.toBeInstanceOf(CloudUnauthorizedError)
+
+    const serverError = createCloud(
+      ORIGIN,
+      async () => new Response('boom', { status: 503, statusText: 'Unavailable' }),
+    )
+    await expect(serverError.fetchCertificateImage(key, certUrl)).rejects.toBeInstanceOf(CloudUnavailableError)
+
     const attachment = await cloud.attach(key, `${fake.serviceEndpoint}/`, {
       ...INPUT,
       joinUrl: 'https://app.test/api/downloaders/joins',
