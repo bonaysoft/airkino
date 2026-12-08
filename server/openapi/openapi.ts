@@ -380,6 +380,7 @@ export function openapiDocument(config: { resourceUrl: string }) {
       '/license/claims/{claimId}': licenseClaimPath(),
       '/edition': editionPath(),
       '/onboarding': onboardingPath(),
+      '/version': versionPath(),
       '/instance-settings': instanceSettingsPath(),
       '/downloader-order': downloaderOrderPath(),
       '/downloaders/{downloaderId}/session': downloaderSessionPath(),
@@ -4560,6 +4561,32 @@ function schemas() {
         expiresAt: dateTime,
       },
     },
+    LatestRelease: {
+      type: 'object',
+      required: ['version', 'tagName', 'url', 'notes', 'publishedAt'],
+      properties: {
+        version: { type: 'string' },
+        tagName: { type: 'string' },
+        url: { type: 'string', format: 'uri' },
+        notes: { type: ['string', 'null'] },
+        publishedAt: { type: ['string', 'null'] },
+      },
+      additionalProperties: false,
+    },
+    InstanceVersion: {
+      type: 'object',
+      required: ['current', 'commit', 'updateAvailable', 'latest', 'repositoryUrl'],
+      properties: {
+        current: { type: 'string' },
+        commit: { type: ['string', 'null'] },
+        updateAvailable: { type: 'boolean' },
+        latest: {
+          oneOf: [{ $ref: '#/components/schemas/LatestRelease' }, { type: 'null' }],
+        },
+        repositoryUrl: { type: 'string', format: 'uri' },
+      },
+      additionalProperties: false,
+    },
     OnboardingStatus: {
       type: 'object',
       required: ['required', 'complete', 'steps'],
@@ -8350,6 +8377,22 @@ function onboardingPath() {
       'x-local-role': 'admin',
       parameters,
       responses: { '200': success('#/components/schemas/OnboardingStatus'), ...errors },
+    },
+  }
+}
+
+function versionPath() {
+  return {
+    get: {
+      operationId: 'getVersion',
+      summary: 'Read this instance’s version and whether a newer release is available',
+      description:
+        'Returns the build-time version and short commit of this instance alongside a cached check of the latest upstream GitHub release.',
+      tags: ['configuration'],
+      security: sessionSecurity,
+      'x-local-role': 'admin',
+      parameters,
+      responses: { '200': success('#/components/schemas/InstanceVersion'), ...errors },
     },
   }
 }

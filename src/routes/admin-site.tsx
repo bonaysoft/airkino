@@ -1,5 +1,6 @@
 import type { EditionSummary, EditionUsageItem } from '@shared/editions'
-import type { InstanceSettings, InstanceSettingsPatch } from '@shared/types/platform'
+import type { InstanceSettings, InstanceSettingsPatch, InstanceVersion } from '@shared/types/platform'
+import { SYNC_FORK_DOCS_URL } from '@shared/version'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { ArrowDown, ArrowUp, ArrowUpRight, Minus, Plus, Star } from 'lucide-react'
@@ -15,6 +16,7 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { PendingClaim, useCloudClaim, useLicenseSync } from '@/features/license/cloud-account'
 import { useEdition } from '@/features/license/pro-gate'
+import { useInstanceVersion } from '@/hooks/use-instance-version'
 import {
   ApiError,
   getDownloaderOrder,
@@ -30,6 +32,7 @@ const PRO_OFFER = ['proOfferLimits', 'proOfferVersions', 'proOfferTranslation', 
 export function AdminSitePage() {
   const { t } = useTranslation()
   const edition = useEdition()
+  const version = useInstanceVersion()
   const settings = useQuery({ queryKey: queryKeys.instanceSettings, queryFn: getInstanceSettings })
   const loading = edition.isLoading && settings.isLoading
 
@@ -38,14 +41,59 @@ export function AdminSitePage() {
       <AdminBar title={t('navAdminSite')} />
       <AdminMain>
         {loading ? <p className="text-[14px] text-ink-3">{t('loading')}</p> : null}
+        {version.data?.updateAvailable && version.data.latest ? <UpdateNoticeCard version={version.data} /> : null}
         {edition.data ? (
           <div id="license">
-            <EditionCard summary={edition.data} />
+            <EditionCard summary={edition.data} version={version.data} />
           </div>
         ) : null}
         {settings.data ? <SiteSettings settings={settings.data} /> : null}
       </AdminMain>
     </>
+  )
+}
+
+function UpdateNoticeCard({ version }: { version: InstanceVersion }) {
+  const { t } = useTranslation()
+  const latest = version.latest
+  if (!latest) return null
+  return (
+    <section
+      aria-labelledby="site-update-title"
+      className="mb-5 rounded-2xl border border-line bg-ground-raise px-5 py-4 sm:px-6"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <DotLabel tone="ok">{t('siteUpdateBadge')}</DotLabel>
+            <h2 id="site-update-title" className="font-bold text-[15.5px] text-ink">
+              {t('siteUpdateTitle', { current: `v${version.current}`, latest: latest.tagName })}
+            </h2>
+          </div>
+          <p className="text-[13px] text-ink-2 leading-relaxed">{t('siteUpdateSyncForkGuide')}</p>
+          {latest.notes ? (
+            <div className="mt-2 rounded-xl border border-line bg-glass/40 px-3.5 py-2.5">
+              <p className="mb-1 font-semibold text-[11.5px] text-ink-3 uppercase tracking-wide">
+                {t('siteUpdateWhatChanged')}
+              </p>
+              <p className="line-clamp-4 whitespace-pre-line text-[12.5px] text-ink-2 leading-relaxed">
+                {latest.notes}
+              </p>
+            </div>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <a href={latest.url} target="_blank" rel="noreferrer" className={adminButtonLightClass}>
+            {t('siteUpdateReleaseNotes')}
+            <ArrowUpRight aria-hidden="true" />
+          </a>
+          <a href={SYNC_FORK_DOCS_URL} target="_blank" rel="noreferrer" className={adminButtonClass}>
+            {t('siteUpdateSyncForkLink')}
+            <ArrowUpRight aria-hidden="true" />
+          </a>
+        </div>
+      </div>
+    </section>
   )
 }
 
@@ -62,7 +110,7 @@ function ProCrest() {
   )
 }
 
-function EditionCard({ summary }: { summary: EditionSummary }) {
+function EditionCard({ summary, version }: { summary: EditionSummary; version?: InstanceVersion }) {
   const { t, i18n } = useTranslation()
   const sync = useLicenseSync()
   const account = summary.account
@@ -95,6 +143,15 @@ function EditionCard({ summary }: { summary: EditionSummary }) {
                 {t('editionCommunity')}
               </span>
             )}
+            {version ? (
+              <span
+                title={version.commit ? `${version.current} (${version.commit})` : version.current}
+                className="inline-flex h-[22px] items-center rounded-full border border-line bg-glass px-2.5 font-mono text-[11.5px] text-ink-2"
+              >
+                {`v${version.current}`}
+                {version.commit ? ` · ${version.commit}` : ''}
+              </span>
+            ) : null}
           </div>
           <p className="mt-1 text-[13px] text-ink-3 leading-relaxed">
             {account ? (

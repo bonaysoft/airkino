@@ -60,6 +60,19 @@ export function renderRoutes(
       ),
     )
   }
+  if (!serves('/api/version')) {
+    server.use(
+      http.get('/api/version', () =>
+        HttpResponse.json({
+          current: '1.0.0',
+          commit: null,
+          updateAvailable: false,
+          latest: null,
+          repositoryUrl: 'https://github.com/bonaysoft/airtrove',
+        }),
+      ),
+    )
+  }
   server.use(
     http.get('/auth/session', () =>
       HttpResponse.json(

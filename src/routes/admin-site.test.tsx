@@ -300,4 +300,46 @@ describe('Admin › Site', () => {
     const second = renderApp('/admin/license')
     await waitFor(() => expect(second.router.state.location.pathname).toBe('/admin/site'))
   })
+
+  it('shows the running version and guides updating via Sync fork when a newer release is available [spec: instance/update-notice-guides-sync-fork]', async () => {
+    serveSettings(defaults)
+    serveEdition(editionSummary())
+    server.use(
+      http.get('/api/version', () =>
+        HttpResponse.json({
+          current: '1.0.0',
+          commit: 'abc1234',
+          updateAvailable: true,
+          latest: {
+            version: '1.2.0',
+            tagName: 'v1.2.0',
+            url: 'https://github.com/bonaysoft/airtrove/releases/tag/v1.2.0',
+            notes: 'Added guided onboarding and release update notices.',
+            publishedAt: '2026-12-08T00:00:00Z',
+          },
+          repositoryUrl: 'https://github.com/bonaysoft/airtrove',
+        }),
+      ),
+    )
+
+    renderApp('/admin/site')
+
+    const notice = await screen.findByRole('region', {
+      name: /A newer version of Airtrove is out: v1\.0\.0 → v1\.2\.0/,
+    })
+    expect(within(notice).getByText('Added guided onboarding and release update notices.')).toBeVisible()
+    expect(within(notice).getByText(/choose Sync fork/u)).toBeVisible()
+    expect(within(notice).getByRole('link', { name: 'Sync fork guide' })).toHaveAttribute(
+      'href',
+      'https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/working-with-forks/syncing-a-fork',
+    )
+    expect(
+      within(notice).getByText(/Workers Builds redeploys automatically and applies any pending migrations/u),
+    ).toBeVisible()
+    expect(within(notice).getByRole('link', { name: 'Release notes' })).toHaveAttribute(
+      'href',
+      'https://github.com/bonaysoft/airtrove/releases/tag/v1.2.0',
+    )
+    expect(screen.getByText('v1.0.0 · abc1234')).toBeVisible()
+  })
 })

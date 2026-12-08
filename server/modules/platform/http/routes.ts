@@ -4,6 +4,7 @@ import type { PlatformEnv } from './env'
 import { registerInstanceSettingsRoutes } from './instance-settings'
 import { registerLicenseRoutes } from './license'
 import { registerLiveRoutes } from './live'
+import { registerVersionRoutes } from './version'
 
 function routesOf(register: (routes: Hono<PlatformEnv>) => void): Hono<PlatformEnv> {
   const routes = new Hono<PlatformEnv>()
@@ -15,3 +16,4 @@ export const backgroundTaskRoutes = routesOf(registerBackgroundTaskRoutes)
 export const licenseRoutes = routesOf(registerLicenseRoutes)
 export const liveRoutes = routesOf(registerLiveRoutes)
 export const instanceSettingsRoutes = routesOf(registerInstanceSettingsRoutes)
+export const versionRoutes = routesOf(registerVersionRoutes)

@@ -6,6 +6,8 @@ export type RawEnv = Omit<Cloudflare.Env, OptionalVars> & {
   AIRMETA_ORIGIN?: string
   AIRMETA_LISTING_CACHE?: string
   CLOUD_ORIGIN?: string
+  RELEASES_API_URL?: string
+  APP_VERSION?: string
   EMAIL?: SendEmail
 }
 

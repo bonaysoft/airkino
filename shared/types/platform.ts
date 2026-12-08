@@ -7,6 +7,22 @@ export interface InstanceSettings {
   pauseLimitMinutes: number
 }
 
+export interface LatestRelease {
+  version: string
+  tagName: string
+  url: string
+  notes: string | null
+  publishedAt: string | null
+}
+
+export interface InstanceVersion {
+  current: string
+  commit: string | null
+  updateAvailable: boolean
+  latest: LatestRelease | null
+  repositoryUrl: string
+}
+
 export interface InstanceSettingsPatch {
   siteOrigin?: string
   mailFrom?: string | null
