@@ -1,11 +1,26 @@
 import { ResourceUpstreamError } from '@server/kernel/errors'
 import { type AcquisitionKind, IndexerNotConfiguredError } from '@server/modules/acquisition'
 import type { MusicLibraryKind } from '@server/modules/library'
+import { isPro } from '@server/modules/platform'
+import { type FulfilmentRules, formatRank, isUpgrade, MUSIC_FORMATS } from '@shared/fulfilment-rules'
 import { musicRequestTarget } from '@shared/media-key'
 import { RequestItemInvalidError } from '../../errors'
 import { fillingSongBySong, fulfilAlbumFromSources, fulfilSongRequest } from '../music-fulfilment'
 import { ACTIVE_DOWNLOAD } from './fetch'
 import type { RequestKind } from './kind'
+
+function upgradeMusicRules(rules: FulfilmentRules, current: string | null): FulfilmentRules {
+  const ceiling = formatRank('music', rules.automation.upgradeCeiling.music)
+  const have = formatRank('music', current)
+  const wanted = MUSIC_FORMATS.filter((format) => {
+    const rank = formatRank('music', format)
+    return rank > have && rank <= ceiling
+  })
+  const formats = (
+    wanted.length > 0 ? wanted : [rules.automation.upgradeCeiling.music]
+  ) as FulfilmentRules['music']['formats']
+  return { ...rules, music: { ...rules.music, formats } }
+}
 
 export function createMusicRequestKind(library: MusicLibraryKind, acquisition: AcquisitionKind): RequestKind {
   return {
@@ -71,12 +86,31 @@ export function createMusicRequestKind(library: MusicLibraryKind, acquisition: A
     },
 
     async followUp(run) {
-      await run.note({ fulfilment: null, fulfilmentMessage: null, lastSearchedAt: run.now, nextSearchAt: null })
-      return { kind: 'skipped' }
+      const { request, rules, now } = run
+      const stop = async (nextSearchAt: number | null = null) => {
+        await run.note({ fulfilment: null, fulfilmentMessage: null, lastSearchedAt: now, nextSearchAt })
+        return { kind: 'skipped' } as const
+      }
+      if (musicRequestTarget(request.mediaKey) === 'song') return stop()
+      if (!rules.automation.upgrade || (await this.followUpAt(run)) === null) return stop()
+      if (!(await isPro(run.deps))) return stop()
+      const current = request.release?.grade ?? null
+      const plan = await acquisition.searchPlan(run.deps, request, { bookFormat: 'ebook' })
+      const found = await run.search(plan, upgradeMusicRules(rules, current))
+      if (!found.outcome.choice || !isUpgrade(rules, 'music', current, found.outcome.choice.grade)) {
+        return stop(now + run.interval)
+      }
+      const download = await run.start(found, `${now}:upgrade`)
+      await run.note({ fulfilment: null, fulfilmentMessage: null, lastSearchedAt: now, nextSearchAt: null })
+      return { kind: 'started', downloadIds: [download.id] }
     },
 
-    async followUpAt() {
-      return null
+    async followUpAt({ request, rules, now, interval }) {
+      if (musicRequestTarget(request.mediaKey) === 'song') return null
+      return rules.automation.upgrade &&
+        isUpgrade(rules, 'music', request.release?.grade ?? null, rules.automation.upgradeCeiling.music)
+        ? now + interval
+        : null
     },
 
     downloadCategory() {

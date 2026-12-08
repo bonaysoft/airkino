@@ -61,6 +61,14 @@ Feature: Global search
     And closing the dialog ends the search, and nothing tells them of it later
     And the top bar has no search tasks button
 
+  @search/matches-tab @web
+  Scenario: A search puts what the rules pick before everything found
+    Given a member searching for releases
+    When the results arrive
+    Then the Matches tab shows only the releases the fulfilment rules accept, in the order those rules would choose
+    And the All tab shows every result, marking each one the rules turn down with its reason
+    And when nothing passes the rules, the Matches tab sums up why and offers the All tab and the rules page
+
   @search/release-download-choices @web
   Scenario: A release is downloaded locally or sent to a download node from one menu
     Given a release found by a search, and a download node

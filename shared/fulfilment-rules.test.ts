@@ -13,6 +13,7 @@ import {
   releaseFacts,
   releaseMagnet,
   releaseNamesSubject,
+  storedFulfilmentRulesSchema,
   summarizeRejections,
   videoTier,
   videoTierRank,
@@ -50,8 +51,15 @@ function release(title: string, overrides: Partial<IndexerSearchItem> = {}): Ind
   }
 }
 
-function rules(video: Partial<FulfilmentRules['video']> = {}): FulfilmentRules {
-  return { ...DEFAULT_FULFILMENT_RULES, video: { ...DEFAULT_FULFILMENT_RULES.video, ...video } }
+function rules(
+  video: Partial<FulfilmentRules['video']> = {},
+  automation: Partial<FulfilmentRules['automation']> = {},
+): FulfilmentRules {
+  return {
+    ...DEFAULT_FULFILMENT_RULES,
+    video: { ...DEFAULT_FULFILMENT_RULES.video, ...video },
+    automation: { ...DEFAULT_FULFILMENT_RULES.automation, ...automation },
+  }
 }
 
 const film = { kind: 'movie' as const }
@@ -92,6 +100,13 @@ describe('fulfilment rules [spec: indexing/rules-pick]', () => {
     expect(judgeRelease(base, film, release('Film.1080p.HD.TS.x264')).reason).toBe('excluded-word')
     expect(judgeRelease(base, film, release('Film.1080p.WEB-DL.DUBBED')).reason).toBe('dubbed')
     expect(judgeRelease(base, film, release('Film.1080p.WEB-DL', { infoHash: null })).reason).toBe('no-magnet')
+    expect(
+      judgeRelease(base, film, release('Film.1080p.WEB-DL', { infoHash: null, resourceRef: 'torrent-ref:v1:x' }))
+        .accepted,
+    ).toBe(true)
+    expect(
+      judgeRelease(base, film, release('Film.1080p.WEB-DL', { infoHash: null }), { downloadable: true }).accepted,
+    ).toBe(true)
     expect(judgeRelease(base, film, release('Film.720p.WEB-DL')).reason).toBe('tier-not-wanted')
     expect(judgeRelease(rules({ subtitles: 'require-chinese' }), film, release('Film.1080p.WEB-DL')).reason).toBe(
       'no-chinese-subtitles',
@@ -192,13 +207,33 @@ describe('fulfilment rules [spec: indexing/rules-pick]', () => {
   })
 
   it('upgrades only above what is held and not above the ceiling', () => {
-    const video = rules({ upgrade: true, upgradeCeiling: '2160p' }).video
-    expect(isUpgrade(video, '1080p', '2160p')).toBe(true)
-    expect(isUpgrade(video, '1080p', '2160p-hdr')).toBe(false)
-    expect(isUpgrade(video, '2160p', '2160p-hdr')).toBe(false)
-    expect(isUpgrade(video, null, '720p')).toBe(true)
-    expect(isUpgrade({ ...video, upgrade: false }, '1080p', '2160p')).toBe(false)
+    const upgraded = rules(
+      {},
+      { upgrade: true, upgradeCeiling: { ...DEFAULT_FULFILMENT_RULES.automation.upgradeCeiling, video: '2160p' } },
+    )
+    expect(isUpgrade(upgraded, 'video', '1080p', '2160p')).toBe(true)
+    expect(isUpgrade(upgraded, 'video', '1080p', '2160p-hdr')).toBe(false)
+    expect(isUpgrade(upgraded, 'video', '2160p', '2160p-hdr')).toBe(false)
+    expect(isUpgrade(upgraded, 'video', null, '720p')).toBe(true)
+    expect(isUpgrade(rules(), 'video', '1080p', '2160p')).toBe(false)
     expect(videoTierRank(null)).toBe(-1)
+  })
+
+  it("ranks an upgrade on each kind's own scale", () => {
+    const upgraded = rules({}, { upgrade: true })
+    expect(isUpgrade(upgraded, 'music', 'mp3', 'flac')).toBe(true)
+    expect(isUpgrade(upgraded, 'music', 'flac', 'flac')).toBe(false)
+    expect(isUpgrade(upgraded, 'ebook', 'pdf', 'epub')).toBe(true)
+    expect(isUpgrade(upgraded, 'audiobook', 'mp3', 'm4b')).toBe(true)
+    const musicCeiling = rules(
+      {},
+      {
+        upgrade: true,
+        upgradeCeiling: { ...DEFAULT_FULFILMENT_RULES.automation.upgradeCeiling, music: 'mp3-320' },
+      },
+    )
+    expect(isUpgrade(musicCeiling, 'music', 'mp3', 'flac')).toBe(false)
+    expect(isUpgrade(musicCeiling, 'music', 'mp3', 'mp3-320')).toBe(true)
   })
 
   it('reads tiers, browser playability, magnets and facts from release names', () => {
@@ -237,5 +272,20 @@ describe('rejection summary', () => {
       ]),
     ).toEqual({ found: 3, rejections: ['too-few-seeders', 'excluded-word'] })
     expect(summarizeRejections(wanted, film, [])).toBeNull()
+  })
+})
+
+describe('stored rules', () => {
+  it('reads rules saved before retrying and upgrading were shared', () => {
+    const legacy = {
+      video: { ...DEFAULT_FULFILMENT_RULES.video, upgrade: true, retryEvery: '3d', upgradeCeiling: '2160p' },
+      music: DEFAULT_FULFILMENT_RULES.music,
+      book: DEFAULT_FULFILMENT_RULES.book,
+    }
+
+    expect(storedFulfilmentRulesSchema.parse(legacy)).toMatchObject({
+      automation: { retryEvery: '3d', upgrade: true, upgradeCeiling: { video: '2160p' } },
+      video: { tiers: DEFAULT_FULFILMENT_RULES.video.tiers },
+    })
   })
 })

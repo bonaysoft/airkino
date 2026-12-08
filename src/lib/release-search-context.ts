@@ -1,3 +1,4 @@
+import type { FulfilmentTarget } from '@shared/fulfilment-rules'
 import type { ReleaseMatchCriteria, ResourceDownloadSearchInput } from '@shared/indexer-search'
 import { uniqueStrings } from '@shared/indexer-search'
 import { seasonSearchToken } from '@shared/release-season'
@@ -11,6 +12,7 @@ export type ReleaseSearchContext =
       media: ReleaseSearchMedia
       displayQuery: string
       search: ReleaseMatchCriteria
+      fulfilmentTarget: FulfilmentTarget
       fingerprint: string
     }
   | {
@@ -18,6 +20,7 @@ export type ReleaseSearchContext =
       media: ReleaseSearchMedia
       displayQuery: string
       search: ResourceDownloadSearchInput
+      fulfilmentTarget: FulfilmentTarget
       fingerprint: string
     }
 
@@ -71,6 +74,7 @@ export function getMediaReleaseSearchContext(media: MediaDetails, seasonNumber?:
     media,
     displayQuery: search.label,
     search,
+    fulfilmentTarget: mediaFulfilmentTarget(media, search),
   }
 
   return {
@@ -112,6 +116,7 @@ export function getBookReleaseSearchContext(
     media: input.item,
     displayQuery: input.query,
     search: input,
+    fulfilmentTarget: { kind: 'book', bookFormat: target } satisfies FulfilmentTarget,
   }
 
   return {
@@ -145,11 +150,38 @@ export function getMusicReleaseSearchContext(album: MusicAlbumDetails): ReleaseS
     media: input.item,
     displayQuery: input.query,
     search: input,
+    fulfilmentTarget: { kind: 'music' } satisfies FulfilmentTarget,
   }
 
   return {
     ...context,
     fingerprint: getSearchFingerprint(context),
+  }
+}
+
+function mediaFulfilmentTarget(media: MediaDetails, search: MediaReleaseSearchInput): FulfilmentTarget {
+  const kind: 'movie' | 'tv' = search.kind === 'tv' ? 'tv' : 'movie'
+  const seasonNumber = search.seasonNumber ?? null
+  const episodeCount =
+    seasonNumber === null
+      ? null
+      : (media.seasons.find((item) => item.seasonNumber === seasonNumber)?.episodeCount ?? null)
+  const titles = uniqueStrings(
+    [search.title, search.originalTitle, search.localizedTitle, search.englishTitle, ...(search.aliases ?? [])].filter(
+      (title): title is string => Boolean(title),
+    ),
+  )
+
+  return {
+    kind,
+    seasonNumber,
+    episodeCount,
+    subject: {
+      titles,
+      year: search.year ?? null,
+      imdbId: search.imdbId ?? null,
+      tmdbId: search.tmdbId ?? null,
+    },
   }
 }
 

@@ -50,6 +50,7 @@ import { usePlayback } from '@/hooks/use-playback-queries'
 import { getTmdbLanguage } from '@/i18n'
 import { desktopContext } from '@/lib/jellyfin-desktop'
 import { routeMediaPreview } from '@/lib/media-preview'
+import { openExternal } from '@/lib/open-external'
 import { techLabel } from '@/lib/playability'
 import { getMediaReleaseSearchContext } from '@/lib/release-search-context'
 import {
@@ -448,10 +449,12 @@ export function ActionSibling({
 export function MoreMenu({
   media,
   inLibrary = false,
+  seasonNumber,
   children,
 }: {
   media: MediaDetails
   inLibrary?: boolean
+  seasonNumber?: number
   children?: ReactNode
 }) {
   const { t } = useTranslation()
@@ -464,7 +467,10 @@ export function MoreMenu({
   return (
     <>
       {searching ? (
-        <ReleaseSearchRunDialog context={getMediaReleaseSearchContext(media)} onClose={() => setSearching(false)} />
+        <ReleaseSearchRunDialog
+          context={getMediaReleaseSearchContext(media, seasonNumber)}
+          onClose={() => setSearching(false)}
+        />
       ) : null}
       {inLibrary ? (
         <AddToPlaylistDialog
@@ -495,7 +501,7 @@ export function MoreMenu({
           ) : null}
           <DropdownMenuItem
             className="gap-2.5 rounded-lg px-2.5 py-2 text-[14px]"
-            onClick={() => window.open(tmdbUrl, '_blank', 'noopener,noreferrer')}
+            onClick={() => openExternal(tmdbUrl)}
           >
             <Globe strokeWidth={1.8} />
             {t('openOnTmdb')}
@@ -503,7 +509,7 @@ export function MoreMenu({
           {imdbUrl ? (
             <DropdownMenuItem
               className="gap-2.5 rounded-lg px-2.5 py-2 text-[14px]"
-              onClick={() => window.open(imdbUrl, '_blank', 'noopener,noreferrer')}
+              onClick={() => openExternal(imdbUrl)}
             >
               <Globe strokeWidth={1.8} />
               {t('openOnImdb')}
@@ -521,7 +527,7 @@ export function MoreMenu({
                   onClick={() => setSearching(true)}
                 >
                   <Search strokeWidth={1.8} />
-                  {t('searchReleasesManually')}
+                  {t('searchReleases')}
                 </DropdownMenuItem>
               </DropdownMenuGroup>
             </>

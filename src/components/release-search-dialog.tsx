@@ -1,3 +1,4 @@
+import type { FulfilmentRules, FulfilmentTarget, RejectionReason } from '@shared/fulfilment-rules'
 import {
   analyzeIndexerRelease,
   compareIndexerReleasesByRecommendation,
@@ -11,7 +12,6 @@ import dayjs from 'dayjs'
 import type { TFunction } from 'i18next'
 import {
   AlertTriangle,
-  CircleCheck,
   Database,
   Download,
   HardDriveDownload,
@@ -19,10 +19,12 @@ import {
   RefreshCw,
   Search,
   ServerOff,
+  Settings,
   SlidersHorizontal,
+  Sparkles,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -41,12 +43,14 @@ import {
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useDownloaderChoices } from '@/hooks/use-downloader-queries'
 import { useStorageChoices } from '@/hooks/use-storage-queries'
 import { createDownload, getTorrentResourceRef } from '@/lib/api'
 import { startLocalDownload } from '@/lib/local-download'
 import type { ReleaseSearchProgress } from '@/lib/release-search'
+import { judgeReleases, type ReleaseVerdict } from '@/lib/release-search-verdicts'
 import { cn, formatBytes } from '@/lib/utils'
 
 export interface ReleaseSearchMedia extends MediaSearchItem {
@@ -61,11 +65,11 @@ export interface ReleaseSearchError {
 }
 
 type ReleaseSort = 'best' | 'seeders' | 'date' | 'size-desc' | 'size-asc'
+type ReleaseTab = 'matches' | 'all'
 type ReleaseQuality = 'all' | '2160p' | '1080p' | '720p' | 'other'
 type ReleaseSourceFilter = 'all' | 'high' | 'watchable' | 'low' | 'unknown'
-type ReleaseRowLayout = 'dialog' | 'page'
 
-interface ReleaseSearchSurfaceProps {
+interface ReleaseSearchContentProps {
   media: ReleaseSearchMedia
   query: string
   items: TorrentFull[]
@@ -75,14 +79,13 @@ interface ReleaseSearchSurfaceProps {
   onSearch: () => void
   canSearchMore?: boolean
   onSearchMore?: () => void
-  className?: string
-  mobileFiltersOpen?: boolean
-  onMobileFiltersOpenChange?: (open: boolean) => void
+  onConfigureIndexers?: () => void
+  onConfigureRules?: () => void
+  rules: FulfilmentRules | null
+  rulesLoading: boolean
+  rulesFailed: boolean
+  target: FulfilmentTarget
   requestId?: string
-}
-
-export function ReleaseSearchSurface(props: ReleaseSearchSurfaceProps) {
-  return <ReleaseSearchContent {...props} layout="page" />
 }
 
 export function ReleaseSearchDialog({
@@ -96,6 +99,12 @@ export function ReleaseSearchDialog({
   onSearch,
   canSearchMore,
   onSearchMore,
+  onConfigureIndexers,
+  onConfigureRules,
+  rules,
+  rulesLoading,
+  rulesFailed = false,
+  target,
   requestId,
 }: {
   media: ReleaseSearchMedia
@@ -108,6 +117,12 @@ export function ReleaseSearchDialog({
   onSearch: () => void
   canSearchMore?: boolean
   onSearchMore?: () => void
+  onConfigureIndexers?: () => void
+  onConfigureRules?: () => void
+  rules: FulfilmentRules | null
+  rulesLoading: boolean
+  rulesFailed?: boolean
+  target: FulfilmentTarget
   requestId?: string
 }) {
   const isDesktop = useIsDesktop()
@@ -124,8 +139,13 @@ export function ReleaseSearchDialog({
       onSearch={onSearch}
       canSearchMore={canSearchMore}
       onSearchMore={onSearchMore}
+      onConfigureIndexers={onConfigureIndexers}
+      onConfigureRules={onConfigureRules}
+      rules={rules}
+      rulesLoading={rulesLoading}
+      rulesFailed={rulesFailed}
+      target={target}
       requestId={requestId}
-      layout="dialog"
     />
   )
 
@@ -161,32 +181,50 @@ function ReleaseSearchContent({
   onSearch,
   canSearchMore,
   onSearchMore,
-  className,
-  mobileFiltersOpen,
-  onMobileFiltersOpenChange,
+  onConfigureIndexers,
+  onConfigureRules,
+  rules,
+  rulesLoading,
+  rulesFailed,
+  target,
   requestId,
-  layout,
-}: ReleaseSearchSurfaceProps & {
-  layout: ReleaseRowLayout
-}) {
+}: ReleaseSearchContentProps) {
   const { t } = useTranslation()
+  const [tab, setTab] = useState<ReleaseTab>('matches')
   const [keyword, setKeyword] = useState('')
   const [indexer, setIndexer] = useState('all')
   const [quality, setQuality] = useState<ReleaseQuality>('all')
   const [sourceFilter, setSourceFilter] = useState<ReleaseSourceFilter>('all')
   const [sort, setSort] = useState<ReleaseSort>('best')
-  const [localMobileFiltersOpen, setLocalMobileFiltersOpen] = useState(false)
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const downloaders = useDownloaderChoices()
   const storages = useStorageChoices()
-  const filtersOpen = mobileFiltersOpen ?? localMobileFiltersOpen
-  const setFiltersOpen = onMobileFiltersOpenChange ?? setLocalMobileFiltersOpen
   const indexers = getReleaseIndexers(items)
-  const visibleItems = filterReleases({ items, keyword, indexer, quality, sourceFilter, sort })
-  const status = getReleaseStatus({ loading, error, progress, resultCount: visibleItems.length, t })
+  const judged = useMemo(() => (rules ? judgeReleases(rules, target, items) : null), [rules, target, items])
+  const selectedIds = useMemo(
+    () => new Set(selectReleases({ items, keyword, indexer, quality, sourceFilter }).map((item) => item.id)),
+    [items, keyword, indexer, quality, sourceFilter],
+  )
+  const allItems = useMemo(
+    () =>
+      sortReleases(
+        items.filter((item) => selectedIds.has(item.id)),
+        sort,
+      ),
+    [items, selectedIds, sort],
+  )
+  const matchedItems = useMemo(
+    () => (judged ? judged.matched.filter((item) => selectedIds.has(item.id)) : []),
+    [judged, selectedIds],
+  )
+  const rows = tab === 'matches' ? matchedItems : allItems
+  const matchCount = judged?.matched.length ?? 0
+  const status = getReleaseStatus({ loading, error, progress, t })
   const hasFilters = keyword.trim().length > 0 || indexer !== 'all' || quality !== 'all' || sourceFilter !== 'all'
   const showFilters = !loading
   const enabledDownloaders = (downloaders.data ?? []).filter((item) => item.enabled)
   const enabledStorages = (storages.data ?? []).filter((item) => item.isEnabled)
+  const sortMode: 'rules' | 'manual' = tab === 'matches' ? 'rules' : 'manual'
 
   function clearFilters() {
     setKeyword('')
@@ -208,6 +246,7 @@ function ReleaseSearchContent({
       quality={quality}
       sourceFilter={sourceFilter}
       sort={sort}
+      sortMode={sortMode}
       indexers={indexers}
       loading={loading}
       error={error}
@@ -222,12 +261,13 @@ function ReleaseSearchContent({
   const summary = (
     <ReleaseSearchSummary
       loading={loading}
-      progress={progress}
       error={error}
-      shown={visibleItems.length}
-      total={items.length}
+      shown={rows.length}
+      total={tab === 'matches' ? matchCount : items.length}
       canSearchMore={Boolean(canSearchMore)}
       hasFilters={hasFilters}
+      rulesLine={tab === 'matches' && rules ? describeRules(rules, target, t) : undefined}
+      onConfigureRules={tab === 'matches' ? onConfigureRules : undefined}
       onSearchMore={onSearchMore}
       onClearFilters={clearFilters}
     />
@@ -241,6 +281,7 @@ function ReleaseSearchContent({
       quality={quality}
       sourceFilter={sourceFilter}
       sort={sort}
+      sortMode={sortMode}
       indexers={indexers}
       hasFilters={hasFilters}
       loading={loading}
@@ -255,63 +296,42 @@ function ReleaseSearchContent({
     />
   ) : null
 
-  if (layout === 'page') {
-    return (
-      <div tabIndex={-1} className={cn('min-w-0 bg-background outline-none', className)}>
-        <div className="hidden border-b bg-muted/25 py-4 md:block">
-          {filters}
-          {summary}
-        </div>
-
-        <div className="flex min-w-0 flex-wrap items-center gap-2 border-b py-3 md:hidden">
-          <ReleaseStatusPill status={status} />
-          {summary}
-        </div>
-
-        <div className="py-4 sm:py-5">
-          <ReleasePanel
-            items={visibleItems}
-            loading={loading}
-            progress={progress}
-            error={error}
-            onRetry={onSearch}
-            filtered={hasFilters}
-            downloaders={enabledDownloaders}
-            storages={enabledStorages}
-            loadingDownloaders={downloaders.isLoading}
-            requestId={requestId}
-            layout="page"
-          />
-        </div>
-
-        {mobileFilters}
-      </div>
-    )
-  }
+  const summaryShown = hasSummaryContent({
+    loading,
+    error: Boolean(error),
+    total: tab === 'matches' ? matchCount : items.length,
+    hasFilters,
+    canSearchMore: Boolean(canSearchMore),
+  })
 
   return (
-    <div
-      tabIndex={-1}
-      className={cn('flex h-full min-h-0 flex-col overflow-hidden bg-background outline-none', className)}
-    >
+    <div tabIndex={-1} className="flex h-full min-h-0 flex-col overflow-hidden bg-background outline-none">
       <ReleaseSearchHeader
         media={media}
         query={query}
         status={status}
+        tab={tab}
+        onTabChange={setTab}
+        matchCount={matchCount}
+        allCount={items.length}
         showFilters={showFilters}
         onOpenFilters={() => setFiltersOpen(true)}
       />
 
-      <div className="hidden border-b bg-muted/30 px-4 py-3 md:block sm:px-5">
-        {filters}
-        {summary}
-      </div>
+      {showFilters || summaryShown ? (
+        <div className="hidden border-b bg-muted/30 px-4 py-2 md:block sm:px-5">
+          {filters}
+          {summary}
+        </div>
+      ) : null}
 
-      <div className="border-b bg-muted/30 px-4 py-2 md:hidden">{summary}</div>
+      {summaryShown ? <div className="border-b bg-muted/30 px-4 py-1.5 md:hidden">{summary}</div> : null}
 
       <div className="min-h-0 flex-1 overflow-auto overscroll-contain p-4 sm:p-5">
         <ReleasePanel
-          items={visibleItems}
+          items={rows}
+          tab={tab}
+          verdicts={judged?.verdicts}
           loading={loading}
           progress={progress}
           error={error}
@@ -320,8 +340,20 @@ function ReleaseSearchContent({
           downloaders={enabledDownloaders}
           storages={enabledStorages}
           loadingDownloaders={downloaders.isLoading}
+          onConfigureIndexers={onConfigureIndexers}
           requestId={requestId}
-          layout="dialog"
+          empty={
+            tab === 'matches' ? (
+              <ReleaseMatchesEmpty
+                pending={rulesLoading}
+                failed={rulesFailed}
+                total={items.length}
+                rejections={judged?.rejections ?? []}
+                onSeeAll={() => setTab('all')}
+                onConfigureRules={onConfigureRules}
+              />
+            ) : null
+          }
         />
       </div>
 
@@ -330,45 +362,197 @@ function ReleaseSearchContent({
   )
 }
 
+function ReleaseTabs({
+  tab,
+  matchCount,
+  allCount,
+  onTabChange,
+}: {
+  tab: ReleaseTab
+  matchCount: number
+  allCount: number
+  onTabChange: (tab: ReleaseTab) => void
+}) {
+  const { t } = useTranslation()
+  const tabs: Array<{ value: ReleaseTab; label: string; count: number }> = [
+    { value: 'matches', label: t('releaseMatchesTab'), count: matchCount },
+    { value: 'all', label: t('releaseAllTab'), count: allCount },
+  ]
+
+  return (
+    <div
+      role="tablist"
+      aria-label={t('releaseSearchTabs')}
+      className="flex items-center gap-0.5 rounded-full bg-muted p-[3px]"
+    >
+      {tabs.map((option) => {
+        const active = option.value === tab
+        return (
+          <button
+            key={option.value}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => onTabChange(option.value)}
+            className={cn(
+              'inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 font-semibold text-[13.5px] outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50',
+              active ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground',
+            )}
+          >
+            {option.label}
+            <span className={cn('text-[12px] tabular-nums', active ? 'text-primary' : 'opacity-70')}>
+              {option.count}
+            </span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function ReleaseMatchesEmpty({
+  pending,
+  failed,
+  total,
+  rejections,
+  onSeeAll,
+  onConfigureRules,
+}: {
+  pending: boolean
+  failed: boolean
+  total: number
+  rejections: Array<{ reason: RejectionReason; count: number }>
+  onSeeAll: () => void
+  onConfigureRules?: () => void
+}) {
+  const { t } = useTranslation()
+  const title = pending ? t('releaseMatchesReadingRules') : failed ? t('rulesLoadFailed') : t('releaseNoMatchTitle')
+
+  return (
+    <Card className="flex min-h-64 items-center justify-center p-6 text-center animate-in fade-in-0 slide-in-from-bottom-2 duration-300">
+      <CardContent className="flex max-w-md flex-col items-center px-0">
+        <div className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
+          {pending ? <LoaderCircle className="size-5 animate-spin" /> : <Search className="size-5" />}
+        </div>
+        <h3 className="mt-4 font-semibold">{title}</h3>
+        {pending || failed ? null : (
+          <p className="mt-2 text-muted-foreground text-sm">
+            {total > 0 ? t('releaseNoMatchFound', { count: total }) : t('releaseNoMatchNothingFound')}
+          </p>
+        )}
+        {!pending && !failed && rejections.length > 0 ? (
+          <ul className="mt-3 space-y-1 text-left text-muted-foreground text-sm">
+            {rejections.slice(0, 4).map((item) => (
+              <li key={item.reason}>
+                · {t(`rejection_${item.reason}`)} <span className="tabular-nums opacity-70">×{item.count}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {pending ? null : (
+          <div className="mt-5 flex flex-wrap justify-center gap-2">
+            {total > 0 ? (
+              <Button type="button" size="sm" onClick={onSeeAll}>
+                {t('releaseSeeAll', { count: total })}
+              </Button>
+            ) : null}
+            {onConfigureRules ? (
+              <Button type="button" size="sm" variant="outline" onClick={onConfigureRules}>
+                {t('releaseAdjustRules')}
+              </Button>
+            ) : null}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+function describeRules(
+  rules: FulfilmentRules,
+  target: FulfilmentTarget,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): string[] {
+  if (target.kind === 'music') {
+    return [
+      rules.music.formats.filter(Boolean).map(gradeLabel).join(' → '),
+      t('rulesSeeders', { count: rules.music.minSeeders }),
+    ]
+  }
+  if (target.kind === 'book') {
+    return target.bookFormat === 'audiobook'
+      ? [gradeLabel(rules.book.audiobookFormat)]
+      : [rules.book.ebookFormats.filter(Boolean).map(gradeLabel).join(' → ')]
+  }
+
+  const video = rules.video
+  const parts = [
+    video.tiers.filter(Boolean).map(gradeLabel).join(' → '),
+    t('rulesSeeders', { count: video.minSeeders }),
+  ]
+  if (video.maxSizeGb !== null) parts.push(`≤ ${video.maxSizeGb} GB`)
+  if (video.excludedWords.length > 0) parts.push(`${t('rulesTokenExcluded')}: ${video.excludedWords.join(', ')}`)
+  if (video.subtitles === 'require-chinese') parts.push(t('releaseRuleChinese'))
+  return parts
+}
+
+const GRADE_LABELS: Record<string, string> = {
+  '2160p-hdr': '4K HDR',
+  '2160p': '4K',
+  '1080p': '1080p',
+  '720p': '720p',
+  flac: 'FLAC',
+  'mp3-320': 'MP3 320',
+  mp3: 'MP3',
+  epub: 'EPUB',
+  pdf: 'PDF',
+  mobi: 'MOBI',
+  azw3: 'AZW3',
+  m4b: 'M4B',
+}
+
+function gradeLabel(grade: string | null | undefined): string {
+  if (!grade) return ''
+  return GRADE_LABELS[grade] ?? grade.toUpperCase()
+}
+
 function ReleaseSearchHeader({
   media,
   query,
   showFilters,
   status,
+  tab,
+  onTabChange,
+  matchCount,
+  allCount,
   onOpenFilters,
 }: {
   media: ReleaseSearchMedia
   query: string
   showFilters: boolean
-  status: {
-    icon: ReactNode
-    label: string
-    className: string
-  }
+  status: ReleaseStatusPillValue | null
+  tab: ReleaseTab
+  onTabChange: (tab: ReleaseTab) => void
+  matchCount: number
+  allCount: number
   onOpenFilters: () => void
 }) {
   const { t } = useTranslation()
 
   return (
-    <div className="border-b bg-card py-3 pr-14 pl-4 sm:pr-16 sm:pl-5">
-      <div className="flex min-w-0 items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <DialogHeader className="hidden md:block">
-            <div className="flex flex-row items-center justify-between gap-3">
-              <ReleaseTitle media={media} query={query} titleKind="dialog" />
-              <ReleaseStatusPill status={status} />
-            </div>
-          </DialogHeader>
-          <SheetHeader className="flex flex-col gap-3 p-0 md:hidden">
-            <ReleaseTitle media={media} query={query} titleKind="sheet" mobile />
-            <ReleaseStatusPill status={status} />
-          </SheetHeader>
-        </div>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b bg-card pt-2.5 pr-14 pb-2 pl-4 sm:pr-16 sm:pl-5">
+      <div className="min-w-0 flex-1">
+        <ReleaseTitle media={media} query={query} titleKind="dialog" />
+      </div>
+      <ReleaseStatusPill status={status} />
+      <div className="flex w-full items-center gap-2 md:w-auto">
+        <ReleaseTabs tab={tab} matchCount={matchCount} allCount={allCount} onTabChange={onTabChange} />
+        <span className="flex-1 md:hidden" />
         {showFilters ? (
           <Button
             type="button"
             variant="outline"
-            size="icon-lg"
+            size="icon"
             className="shrink-0 md:hidden"
             onClick={onOpenFilters}
             aria-label={t('filters')}
@@ -388,6 +572,7 @@ function ReleaseFilterControls({
   quality,
   sourceFilter,
   sort,
+  sortMode,
   indexers,
   loading,
   error,
@@ -404,6 +589,7 @@ function ReleaseFilterControls({
   quality: ReleaseQuality
   sourceFilter: ReleaseSourceFilter
   sort: ReleaseSort
+  sortMode: 'rules' | 'manual'
   indexers: string[]
   loading: boolean
   error: ReleaseSearchError | null
@@ -510,24 +696,31 @@ function ReleaseFilterControls({
       </ReleaseSelectField>
 
       <ReleaseSelectField label={t('sortReleases')} stacked={stacked}>
-        <Select
-          items={sortItems}
-          value={sort}
-          onValueChange={(value) => onSortChange((value || 'best') as ReleaseSort)}
-        >
-          <SelectTrigger className="w-full" aria-label={t('sortReleases')}>
-            <SelectValue placeholder={t('sortReleases')} />
-          </SelectTrigger>
-          <SelectContent align="start" alignItemWithTrigger={false}>
-            <SelectGroup>
-              <SelectItem value="best">{t('sortByBest')}</SelectItem>
-              <SelectItem value="seeders">{t('sortBySeeders')}</SelectItem>
-              <SelectItem value="date">{t('sortByDate')}</SelectItem>
-              <SelectItem value="size-desc">{t('sortByLargest')}</SelectItem>
-              <SelectItem value="size-asc">{t('sortBySmallest')}</SelectItem>
-            </SelectGroup>
-          </SelectContent>
-        </Select>
+        {sortMode === 'rules' ? (
+          <span className="inline-flex h-9 items-center gap-1.5 rounded-md border border-input bg-muted/40 px-3 font-medium text-[13px] text-muted-foreground">
+            <Sparkles className="size-3.5" aria-hidden="true" />
+            {t('releaseSortByRules')}
+          </span>
+        ) : (
+          <Select
+            items={sortItems}
+            value={sort}
+            onValueChange={(value) => onSortChange((value || 'best') as ReleaseSort)}
+          >
+            <SelectTrigger className="w-full" aria-label={t('sortReleases')}>
+              <SelectValue placeholder={t('sortReleases')} />
+            </SelectTrigger>
+            <SelectContent align="start" alignItemWithTrigger={false}>
+              <SelectGroup>
+                <SelectItem value="best">{t('sortByBest')}</SelectItem>
+                <SelectItem value="seeders">{t('sortBySeeders')}</SelectItem>
+                <SelectItem value="date">{t('sortByDate')}</SelectItem>
+                <SelectItem value="size-desc">{t('sortByLargest')}</SelectItem>
+                <SelectItem value="size-asc">{t('sortBySmallest')}</SelectItem>
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        )}
       </ReleaseSelectField>
 
       <ReleaseSelectField label={t('allSources')} stacked={stacked}>
@@ -578,60 +771,89 @@ function ReleaseSelectField({ children, label, stacked }: { children: ReactNode;
   )
 }
 
+function hasSummaryContent({
+  loading,
+  error,
+  total,
+  hasFilters,
+  canSearchMore,
+}: {
+  loading: boolean
+  error: boolean
+  total: number
+  hasFilters: boolean
+  canSearchMore: boolean
+}): boolean {
+  if (loading || error) return false
+  return total > 0 || hasFilters || canSearchMore
+}
+
 function ReleaseSearchSummary({
   loading,
-  progress,
   error,
   shown,
   total,
   canSearchMore,
   hasFilters,
+  rulesLine,
+  onConfigureRules,
   onSearchMore,
   onClearFilters,
 }: {
   loading: boolean
-  progress?: ReleaseSearchProgress | null
   error: ReleaseSearchError | null
   shown: number
   total: number
   canSearchMore: boolean
   hasFilters: boolean
+  rulesLine?: string[]
+  onConfigureRules?: () => void
   onSearchMore?: () => void
   onClearFilters: () => void
 }) {
   const { t } = useTranslation()
 
-  if (loading && progress) {
-    return (
-      <div className="mt-2 flex flex-wrap items-center gap-2 text-muted-foreground text-xs">
-        <LoaderCircle className="size-3.5 animate-spin" />
-        <span>
-          {t(progress.phase === 'fallback' ? 'fallbackSearchProgress' : 'releaseSearchProgress', {
-            completed: progress.completed,
-            total: progress.total,
-            active: progress.active,
-          })}
-        </span>
-        {total > 0 ? <span>{t('releaseSearchResultsAvailable', { count: total })}</span> : null}
-      </div>
-    )
-  }
-
   if (loading || error) return null
 
+  const hasActions = hasFilters || Boolean(canSearchMore && onSearchMore)
+  if (total === 0 && !hasActions) return null
+
   return (
-    <div className="flex min-h-7 flex-wrap items-center gap-2 text-muted-foreground text-xs md:mt-2">
-      <SlidersHorizontal className="size-3.5" />
-      <span>{t('showingReleases', { shown, total })}</span>
+    <div className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-muted-foreground md:mt-1.5">
+      {total > 0 ? (
+        <>
+          <SlidersHorizontal className="size-3.5 shrink-0" />
+          <span>{t('showingReleases', { shown, total })}</span>
+        </>
+      ) : null}
       {hasFilters ? (
-        <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={onClearFilters}>
+        <Button type="button" variant="ghost" size="sm" className="h-5 px-1.5 text-[11.5px]" onClick={onClearFilters}>
           {t('clearFilters')}
         </Button>
       ) : null}
       {canSearchMore && onSearchMore ? (
-        <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={onSearchMore}>
+        <Button type="button" variant="ghost" size="sm" className="h-5 px-1.5 text-[11.5px]" onClick={onSearchMore}>
           {t('searchOtherTitles')}
         </Button>
+      ) : null}
+      {rulesLine?.length ? (
+        <span className="hidden min-w-0 items-center gap-x-2 md:inline-flex">
+          <span className="text-ink-3/60">·</span>
+          {rulesLine.map((part) => (
+            <span key={part} className="truncate">
+              {part}
+            </span>
+          ))}
+          {onConfigureRules ? (
+            <button
+              type="button"
+              onClick={onConfigureRules}
+              className="shrink-0 font-medium text-primary outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              {t('releaseAdjustRules')}
+            </button>
+          ) : null}
+        </span>
       ) : null}
     </div>
   )
@@ -645,6 +867,7 @@ function ReleaseMobileFilterSheet({
   quality,
   sourceFilter,
   sort,
+  sortMode,
   indexers,
   hasFilters,
   loading,
@@ -664,6 +887,7 @@ function ReleaseMobileFilterSheet({
   quality: ReleaseQuality
   sourceFilter: ReleaseSourceFilter
   sort: ReleaseSort
+  sortMode: 'rules' | 'manual'
   indexers: string[]
   hasFilters: boolean
   loading: boolean
@@ -692,6 +916,7 @@ function ReleaseMobileFilterSheet({
             quality={quality}
             sourceFilter={sourceFilter}
             sort={sort}
+            sortMode={sortMode}
             indexers={indexers}
             loading={loading}
             error={error}
@@ -720,39 +945,41 @@ function ReleaseMobileFilterSheet({
 function ReleaseTitle({
   media,
   query,
-  mobile,
   titleKind,
 }: {
   media: ReleaseSearchMedia
   query: string
-  mobile?: boolean
   titleKind: 'dialog' | 'sheet'
 }) {
-  const { t } = useTranslation()
-  const titleClassName = cn('truncate text-base', mobile && 'font-semibold')
-  const description = (
-    <>
-      {t('indexerSearch')} · {query}
-    </>
+  const titleClassName = 'truncate font-semibold text-[15px] leading-tight'
+  const descriptionClassName = 'truncate text-[11.5px] leading-tight'
+  const thumb = (
+    <span className="size-8 shrink-0 overflow-hidden rounded-md bg-primary/10 ring-1 ring-ink/5">
+      {media.posterUrl ? (
+        <img src={media.posterUrl} alt="" referrerPolicy="no-referrer" className="size-full object-cover" />
+      ) : (
+        <span className="grid size-full place-items-center text-primary">
+          <Database className="size-4" />
+        </span>
+      )}
+    </span>
   )
 
   return (
-    <div className="flex min-w-0 items-center gap-3">
-      <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-        <Database />
-      </div>
+    <div className="flex min-w-0 items-center gap-2.5">
+      {thumb}
       <div className="min-w-0">
         {titleKind === 'sheet' ? (
-          <>
+          <SheetHeader className="gap-0 p-0">
             <SheetTitle className={titleClassName}>{media.title}</SheetTitle>
-            <SheetDescription className="truncate text-xs">{description}</SheetDescription>
-          </>
-        ) : titleKind === 'dialog' ? (
-          <>
+            <SheetDescription className={descriptionClassName}>{query}</SheetDescription>
+          </SheetHeader>
+        ) : (
+          <DialogHeader className="gap-0">
             <DialogTitle className={titleClassName}>{media.title}</DialogTitle>
-            <DialogDescription className="truncate text-xs">{description}</DialogDescription>
-          </>
-        ) : null}
+            <DialogDescription className={descriptionClassName}>{query}</DialogDescription>
+          </DialogHeader>
+        )}
       </div>
     </div>
   )
@@ -806,22 +1033,26 @@ function useFixedBodyScrollLock(enabled: boolean) {
   }, [enabled])
 }
 
+interface ReleaseStatusPillValue {
+  icon: ReactNode
+  label: string
+  className: string
+}
+
 function getReleaseStatus({
   loading,
   error,
   progress,
-  resultCount,
   t,
 }: {
   loading: boolean
   error: ReleaseSearchError | null
   progress?: ReleaseSearchProgress | null
-  resultCount: number
   t: (key: string) => string
-}) {
+}): ReleaseStatusPillValue | null {
   if (loading) {
     return {
-      icon: <LoaderCircle className="size-4 animate-spin" />,
+      icon: <LoaderCircle className="size-3.5 animate-spin" />,
       label: progress ? `${progress.completed}/${progress.total}` : t('searchingIndexers'),
       className: 'bg-primary/10 text-primary',
     }
@@ -829,32 +1060,23 @@ function getReleaseStatus({
 
   if (error) {
     return {
-      icon: error.tone === 'configuration' ? <ServerOff className="size-4" /> : <AlertTriangle className="size-4" />,
+      icon:
+        error.tone === 'configuration' ? <ServerOff className="size-3.5" /> : <AlertTriangle className="size-3.5" />,
       label: error.tone === 'configuration' ? t('configurationNeeded') : t('searchUnavailable'),
       className: 'bg-destructive/10 text-destructive',
     }
   }
 
-  return {
-    icon: <Database className="size-4" />,
-    label: `${resultCount} ${t('results')}`,
-    className: resultCount > 0 ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground',
-  }
+  return null
 }
 
-function ReleaseStatusPill({
-  status,
-}: {
-  status: {
-    icon: ReactNode
-    label: string
-    className: string
-  }
-}) {
+function ReleaseStatusPill({ status }: { status: ReleaseStatusPillValue | null }) {
+  if (!status) return null
+
   return (
     <div
       className={cn(
-        'inline-flex h-9 shrink-0 items-center gap-2 rounded-full px-3 font-medium text-sm',
+        'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 font-medium text-[12px]',
         status.className,
       )}
     >
@@ -868,6 +1090,8 @@ function ReleasePanel({
   downloaders,
   storages,
   items,
+  tab,
+  verdicts,
   loading,
   progress,
   loadingDownloaders,
@@ -875,11 +1099,14 @@ function ReleasePanel({
   onRetry,
   filtered,
   requestId,
-  layout,
+  onConfigureIndexers,
+  empty,
 }: {
   downloaders: DownloaderChoice[]
   storages: StorageChoice[]
   items: TorrentFull[]
+  tab: ReleaseTab
+  verdicts?: Map<string, ReleaseVerdict>
   loading: boolean
   progress?: ReleaseSearchProgress | null
   loadingDownloaders: boolean
@@ -887,13 +1114,22 @@ function ReleasePanel({
   onRetry: () => void
   filtered: boolean
   requestId?: string
-  layout: ReleaseRowLayout
+  onConfigureIndexers?: () => void
+  empty?: ReactNode
 }) {
   const { t } = useTranslation()
-
-  if (loading && items.length === 0) {
-    return <ReleaseSearchProgressPanel progress={progress} />
-  }
+  const rows = items.map((item) => (
+    <ReleaseRow
+      key={item.id}
+      item={item}
+      downloaders={downloaders}
+      storages={storages}
+      loadingDownloaders={loadingDownloaders}
+      requestId={requestId}
+      tab={tab}
+      verdict={verdicts?.get(item.id)}
+    />
+  ))
 
   if (error) {
     const Icon = error.tone === 'configuration' ? ServerOff : AlertTriangle
@@ -905,12 +1141,18 @@ function ReleasePanel({
         <Icon className="mt-0.5" />
         <AlertTitle className="text-base">{error.title}</AlertTitle>
         <AlertDescription className="max-w-2xl">{error.description}</AlertDescription>
-        <div className="col-start-2 mt-4">
+        <div className="col-start-2 mt-4 flex flex-wrap items-center gap-2">
+          {error.tone === 'configuration' && onConfigureIndexers ? (
+            <Button type="button" onClick={onConfigureIndexers} size="sm" variant="destructive">
+              <Settings data-icon="inline-start" />
+              {t('configureIndexers')}
+            </Button>
+          ) : null}
           <Button
             type="button"
             onClick={onRetry}
             size="sm"
-            variant={error.tone === 'generic' ? 'outline' : 'destructive'}
+            variant={error.tone === 'generic' ? 'outline' : error.tone === 'configuration' ? 'outline' : 'destructive'}
           >
             <RefreshCw data-icon="inline-start" />
             {error.action}
@@ -920,7 +1162,19 @@ function ReleasePanel({
     )
   }
 
+  if (loading) {
+    return (
+      <div className="flex flex-col gap-3">
+        <ReleaseSearchProgressStrip progress={progress} />
+        {rows}
+        <ReleaseRowSkeleton count={items.length === 0 ? 4 : 1} />
+      </div>
+    )
+  }
+
   if (items.length === 0) {
+    if (empty) return <>{empty}</>
+
     return (
       <Card className="flex min-h-64 items-center justify-center p-6 text-center animate-in fade-in-0 slide-in-from-bottom-2 duration-300">
         <CardContent className="flex max-w-md flex-col items-center px-0">
@@ -934,95 +1188,63 @@ function ReleasePanel({
     )
   }
 
+  return <div className="flex flex-col gap-3">{rows}</div>
+}
+
+function ReleaseSearchProgressStrip({ progress }: { progress?: ReleaseSearchProgress | null }) {
+  const { t } = useTranslation()
+  const percent = progress && progress.total > 0 ? Math.round((progress.completed / progress.total) * 100) : null
+
   return (
-    <div className="flex flex-col gap-3 animate-in fade-in-0 slide-in-from-bottom-2 duration-300">
-      {items.map((item) => (
-        <ReleaseRow
-          key={item.id}
-          item={item}
-          downloaders={downloaders}
-          storages={storages}
-          loadingDownloaders={loadingDownloaders}
-          requestId={requestId}
-          layout={layout}
+    <div className="rounded-xl border bg-card px-3.5 py-2.5">
+      <div className="flex min-w-0 items-center gap-2 text-[13px]">
+        <LoaderCircle className="size-3.5 shrink-0 animate-spin text-primary" />
+        <span className="truncate font-medium">
+          {progress
+            ? t(progress.phase === 'fallback' ? 'fallbackSearchProgress' : 'releaseSearchProgress', {
+                completed: progress.completed,
+                total: progress.total,
+                active: progress.active,
+              })
+            : t('searchingIndexers')}
+        </span>
+      </div>
+      <div className="mt-2 h-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+        <div
+          className={cn(
+            'h-full rounded-full bg-primary',
+            percent === null ? 'w-1/3 animate-pulse' : 'transition-[width] duration-500 ease-out',
+          )}
+          style={percent === null ? undefined : { width: `${percent}%` }}
         />
-      ))}
+      </div>
     </div>
   )
 }
 
-function ReleaseSearchProgressPanel({ progress }: { progress?: ReleaseSearchProgress | null }) {
-  const { t } = useTranslation()
+const SKELETON_KEYS = ['one', 'two', 'three', 'four'] as const
 
-  if (!progress) {
-    return (
-      <Card className="flex min-h-64 items-center justify-center p-6 text-center animate-in fade-in-0 slide-in-from-bottom-2 duration-300">
-        <CardContent className="flex max-w-md flex-col items-center px-0">
-          <LoaderCircle className="size-8 animate-spin text-primary" />
-          <h3 className="mt-4 font-semibold">{t('searchingIndexers')}</h3>
-        </CardContent>
-      </Card>
-    )
-  }
-
+function ReleaseRowSkeleton({ count }: { count: number }) {
   return (
-    <Card className="flex min-h-64 items-center justify-center p-4 animate-in fade-in-0 slide-in-from-bottom-2 duration-300 sm:p-6">
-      <CardContent className="w-full max-w-3xl px-0">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="font-semibold">{t('releaseSearchInProgress')}</h3>
-            <p className="mt-1 text-muted-foreground text-sm">
-              {t(progress.phase === 'fallback' ? 'fallbackSearchProgress' : 'releaseSearchProgress', {
-                completed: progress.completed,
-                total: progress.total,
-                active: progress.active,
-              })}
-            </p>
-          </div>
-          <Badge variant="secondary">{t('concurrentSearches', { count: progress.active })}</Badge>
-        </div>
-        <div className="grid gap-2">
-          {progress.steps.map((step) => (
-            <div
-              key={step.id}
-              className="grid min-h-12 grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-3 rounded-lg border bg-background px-3 py-2"
-            >
-              <ReleaseSearchStepIcon status={step.status} />
-              <div className="min-w-0">
-                <div className="truncate font-medium text-sm">{step.query}</div>
-                <div className="text-muted-foreground text-xs">{t(getReleaseSearchStepLabel(step.kind))}</div>
-              </div>
-              <div className="shrink-0 text-right text-muted-foreground text-xs">
-                {step.status === 'completed'
-                  ? t('releaseSearchStepFound', { count: step.resultCount ?? 0 })
-                  : step.status === 'failed'
-                    ? t('releaseSearchStepFailed')
-                    : step.status === 'running'
-                      ? t('releaseSearchStepRunning')
-                      : t('releaseSearchStepPending')}
-              </div>
+    <>
+      {SKELETON_KEYS.slice(0, count).map((key) => (
+        <Card key={key} size="sm" className="grid grid-cols-[minmax(0,1fr)_72px] gap-0 overflow-hidden p-0">
+          <CardContent className="min-w-0 space-y-2 px-4 py-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Skeleton className="h-5 w-16 rounded-full" />
+              <Skeleton className="h-5 w-14 rounded-full" />
+              <Skeleton className="h-5 w-20 rounded-full" />
             </div>
-          ))}
-        </div>
-      </CardContent>
-    </Card>
+            <Skeleton className="h-4 w-4/5" />
+            <Skeleton className="h-3 w-3/5" />
+          </CardContent>
+          <div className="flex items-center justify-center border-l px-4 py-3">
+            <Skeleton className="size-9 rounded-full" />
+          </div>
+        </Card>
+      ))}
+    </>
   )
-}
-
-function ReleaseSearchStepIcon({ status }: { status: ReleaseSearchProgress['steps'][number]['status'] }) {
-  if (status === 'completed') return <CircleCheck className="size-4 text-primary" />
-  if (status === 'failed') return <AlertTriangle className="size-4 text-destructive" />
-  if (status === 'running') return <LoaderCircle className="size-4 animate-spin text-primary" />
-  return <Search className="size-4 text-muted-foreground" />
-}
-
-function getReleaseSearchStepLabel(kind: ReleaseSearchProgress['steps'][number]['kind']) {
-  if (kind === 'original') return 'originalTitleSearchPhase'
-  if (kind === 'localized') return 'localizedTitleSearchPhase'
-  if (kind === 'english') return 'englishTitleSearchPhase'
-  if (kind === 'alternative') return 'alternativeTitleSearchPhase'
-  if (kind === 'targeted') return 'targetedSearchPhase'
-  return 'fallbackSearchPhase'
 }
 
 function ReleaseRow({
@@ -1031,14 +1253,16 @@ function ReleaseRow({
   item,
   loadingDownloaders,
   requestId,
-  layout,
+  tab,
+  verdict,
 }: {
   downloaders: DownloaderChoice[]
   storages: StorageChoice[]
   item: TorrentFull
   loadingDownloaders: boolean
   requestId?: string
-  layout: ReleaseRowLayout
+  tab: ReleaseTab
+  verdict?: ReleaseVerdict
 }) {
   const { i18n, t } = useTranslation()
   const [submittingDownloaderId, setSubmittingDownloaderId] = useState<string | null>(null)
@@ -1082,25 +1306,27 @@ function ReleaseRow({
   const analysis = analyzeIndexerRelease(item)
 
   return (
-    <Card
-      size="sm"
-      className={cn(
-        'grid gap-0 overflow-hidden p-0',
-        layout === 'page' ? 'grid-cols-1 md:grid-cols-[minmax(0,1fr)_160px]' : 'grid-cols-[minmax(0,1fr)_72px]',
-      )}
-    >
-      <CardContent className={cn('min-w-0 px-4 py-3', layout === 'page' && 'md:px-5 md:py-4')}>
+    <Card size="sm" className="grid grid-cols-[minmax(0,1fr)_72px] gap-0 overflow-hidden p-0">
+      <CardContent className="min-w-0 px-4 py-3">
         <div className="min-w-0 space-y-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <ReleaseQualityTags analysis={analysis} />
             <ReleaseSpecTags analysis={analysis} />
+            {tab === 'matches' && verdict?.browserPlayable ? (
+              <ReleaseTag className="border-primary/30 bg-primary/10 font-semibold text-primary">
+                {t('releaseBrowserPlays')}
+              </ReleaseTag>
+            ) : null}
+            {tab === 'all' && verdict && !verdict.accepted && verdict.reason ? (
+              <ReleaseTag className="border-ink-2/25 bg-ink-2/8 font-medium text-ink-3">
+                {t(`rejection_${verdict.reason}`)}
+              </ReleaseTag>
+            ) : null}
           </div>
 
-          <h3 className={cn('line-clamp-2 font-semibold text-sm leading-5', layout === 'page' && 'md:text-base')}>
-            {title}
-          </h3>
+          <h3 className="line-clamp-2 font-semibold text-sm leading-5">{title}</h3>
 
-          <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-1 text-xs', layout === 'page' && 'md:gap-x-5')}>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
             <span className="font-medium text-foreground">{item.indexer}</span>
             <span className="font-medium text-foreground">
               {item.seeders ?? 0} {t('seeders')}
@@ -1132,31 +1358,20 @@ function ReleaseRow({
           </div>
         </div>
       </CardContent>
-      <div
-        className={cn(
-          'flex items-center justify-center px-4 py-3',
-          layout === 'page' ? 'border-t bg-muted/25 md:border-t-0 md:border-l md:bg-transparent' : 'border-l',
-        )}
-      >
+      <div className="flex items-center justify-center border-l px-4 py-3">
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
               <Button
                 type="button"
-                size={layout === 'page' ? 'lg' : 'icon-lg'}
-                className={layout === 'page' ? 'w-full md:w-auto' : undefined}
+                size="icon-lg"
                 disabled={disabled}
                 aria-label={downloadLabel}
                 title={downloadLabel}
               />
             }
           >
-            {submitting ? (
-              <LoaderCircle className="animate-spin" data-icon={layout === 'page' ? 'inline-start' : undefined} />
-            ) : (
-              <Download data-icon={layout === 'page' ? 'inline-start' : undefined} />
-            )}
-            {layout === 'page' ? <span>{downloadLabel}</span> : null}
+            {submitting ? <LoaderCircle className="animate-spin" /> : <Download />}
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
             <DropdownMenuGroup>
@@ -1423,23 +1638,21 @@ function sortReleases(items: TorrentFull[], sort: ReleaseSort) {
   })
 }
 
-function filterReleases({
+function selectReleases({
   items,
   keyword,
   indexer,
   quality,
   sourceFilter,
-  sort,
 }: {
   items: TorrentFull[]
   keyword: string
   indexer: string
   quality: ReleaseQuality
   sourceFilter: ReleaseSourceFilter
-  sort: ReleaseSort
 }) {
   const normalizedKeyword = keyword.trim().toLowerCase()
-  const filtered = items.filter((item) => {
+  return items.filter((item) => {
     const analysis = analyzeIndexerRelease(item)
     const matchesKeyword =
       normalizedKeyword.length === 0 ||
@@ -1451,8 +1664,6 @@ function filterReleases({
 
     return matchesKeyword && matchesIndexer && matchesQuality && matchesSource
   })
-
-  return sortReleases(filtered, sort)
 }
 
 function getReleaseQualityFromAnalysis(analysis: IndexerReleaseAnalysis): ReleaseQuality {

@@ -170,7 +170,7 @@ export async function probeEnabledIndexers(deps: Deps, now = Date.now()): Promis
   await Promise.all(
     rows.map(async (indexer) => {
       const result = await probeAndRecord(deps, indexer)
-      await deps.indexersRepo.setHealth(indexer.id, { ...result, checkedAt: new Date().toISOString() })
+      return deps.indexersRepo.setHealth(indexer.id, { ...result, checkedAt: new Date().toISOString() })
     }),
   )
   await deps.indexerChecksRepo?.deleteBefore(now - INDEXER_CHECK_RETENTION_MS)

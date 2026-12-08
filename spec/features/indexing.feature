@@ -29,12 +29,13 @@ Feature: Indexing
     Then the indexers are searched by the English title first and by the Chinese title only when that finds nothing acceptable
     And an episode is searched by its number first and by its season pack next, the pack judged by the size of one episode
 
-  @indexing/rules-preview @web
-  Scenario: The rules preview follows every change
-    Given the Rules tab with the releases found for a sample film
+  @indexing/rules-save @web
+  Scenario: A rule change is kept only when the administrator saves it
+    Given the Rules tab showing the rules as saved
     When the administrator changes a rule
-    Then the preview shows the release the changed rules would choose, without saving first
-    And saving keeps the rules
+    Then nothing is saved yet, and the tab says there are unsaved changes
+    And discarding puts every rule back
+    And saving keeps the change
 
   @indexing/knaben-form @web
   Scenario: Adding a public indexer offers its default address
@@ -69,6 +70,14 @@ Feature: Indexing
     Given enabled indexers, one failing
     When they are probed and searched for a request
     Then each probe and search is kept, with the failing one marked since it started failing
+
+  @indexing/rules-shared-and-per-kind @web
+  Scenario: Retrying and upgrading are shared, each ceiling belongs to its kind
+    Given an instance's fulfilment rules
+    When an administrator opens the Rules tab or saves a change
+    Then retrying a search and allowing upgrades are one setting for films, music and books
+    And the upgrade ceiling is set per kind: a quality for films, a format for music, an ebook format and an audiobook format for books
+    And rules saved in the older shape still read back with the settings they held
 
   @indexing/torznab @unit
   Scenario: Jackett and Torznab indexers are searched over Torznab

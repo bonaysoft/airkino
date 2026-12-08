@@ -36643,11 +36643,80 @@
         "additionalProperties": false,
         "description": "How a request's release is chosen, one paragraph per media kind (Indexing → Rules).",
         "required": [
+          "automation",
           "video",
           "music",
           "book"
         ],
         "properties": {
+          "automation": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "retryEvery",
+              "upgrade",
+              "upgradeCeiling"
+            ],
+            "properties": {
+              "retryEvery": {
+                "type": "string",
+                "enum": [
+                  "6h",
+                  "1d",
+                  "3d",
+                  "1w"
+                ]
+              },
+              "upgrade": {
+                "type": "boolean"
+              },
+              "upgradeCeiling": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "video",
+                  "music",
+                  "ebook",
+                  "audiobook"
+                ],
+                "properties": {
+                  "video": {
+                    "type": "string",
+                    "enum": [
+                      "2160p-hdr",
+                      "2160p",
+                      "1080p",
+                      "720p"
+                    ]
+                  },
+                  "music": {
+                    "type": "string",
+                    "enum": [
+                      "flac",
+                      "mp3-320",
+                      "mp3"
+                    ]
+                  },
+                  "ebook": {
+                    "type": "string",
+                    "enum": [
+                      "epub",
+                      "pdf",
+                      "mobi",
+                      "azw3"
+                    ]
+                  },
+                  "audiobook": {
+                    "type": "string",
+                    "enum": [
+                      "m4b",
+                      "mp3"
+                    ]
+                  }
+                }
+              }
+            }
+          },
           "video": {
             "type": "object",
             "additionalProperties": false,
@@ -36658,10 +36727,7 @@
               "maxSizeGb",
               "audio",
               "subtitles",
-              "excludedWords",
-              "upgrade",
-              "upgradeCeiling",
-              "retryEvery"
+              "excludedWords"
             ],
             "properties": {
               "tiers": {
@@ -36714,27 +36780,6 @@
                 "items": {
                   "type": "string"
                 }
-              },
-              "upgrade": {
-                "type": "boolean"
-              },
-              "upgradeCeiling": {
-                "type": "string",
-                "enum": [
-                  "2160p-hdr",
-                  "2160p",
-                  "1080p",
-                  "720p"
-                ]
-              },
-              "retryEvery": {
-                "type": "string",
-                "enum": [
-                  "6h",
-                  "1d",
-                  "3d",
-                  "1w"
-                ]
               }
             }
           },

@@ -228,7 +228,11 @@ function SeriesStage({
               <Video className="size-[22px]" strokeWidth={1.8} aria-hidden="true" />
             </ActionSibling>
           ) : null}
-          <MoreMenu media={media} inLibrary={Boolean(availability?.seasons.length)}>
+          <MoreMenu
+            media={media}
+            inLibrary={Boolean(availability?.seasons.length)}
+            seasonNumber={selectedSeasonNumber ?? undefined}
+          >
             {availability && availability.state !== 'none' ? (
               <DropdownMenuItem className="gap-2.5 rounded-lg px-2.5 py-2 text-[14px]" onClick={getSeasons}>
                 <Download strokeWidth={1.8} />

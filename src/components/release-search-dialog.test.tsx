@@ -1,8 +1,8 @@
+import { DEFAULT_FULFILMENT_RULES, type FulfilmentTarget } from '@shared/fulfilment-rules'
 import type { TorrentFull } from '@shared/types/acquisition'
-import type { ReleaseSearchMedia } from '@/components/release-search-dialog'
-import { ReleaseSearchDialog, ReleaseSearchSurface } from '@/components/release-search-dialog'
+import { ReleaseSearchDialog, type ReleaseSearchMedia } from '@/components/release-search-dialog'
 import '@/i18n'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ReleaseSearchProgress } from '@/lib/release-search'
 
@@ -53,38 +53,68 @@ describe('ReleaseSearchDialog scroll lock', () => {
     renderReleaseSearchDialog({ loading: true, progress: releaseSearchProgress })
 
     expect(screen.queryByRole('button', { name: 'Filters' })).not.toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Searching indexers' })).toBeInTheDocument()
+    expect(screen.getByText('1 / 3 complete, 2 requests running')).toBeInTheDocument()
   })
 })
 
-describe('ReleaseSearchSurface standalone page', () => {
+describe('ReleaseSearchDialog content', () => {
   it('shows progress instead of filter controls while loading, then shows filters and summary', () => {
-    const { rerender } = renderReleaseSearchSurface({
-      items: [],
-      loading: true,
-      progress: releaseSearchProgress,
-    })
+    mockDesktopMedia(false)
+    const { rerender } = renderReleaseSearchDialog({ items: [], loading: true, progress: releaseSearchProgress })
 
     expect(screen.getAllByText('1 / 3 complete, 2 requests running').length).toBeGreaterThan(0)
-    expect(screen.getByRole('heading', { name: 'Searching indexers' })).toBeInTheDocument()
     expect(screen.queryByPlaceholderText('Filter titles or indexers')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Search again' })).not.toBeInTheDocument()
     expect(screen.queryByText(/Showing \d+ \/ \d+ results/)).not.toBeInTheDocument()
 
-    rerender(renderReleaseSearchSurfaceElement({ items: [], loading: false, progress: null }))
+    rerender(renderReleaseSearchDialogElement({ items: [], loading: false, progress: null }))
 
-    expect(screen.getByPlaceholderText('Filter titles or indexers')).toBeInTheDocument()
+    expect(screen.getAllByPlaceholderText('Filter titles or indexers').length).toBeGreaterThan(0)
     expect(screen.getByRole('button', { name: 'Search again' })).toBeInTheDocument()
-    expect(screen.getAllByText('Showing 0 / 0 results').length).toBeGreaterThan(0)
-    expect(screen.queryByText(/Search query/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Showing \d+ \/ \d+ results/)).not.toBeInTheDocument()
+    expect(screen.getByText('No release passes your rules')).toBeInTheDocument()
+  })
+
+  it('filters by the source each result came from', () => {
+    mockDesktopMedia(true)
+    const fromKnaben: TorrentFull = { ...release, id: 'release-k', indexer: 'Knaben (Anime)' }
+    const fromYts: TorrentFull = {
+      ...release,
+      id: 'release-y',
+      indexer: 'YTS',
+      title: 'Test Movie 2026 1080p BluRay',
+    }
+    renderReleaseSearchDialog({ items: [fromKnaben, fromYts], loading: false, progress: null })
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'All sources' }))
+
+    expect(screen.getAllByRole('option').map((option) => option.textContent?.trim())).toEqual([
+      'All sources',
+      'Knaben (Anime)',
+      'YTS',
+    ])
+
+    const yts = screen.getByRole('option', { name: 'YTS' })
+    fireEvent.pointerDown(yts, { pointerType: 'mouse', button: 0 })
+    fireEvent.click(yts, { detail: 1 })
+
+    expect(screen.getByText('Test Movie 2026 1080p BluRay')).toBeInTheDocument()
+    expect(screen.queryByText(release.title)).toBeNull()
+  })
+
+  it('opens the filters in a sheet from Filters on a phone', () => {
+    mockDesktopMedia(false)
+    renderReleaseSearchDialog({ items: [release], loading: false, progress: null })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
+
+    const sheet = screen.getByRole('dialog')
+    expect(within(sheet).getByPlaceholderText('Filter titles or indexers')).toBeInTheDocument()
   })
 
   it('shows accepted releases immediately while supplemental searches continue', () => {
-    renderReleaseSearchSurface({
-      items: [release],
-      loading: true,
-      progress: releaseSearchProgress,
-    })
+    mockDesktopMedia(false)
+    renderReleaseSearchDialog({ items: [release], loading: true, progress: releaseSearchProgress })
 
     expect(screen.getByText(release.title)).toBeInTheDocument()
     expect(screen.getByText(release.indexer)).toBeInTheDocument()
@@ -92,21 +122,52 @@ describe('ReleaseSearchSurface standalone page', () => {
     expect(screen.getByText('0 leechers')).toBeInTheDocument()
     expect(screen.getByText('1 files')).toBeInTheDocument()
     expect(screen.getByText('Torrent URL')).toBeInTheDocument()
-    expect(screen.getAllByText('1 results available to browse now').length).toBeGreaterThan(0)
-    expect(screen.queryByRole('heading', { name: 'Searching indexers' })).not.toBeInTheDocument()
+    expect(screen.getAllByText('1 / 3 complete, 2 requests running').length).toBeGreaterThan(0)
+  })
+
+  it('puts what the rules pick before everything found [spec: search/matches-tab]', () => {
+    mockDesktopMedia(false)
+    const rejected: TorrentFull = {
+      ...release,
+      id: 'release-2',
+      title: 'Test Movie 2026 720p HDCAM',
+      seeders: 1,
+    }
+    renderReleaseSearchDialog({ items: [rejected, release], loading: false, progress: null })
+
+    expect(screen.getByRole('tab', { name: /^Matches/ })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByText(release.title)).toBeInTheDocument()
+    expect(screen.queryByText(rejected.title)).toBeNull()
+
+    fireEvent.click(screen.getByRole('tab', { name: /^All/ }))
+
+    expect(screen.getByText(rejected.title)).toBeInTheDocument()
+    expect(screen.getByText('too few seeders')).toBeInTheDocument()
+  })
+
+  it('sums up why nothing passes the rules and offers the All tab [spec: search/matches-tab]', () => {
+    mockDesktopMedia(false)
+    const rejected: TorrentFull = { ...release, id: 'release-3', title: 'Test Movie 2026 720p HDCAM', seeders: 1 }
+    renderReleaseSearchDialog({ items: [rejected], loading: false, progress: null })
+
+    expect(screen.getByText('No release passes your rules')).toBeInTheDocument()
+    expect(screen.getByText(/too few seeders/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'See all 1' }))
+
+    expect(screen.getByText(rejected.title)).toBeInTheDocument()
   })
 
   it('offers exhaustive alias search after automatic early stopping', () => {
+    mockDesktopMedia(false)
     const onSearchMore = vi.fn()
-    render(
-      renderReleaseSearchSurfaceElement({
-        items: [release],
-        loading: false,
-        progress: null,
-        canSearchMore: true,
-        onSearchMore,
-      }),
-    )
+    renderReleaseSearchDialog({
+      items: [release],
+      loading: false,
+      progress: null,
+      canSearchMore: true,
+      onSearchMore,
+    })
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Search other titles' })[0])
 
@@ -115,39 +176,22 @@ describe('ReleaseSearchSurface standalone page', () => {
 })
 
 function renderReleaseSearchDialog({
+  items = [],
   loading = false,
   progress = null,
+  canSearchMore = false,
+  onSearchMore = () => {},
 }: {
+  items?: TorrentFull[]
   loading?: boolean
   progress?: ReleaseSearchProgress | null
+  canSearchMore?: boolean
+  onSearchMore?: () => void
 } = {}) {
-  return render(
-    <ReleaseSearchDialog
-      media={media}
-      query="Test Movie 2026"
-      items={[]}
-      loading={loading}
-      error={null}
-      progress={progress}
-      onClose={() => {}}
-      onSearch={() => {}}
-    />,
-  )
+  return render(renderReleaseSearchDialogElement({ items, loading, progress, canSearchMore, onSearchMore }))
 }
 
-function renderReleaseSearchSurface({
-  items,
-  loading,
-  progress,
-}: {
-  items: TorrentFull[]
-  loading: boolean
-  progress: ReleaseSearchProgress | null
-}) {
-  return render(renderReleaseSearchSurfaceElement({ items, loading, progress }))
-}
-
-function renderReleaseSearchSurfaceElement({
+function renderReleaseSearchDialogElement({
   items,
   loading,
   progress,
@@ -161,16 +205,20 @@ function renderReleaseSearchSurfaceElement({
   onSearchMore?: () => void
 }) {
   return (
-    <ReleaseSearchSurface
+    <ReleaseSearchDialog
       media={media}
-      query="Kind of Blue Miles Davis 1959 Vinyl"
+      query="Test Movie 2026"
       items={items}
       loading={loading}
       error={null}
       progress={progress}
       canSearchMore={canSearchMore}
+      onClose={() => {}}
       onSearch={() => {}}
       onSearchMore={onSearchMore}
+      rules={DEFAULT_FULFILMENT_RULES}
+      rulesLoading={false}
+      target={movieTarget}
     />
   )
 }
@@ -189,6 +237,11 @@ function mockDesktopMedia(matches: boolean) {
         dispatchEvent: () => false,
       }) as MediaQueryList,
   )
+}
+
+const movieTarget: FulfilmentTarget = {
+  kind: 'movie',
+  subject: { titles: ['Test Movie'], year: '2026', imdbId: null, tmdbId: null },
 }
 
 const media: ReleaseSearchMedia = {
@@ -256,8 +309,6 @@ const release: TorrentFull = {
   files: 1,
   publishDate: null,
   links: { self: '/api/torrents/release-1' },
-  resourceRef: 'torrent-ref:v1:test',
-  resourceRefExpiresAt: '2026-08-08T00:00:00.000Z',
   sourceType: 'torrent_url',
   infoUrl: null,
   categories: [],

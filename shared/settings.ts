@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { type FulfilmentRules, fulfilmentRulesSchema } from './fulfilment-rules'
+import { type FulfilmentRules, storedFulfilmentRulesSchema } from './fulfilment-rules'
 import { INTERFACE_LANGUAGES, type InterfaceLanguage } from './types/identity'
 import {
   PLAYER_KINDS,
@@ -116,7 +116,7 @@ export const siteSettingSchemas: { [K in SiteSettingKey]: z.ZodType<SiteSettingV
   pause_limit_minutes: z.number().int().min(1).max(MAX_PAUSE_LIMIT_MINUTES),
   metadata_busy_until: z.number().int(),
   item_sweep_after: z.object({ itemId: z.string().min(1), createdAt: z.number().int() }),
-  fulfilment_rules: fulfilmentRulesSchema,
+  fulfilment_rules: storedFulfilmentRulesSchema,
   metadata_preferences: z.object({
     language: z.enum(METADATA_LANGUAGES).nullable(),
     localizedArtwork: z.boolean(),

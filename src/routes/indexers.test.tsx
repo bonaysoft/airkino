@@ -1,10 +1,5 @@
 import { DEFAULT_FULFILMENT_RULES, type FulfilmentRules } from '@shared/fulfilment-rules'
-import {
-  DEFAULT_KNABEN_ENDPOINT,
-  type IndexerActivity,
-  type IndexerSearchItem,
-  type IndexerSummary,
-} from '@shared/types/acquisition'
+import { DEFAULT_KNABEN_ENDPOINT, type IndexerActivity, type IndexerSummary } from '@shared/types/acquisition'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
@@ -12,6 +7,13 @@ import { server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
 
 const knabenId = 'knaben-1'
+
+async function chooseOption(combobox: HTMLElement, name: string) {
+  fireEvent.click(combobox)
+  const option = await screen.findByRole('option', { name })
+  fireEvent.pointerDown(option, { pointerType: 'mouse', button: 0 })
+  fireEvent.click(option, { detail: 1 })
+}
 
 const knabenFixture: IndexerSummary = {
   id: knabenId,
@@ -70,32 +72,6 @@ function activity(): IndexerActivity[] {
   ]
 }
 
-function release(id: string, title: string, seeders: number, sizeGb: number): IndexerSearchItem {
-  return {
-    id,
-    downloadTarget: null,
-    title,
-    fileName: null,
-    indexer: 'Knaben',
-    size: sizeGb * 1024 ** 3,
-    seeders,
-    leechers: 0,
-    files: 1,
-    protocol: 'torrent',
-    publishDate: null,
-    downloadUrl: null,
-    magnetUrl: `magnet:?xt=urn:btih:${id.repeat(40).slice(0, 40)}`,
-    infoUrl: null,
-    infoHash: null,
-    categories: [],
-    categoryIds: [],
-    indexerFlags: [],
-    imdbId: null,
-    tmdbId: null,
-    tvdbId: null,
-  }
-}
-
 function serveIndexing() {
   let rules: FulfilmentRules = structuredClone(DEFAULT_FULFILMENT_RULES)
   const saved: FulfilmentRules[] = []
@@ -107,20 +83,6 @@ function serveIndexing() {
       rules = (await request.json()) as FulfilmentRules
       saved.push(rules)
       return HttpResponse.json(rules)
-    }),
-    http.get('/api/fulfilment-rules/preview', ({ request }) => {
-      if (new URL(request.url).searchParams.get('kind') !== 'video') {
-        return HttpResponse.json({ sample: null, target: null, releases: [] })
-      }
-      return HttpResponse.json({
-        sample: { mediaKey: 'tmdb:movie:467244', title: 'The Zone of Interest', year: '2023', imageUrl: null },
-        target: { kind: 'movie' },
-        releases: [
-          release('a', 'The.Zone.of.Interest.2023.2160p.WEB-DL.DDP5.1.DV.HDR.H.265-FLUX', 486, 14.8),
-          release('b', 'The.Zone.of.Interest.2023.1080p.WEB-DL.AAC.H.264', 1204, 3.2),
-          release('c', 'The.Zone.of.Interest.2023.1080p.BluRay.x265', 903, 9.4),
-        ],
-      })
     }),
     http.get('/api/catalog/items', () =>
       HttpResponse.json({
@@ -292,25 +254,48 @@ describe('Indexing', () => {
     expect(screen.queryByRole('heading', { level: 3, name: /Indexers/ })).toBeNull()
   })
 
-  it('previews the release the edited rules would choose, on every change [spec: indexing/rules-preview]', async () => {
+  it('keeps retrying and upgrading shared, with a ceiling for each kind [spec: indexing/rules-shared-and-per-kind]', async () => {
     const { saved } = serveIndexing()
     renderApp('/admin/indexers?tab=rules')
 
-    const preview = await screen.findByRole('region', { name: 'Preview' })
-    expect(preview).toHaveTextContent('With these rules, The Zone of Interest would get')
-    expect(preview).toHaveTextContent('The.Zone.of.Interest.2023.1080p.WEB-DL.AAC.H.264')
+    expect(await screen.findByRole('combobox', { name: 'Search again' })).toHaveTextContent('every day')
+    expect(screen.getAllByRole('switch', { name: 'Upgrades' })).toHaveLength(1)
+    for (const name of ['Upgrade ceiling', 'Music ceiling', 'Ebook ceiling', 'Audiobook ceiling']) {
+      expect(screen.getByRole('combobox', { name })).toBeDisabled()
+    }
 
-    fireEvent.change(screen.getByRole('combobox', { name: 'Largest episode' }), { target: { value: '15' } })
+    await chooseOption(screen.getAllByRole('combobox', { name: 'Fewest seeders' })[0] as HTMLElement, '10')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Save' })[0] as HTMLElement)
+
     await waitFor(() =>
-      expect(preview).toHaveTextContent('The.Zone.of.Interest.2023.2160p.WEB-DL.DDP5.1.DV.HDR.H.265-FLUX'),
+      expect(saved.at(-1)?.automation.upgradeCeiling).toEqual({
+        video: '2160p-hdr',
+        music: 'flac',
+        ebook: 'epub',
+        audiobook: 'm4b',
+      }),
     )
-    expect(preview).toHaveTextContent('4K HDR · WEB-DL')
+  })
 
-    fireEvent.change(screen.getByRole('combobox', { name: 'First choice' }), { target: { value: '1080p' } })
-    fireEvent.change(screen.getByRole('combobox', { name: 'Within a tier' }), { target: { value: 'no' } })
-    await waitFor(() => expect(preview).toHaveTextContent('The.Zone.of.Interest.2023.1080p.WEB-DL.AAC.H.264'))
+  it('keeps a rule change only when the administrator saves it [spec: indexing/rules-save]', async () => {
+    const { saved } = serveIndexing()
+    renderApp('/admin/indexers?tab=rules')
 
-    await waitFor(() => expect(saved.at(-1)?.video).toMatchObject({ maxSizeGb: 15, preferBrowserPlayable: false }))
-    expect(saved.at(-1)?.video.tiers[0]).toBe('1080p')
+    const sizeSelect = () => screen.getByRole('combobox', { name: 'Largest episode' })
+    await screen.findByRole('combobox', { name: 'Largest episode' })
+    expect(sizeSelect()).toHaveTextContent('8 GB')
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
+
+    await chooseOption(sizeSelect(), '15 GB')
+    expect(await screen.findByText('Unsaved changes')).toBeInTheDocument()
+    expect(saved).toHaveLength(0)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
+    expect(sizeSelect()).toHaveTextContent('8 GB')
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
+
+    await chooseOption(sizeSelect(), '15 GB')
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(saved.at(-1)?.video).toMatchObject({ maxSizeGb: 15 }))
   })
 })

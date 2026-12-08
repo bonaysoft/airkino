@@ -44,6 +44,7 @@ export interface RequestFulfilmentMessage {
 export async function getFulfilmentRules(deps: Deps): Promise<FulfilmentRules> {
   const saved = await deps.siteSettings.get('fulfilment_rules')
   return {
+    automation: { ...DEFAULT_FULFILMENT_RULES.automation, ...saved?.automation },
     video: { ...DEFAULT_FULFILMENT_RULES.video, ...saved?.video },
     music: { ...DEFAULT_FULFILMENT_RULES.music, ...saved?.music },
     book: { ...DEFAULT_FULFILMENT_RULES.book, ...saved?.book },
@@ -51,7 +52,7 @@ export async function getFulfilmentRules(deps: Deps): Promise<FulfilmentRules> {
 }
 
 export async function saveFulfilmentRules(deps: Deps, rules: FulfilmentRules): Promise<FulfilmentRules> {
-  if (rules.video.upgrade && !(await getFulfilmentRules(deps)).video.upgrade)
+  if (rules.automation.upgrade && !(await getFulfilmentRules(deps)).automation.upgrade)
     await assertProFeature(deps, 'autoUpgrade')
   await deps.siteSettings.set('fulfilment_rules', rules, Date.now())
   return getFulfilmentRules(deps)
@@ -280,7 +281,7 @@ async function createView(deps: Deps, request: RequestRecord, now: number): Prom
     request,
     rules,
     now,
-    interval: RETRY_INTERVAL_MS[rules.video.retryEvery],
+    interval: RETRY_INTERVAL_MS[rules.automation.retryEvery],
     async downloads() {
       downloads ??= await deps.downloadsRepo.listForRequest(request.id)
       return downloads

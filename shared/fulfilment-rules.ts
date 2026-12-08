@@ -26,6 +26,19 @@ export type EbookFormat = (typeof EBOOK_FORMATS)[number]
 export const AUDIOBOOK_FORMATS = ['m4b', 'mp3'] as const
 export type AudiobookFormat = (typeof AUDIOBOOK_FORMATS)[number]
 
+export interface UpgradeCeilings {
+  video: VideoTier
+  music: MusicFormat
+  ebook: EbookFormat
+  audiobook: AudiobookFormat
+}
+
+export interface AutomationRules {
+  retryEvery: RetryInterval
+  upgrade: boolean
+  upgradeCeiling: UpgradeCeilings
+}
+
 export interface VideoRules {
   tiers: [VideoTier, ...Array<VideoTier | null>]
   preferBrowserPlayable: boolean
@@ -34,9 +47,6 @@ export interface VideoRules {
   audio: AudioPreference
   subtitles: SubtitlePreference
   excludedWords: string[]
-  upgrade: boolean
-  upgradeCeiling: VideoTier
-  retryEvery: RetryInterval
 }
 
 export interface MusicRules {
@@ -50,6 +60,7 @@ export interface BookRules {
 }
 
 export interface FulfilmentRules {
+  automation: AutomationRules
   video: VideoRules
   music: MusicRules
   book: BookRules
@@ -66,6 +77,20 @@ const tiers = <T extends readonly [string, ...string[]]>(values: T) =>
 
 export const fulfilmentRulesSchema = z
   .object({
+    automation: z
+      .object({
+        retryEvery: z.enum(RETRY_INTERVALS),
+        upgrade: z.boolean(),
+        upgradeCeiling: z
+          .object({
+            video: z.enum(VIDEO_TIERS),
+            music: z.enum(MUSIC_FORMATS),
+            ebook: z.enum(EBOOK_FORMATS),
+            audiobook: z.enum(AUDIOBOOK_FORMATS),
+          })
+          .strict(),
+      })
+      .strict(),
     video: z
       .object({
         tiers: tiers(VIDEO_TIERS),
@@ -75,9 +100,6 @@ export const fulfilmentRulesSchema = z
         audio: z.enum(AUDIO_PREFERENCES),
         subtitles: z.enum(SUBTITLE_PREFERENCES),
         excludedWords: z.array(z.string().trim().min(1).max(40)).max(30),
-        upgrade: z.boolean(),
-        upgradeCeiling: z.enum(VIDEO_TIERS),
-        retryEvery: z.enum(RETRY_INTERVALS),
       })
       .strict(),
     music: z.object({ formats: tiers(MUSIC_FORMATS), minSeeders: z.number().int().min(0).max(1000) }).strict(),
@@ -85,7 +107,78 @@ export const fulfilmentRulesSchema = z
   })
   .strict()
 
+export const storedFulfilmentRulesSchema = z
+  .object({
+    automation: z
+      .object({
+        retryEvery: z.enum(RETRY_INTERVALS),
+        upgrade: z.boolean(),
+        upgradeCeiling: z
+          .object({
+            video: z.enum(VIDEO_TIERS),
+            music: z.enum(MUSIC_FORMATS),
+            ebook: z.enum(EBOOK_FORMATS),
+            audiobook: z.enum(AUDIOBOOK_FORMATS),
+          })
+          .strict()
+          .optional(),
+      })
+      .strict()
+      .optional(),
+    video: z
+      .object({
+        tiers: tiers(VIDEO_TIERS),
+        preferBrowserPlayable: z.boolean(),
+        minSeeders: z.number().int().min(0).max(1000),
+        maxSizeGb: z.number().positive().max(1000).nullable(),
+        audio: z.enum(AUDIO_PREFERENCES),
+        subtitles: z.enum(SUBTITLE_PREFERENCES),
+        excludedWords: z.array(z.string().trim().min(1).max(40)).max(30),
+        upgradeCeiling: z.enum(VIDEO_TIERS).optional(),
+        upgrade: z.boolean().optional(),
+        retryEvery: z.enum(RETRY_INTERVALS).optional(),
+      })
+      .strict(),
+    music: z.object({ formats: tiers(MUSIC_FORMATS), minSeeders: z.number().int().min(0).max(1000) }).strict(),
+    book: z.object({ ebookFormats: tiers(EBOOK_FORMATS), audiobookFormat: z.enum(AUDIOBOOK_FORMATS) }).strict(),
+  })
+  .strict()
+  .transform(
+    ({ automation, video, music, book }): FulfilmentRules => ({
+      automation: {
+        retryEvery: automation?.retryEvery ?? video.retryEvery ?? DEFAULT_FULFILMENT_RULES.automation.retryEvery,
+        upgrade: automation?.upgrade ?? video.upgrade ?? DEFAULT_FULFILMENT_RULES.automation.upgrade,
+        upgradeCeiling: {
+          video:
+            automation?.upgradeCeiling?.video ??
+            video.upgradeCeiling ??
+            DEFAULT_FULFILMENT_RULES.automation.upgradeCeiling.video,
+          music: automation?.upgradeCeiling?.music ?? DEFAULT_FULFILMENT_RULES.automation.upgradeCeiling.music,
+          ebook: automation?.upgradeCeiling?.ebook ?? DEFAULT_FULFILMENT_RULES.automation.upgradeCeiling.ebook,
+          audiobook:
+            automation?.upgradeCeiling?.audiobook ?? DEFAULT_FULFILMENT_RULES.automation.upgradeCeiling.audiobook,
+        },
+      },
+      video: {
+        tiers: video.tiers,
+        preferBrowserPlayable: video.preferBrowserPlayable,
+        minSeeders: video.minSeeders,
+        maxSizeGb: video.maxSizeGb,
+        audio: video.audio,
+        subtitles: video.subtitles,
+        excludedWords: video.excludedWords,
+      },
+      music,
+      book,
+    }),
+  )
+
 export const DEFAULT_FULFILMENT_RULES: FulfilmentRules = {
+  automation: {
+    retryEvery: '1d',
+    upgrade: false,
+    upgradeCeiling: { video: '2160p-hdr', music: 'flac', ebook: 'epub', audiobook: 'm4b' },
+  },
   video: {
     tiers: ['2160p-hdr', '1080p', '720p'],
     preferBrowserPlayable: true,
@@ -94,9 +187,6 @@ export const DEFAULT_FULFILMENT_RULES: FulfilmentRules = {
     audio: 'original',
     subtitles: 'prefer-chinese',
     excludedWords: ['CAM', 'TS'],
-    upgrade: false,
-    upgradeCeiling: '2160p-hdr',
-    retryEvery: '1d',
   },
   music: { formats: ['flac', 'mp3-320'], minSeeders: 3 },
   book: { ebookFormats: ['epub', 'pdf'], audiobookFormat: 'm4b' },
@@ -141,23 +231,29 @@ export interface ReleasePick {
   browserPlayable: boolean
 }
 
+export interface JudgeOptions {
+  downloadable?: boolean
+}
+
 export function pickRelease(
   rules: FulfilmentRules,
   target: FulfilmentTarget,
   releases: readonly IndexerSearchItem[],
+  options: JudgeOptions = {},
 ): ReleasePick | null {
-  return rankReleases(rules, target, releases)[0] ?? null
+  return rankReleases(rules, target, releases, options)[0] ?? null
 }
 
 export function rankReleases(
   rules: FulfilmentRules,
   target: FulfilmentTarget,
   releases: readonly IndexerSearchItem[],
+  options: JudgeOptions = {},
 ): ReleasePick[] {
   const order = gradeOrder(rules, target)
   const seen = new Set<string>()
   const accepted: ReleasePick[] = []
-  for (const verdict of releases.map((release) => judgeRelease(rules, target, release))) {
+  for (const verdict of releases.map((release) => judgeRelease(rules, target, release, options))) {
     if (!verdict.accepted || !verdict.grade) continue
     const key = releaseIdentity(verdict.release)
     if (seen.has(key)) continue
@@ -186,10 +282,11 @@ export function summarizeRejections(
   rules: FulfilmentRules,
   target: FulfilmentTarget,
   releases: readonly IndexerSearchItem[],
+  options: JudgeOptions = {},
 ): RejectionSummary | null {
   if (releases.length === 0) return null
   const counts = new Map<RejectionReason, number>()
-  for (const verdict of releases.map((release) => judgeRelease(rules, target, release))) {
+  for (const verdict of releases.map((release) => judgeRelease(rules, target, release, options))) {
     if (verdict.reason) counts.set(verdict.reason, (counts.get(verdict.reason) ?? 0) + 1)
   }
   const rejections = [...counts].sort((a, b) => b[1] - a[1]).map(([reason]) => reason)
@@ -200,6 +297,7 @@ export function judgeRelease(
   rules: FulfilmentRules,
   target: FulfilmentTarget,
   release: IndexerSearchItem,
+  options: JudgeOptions = {},
 ): ReleaseVerdict {
   const verdict = (reason: RejectionReason | null, grade: string | null, browserPlayable = false): ReleaseVerdict => ({
     release,
@@ -208,7 +306,7 @@ export function judgeRelease(
     grade,
     browserPlayable,
   })
-  if (!releaseMagnet(release)) return verdict('no-magnet', null)
+  if (!options.downloadable && !releaseMagnet(release) && !release.resourceRef) return verdict('no-magnet', null)
   if (target.kind === 'music') return judgeMusic(rules.music, release, verdict)
   if (target.kind === 'book') {
     return target.bookFormat === 'audiobook'
@@ -281,11 +379,32 @@ export function videoTierRank(tier: VideoTier | null): number {
   return tier ? VIDEO_TIERS.length - VIDEO_TIERS.indexOf(tier) : -1
 }
 
-export function isUpgrade(rules: VideoRules, current: VideoTier | null, candidate: string): boolean {
-  if (!rules.upgrade) return false
-  const ceiling = videoTierRank(rules.upgradeCeiling)
-  const have = videoTierRank(current)
-  const next = videoTierRank(candidate as VideoTier)
+const UPGRADE_SCALES = {
+  video: VIDEO_TIERS,
+  music: MUSIC_FORMATS,
+  ebook: EBOOK_FORMATS,
+  audiobook: AUDIOBOOK_FORMATS,
+} as const
+
+export type UpgradeKind = keyof typeof UPGRADE_SCALES
+
+export function formatRank(kind: UpgradeKind, value: string | null | undefined): number {
+  if (!value) return -1
+  const scale = UPGRADE_SCALES[kind] as readonly string[]
+  const index = scale.indexOf(value)
+  return index < 0 ? -1 : scale.length - index
+}
+
+export function isUpgrade(
+  rules: FulfilmentRules,
+  kind: UpgradeKind,
+  current: string | null,
+  candidate: string | null,
+): boolean {
+  if (!rules.automation.upgrade || !candidate) return false
+  const ceiling = formatRank(kind, rules.automation.upgradeCeiling[kind])
+  const have = formatRank(kind, current)
+  const next = formatRank(kind, candidate)
   return have < ceiling && next > have && next <= ceiling
 }
 
