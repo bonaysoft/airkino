@@ -349,7 +349,8 @@ function StorageCard({
 }
 
 function storageSubtitle(item: StorageSummary, t: (key: string) => string): string {
-  const parts = [item.prefix ? `/${item.prefix.replace(/^\/+|\/+$/gu, '')}` : '/']
+  const location = item.kind === 'google_drive' ? item.folderPath : item.prefix
+  const parts = [location ? `/${location.replace(/^\/+|\/+$/gu, '')}` : '/']
   if (item.isDefault) parts.push(t('storageDefaultRole'))
   if (!item.isEnabled) parts.push(t('disabled'))
   return parts.join(' · ')

@@ -1267,4 +1267,49 @@ describe('StoragesPage', () => {
     expect(screen.getByText('Target storage for audiobook downloads')).toBeInTheDocument()
     expect(screen.getByText(`${secondary.name} › /movies/Music/...`)).toBeInTheDocument()
   })
+
+  it('shows human-readable folder name for Google Drive and hides unnecessary OAuth fields for Google Drive and OneDrive [spec: storages/edit-decluttered]', async () => {
+    const gdrive: StorageSummary = { ...sampleStorages[2]!, folderPath: 'Media / Archive' }
+    const onedrive = sampleStorages[3]!
+    server.use(
+      ...storageExtras(),
+      http.get('/api/storages', () =>
+        HttpResponse.json({
+          items: [gdrive, onedrive],
+          pagination: { page: 1, pageSize: 50, totalItems: 2, totalPages: 1 },
+        }),
+      ),
+      http.get(`/api/storages/${gdrive.id}`, () =>
+        HttpResponse.json(gdrive, { headers: { ETag: `"storage-${gdrive.id}-${gdrive.updatedAt}"` } }),
+      ),
+      http.get(`/api/storages/${onedrive.id}`, () =>
+        HttpResponse.json(onedrive, { headers: { ETag: `"storage-${onedrive.id}-${onedrive.updatedAt}"` } }),
+      ),
+    )
+
+    renderApp('/admin/storages')
+    expect(await screen.findByText('/Media / Archive')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: `More for ${gdrive.name}` }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit storage' }))
+
+    expect(await screen.findByText('Destination folder')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Target folder ID')).not.toBeInTheDocument()
+    expect(screen.queryByDisplayValue('folder_root')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Update credentials' }))
+    expect(await screen.findByLabelText('Client ID')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Refresh Token')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    fireEvent.click(screen.getByRole('button', { name: `More for ${onedrive.name}` }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit storage' }))
+    expect(await screen.findByText('Destination folder')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Update credentials' }))
+    expect(await screen.findByLabelText('Client ID')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Refresh Token')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Drive path')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Tenant ID')).not.toBeInTheDocument()
+  })
 })

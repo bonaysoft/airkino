@@ -211,6 +211,8 @@ export async function createStorage(
   const bucket = input.bucket?.trim() || DEFAULT_BUCKETS[input.kind] || ''
   const capacityBytes = normalizeCapacityBytes(input.kind, input.capacityBytes)
   const directories = normalizeDirectories(input.directories)
+  const folderPath =
+    input.kind === 'google_drive' && bucket !== 'root' ? normalizeFolderPath(input.folderPath) : undefined
   const record = await repo.create({
     id: generateUuidV7(now),
     name: input.name.trim(),
@@ -224,6 +226,7 @@ export async function createStorage(
     options: {
       forcePathStyle: input.forcePathStyle !== false,
       ...(directories ? { directories } : {}),
+      ...(folderPath ? { folderPath } : {}),
     },
     isDefault: input.isDefault ?? false,
     isEnabled: input.isEnabled ?? true,
@@ -271,10 +274,20 @@ export async function updateStorage(
       ? normalizeDirectories(patch.directories, current.options.directories)
       : current.options.directories
 
+  const nextBucket = patch.bucket !== undefined ? patch.bucket.trim() : current.bucket
+  const folderPath =
+    current.kind === 'google_drive'
+      ? nextBucket === 'root'
+        ? undefined
+        : patch.folderPath !== undefined
+          ? normalizeFolderPath(patch.folderPath)
+          : current.options.folderPath
+      : undefined
+
   const updated = await repo.update(storageId, expectedUpdatedAt, {
     name: patch.name !== undefined ? patch.name.trim() : current.name,
     endpoint,
-    bucket: patch.bucket !== undefined ? patch.bucket.trim() : current.bucket,
+    bucket: nextBucket,
     region: patch.region !== undefined ? patch.region.trim() || 'auto' : current.region,
     prefix: patch.prefix !== undefined ? normalizePrefix(patch.prefix) : current.prefix,
     capacityBytes,
@@ -282,6 +295,7 @@ export async function updateStorage(
     options: {
       forcePathStyle: patch.forcePathStyle !== undefined ? patch.forcePathStyle : current.options.forcePathStyle,
       ...(directories ? { directories } : {}),
+      ...(folderPath ? { folderPath } : {}),
     },
     isDefault: patch.isDefault !== undefined ? patch.isDefault : current.isDefault,
     isEnabled: patch.isEnabled !== undefined ? patch.isEnabled : current.isEnabled,
@@ -533,6 +547,12 @@ function toChoice(record: StorageRecord): StorageChoice {
   }
 }
 
+function normalizeFolderPath(value?: string | null): string | undefined {
+  if (!value) return undefined
+  const trimmed = value.trim().replace(/^\/+|\/+$/gu, '')
+  return trimmed || undefined
+}
+
 function toSummary(record: StorageRecord): StorageSummary {
   return {
     id: record.id,
@@ -542,6 +562,7 @@ function toSummary(record: StorageRecord): StorageSummary {
     bucket: record.bucket,
     region: record.region,
     prefix: record.prefix,
+    ...(record.options.folderPath ? { folderPath: record.options.folderPath } : {}),
     directories: record.options.directories ?? {},
     capacityBytes: record.capacityBytes,
     forcePathStyle: record.options.forcePathStyle,

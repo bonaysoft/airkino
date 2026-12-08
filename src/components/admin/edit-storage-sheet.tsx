@@ -5,7 +5,19 @@ import type {
   StorageKind,
   StorageSummary,
 } from '@shared/types/storage'
-import { Check, Eye, EyeOff, FolderSearch, LoaderCircle, PlugZap } from 'lucide-react'
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Eye,
+  EyeOff,
+  Folder,
+  FolderSearch,
+  KeyRound,
+  LoaderCircle,
+  PlugZap,
+  Server,
+} from 'lucide-react'
 import type { FormEvent, ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -33,6 +45,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { checkStorageHealth, deleteStorage, getStorage, updateStorage } from '@/lib/api'
 
+const OFFICIAL_ZPAN_ENDPOINT = 'https://drive.zpan.space'
+
 interface EditStorageFormState {
   name: string
   kind: StorageKind
@@ -40,6 +54,7 @@ interface EditStorageFormState {
   bucket: string
   region: string
   prefix: string
+  folderPath: string
   directories: StorageDirectoriesForm
   capacityLimit: string
   capacityUnit: CapacityUnit
@@ -49,7 +64,6 @@ interface EditStorageFormState {
   clientId: string
   clientSecret: string
   refreshToken: string
-  tenantId: string
   forcePathStyle: boolean
   isDefault: boolean
   isEnabled: boolean
@@ -64,6 +78,7 @@ function fromSummary(item: StorageSummary): EditStorageFormState {
     bucket: item.bucket,
     region: item.region,
     prefix: item.prefix ?? '',
+    folderPath: item.folderPath ?? '',
     directories: createStorageDirectoriesForm(item.directories),
     capacityLimit: capacity.value,
     capacityUnit: capacity.unit,
@@ -73,7 +88,6 @@ function fromSummary(item: StorageSummary): EditStorageFormState {
     clientId: '',
     clientSecret: '',
     refreshToken: '',
-    tenantId: '',
     forcePathStyle: item.forcePathStyle,
     isDefault: item.isDefault,
     isEnabled: item.isEnabled,
@@ -87,15 +101,10 @@ function buildCredentialsPatch(form: EditStorageFormState): Partial<StorageCrede
     if (form.secretAccessKey.trim()) patch.secretAccessKey = form.secretAccessKey.trim()
   } else if (form.kind === 'zpan') {
     if (form.zpanAuthorization) patch.authorization = form.zpanAuthorization
-  } else if (form.kind === 'google_drive') {
-    if (form.clientId.trim()) patch.clientId = form.clientId.trim()
-    if (form.clientSecret.trim()) patch.clientSecret = form.clientSecret.trim()
-    if (form.refreshToken.trim()) patch.refreshToken = form.refreshToken.trim()
   } else {
     if (form.clientId.trim()) patch.clientId = form.clientId.trim()
     if (form.clientSecret.trim()) patch.clientSecret = form.clientSecret.trim()
     if (form.refreshToken.trim()) patch.refreshToken = form.refreshToken.trim()
-    if (form.tenantId.trim()) patch.tenantId = form.tenantId.trim()
   }
   return Object.keys(patch).length > 0 ? patch : undefined
 }
@@ -105,6 +114,36 @@ function storageKindLabel(kind: StorageKind, t: (key: string) => string): string
   if (kind === 'zpan') return t('storageKindZpan')
   if (kind === 'google_drive') return t('storageKindGoogleDrive')
   return t('storageKindOneDrive')
+}
+
+function displayHost(rawUrl: string): string {
+  const trimmed = rawUrl.trim()
+  if (!trimmed) return ''
+  try {
+    return new URL(trimmed).host
+  } catch {
+    return trimmed
+  }
+}
+
+function isOfficialZpan(endpoint: string): boolean {
+  const normalized = endpoint.trim().replace(/\/+$/u, '')
+  return !normalized || normalized === OFFICIAL_ZPAN_ENDPOINT
+}
+
+function resolveCloudFolderDisplay(
+  form: EditStorageFormState,
+  t: (key: string) => string,
+): { label: string; isRoot: boolean } {
+  if (form.kind === 'google_drive') {
+    const isRoot = !form.bucket.trim() || form.bucket.trim() === 'root'
+    if (isRoot) return { label: t('storageEditFolderRoot'), isRoot: true }
+    const clean = form.folderPath.trim().replace(/^\/+|\/+$/gu, '')
+    return { label: clean ? `/${clean}` : t('storageEditFolderSelected'), isRoot: false }
+  }
+  const clean = form.prefix.trim().replace(/^\/+|\/+$/gu, '')
+  if (!clean) return { label: t('storageEditFolderRoot'), isRoot: true }
+  return { label: `/${clean}`, isRoot: false }
 }
 
 export function EditStorageSheet({
@@ -131,6 +170,7 @@ export function EditStorageSheet({
   const [form, setForm] = useState<EditStorageFormState | null>(() => (storage ? fromSummary(storage) : null))
   const [showSecret, setShowSecret] = useState(false)
   const [browseOpen, setBrowseOpen] = useState(false)
+  const [connectionOpen, setConnectionOpen] = useState(false)
   const [capacityError, setCapacityError] = useState<string | null>(null)
   const [dirErrors, setDirErrors] = useState<Partial<Record<StorageDirectoryKey, string>>>({})
   const [dirConflictError, setDirConflictError] = useState<string | null>(null)
@@ -147,6 +187,7 @@ export function EditStorageSheet({
     setLoading(true)
     setShowSecret(false)
     setBrowseOpen(false)
+    setConnectionOpen(storage.kind === 'zpan' && !isOfficialZpan(storage.endpoint))
     setCapacityError(null)
     setDirErrors({})
     setDirConflictError(null)
@@ -161,6 +202,7 @@ export function EditStorageSheet({
         setCurrent(item)
         setEtag(nextEtag)
         setForm(fromSummary(item))
+        setConnectionOpen(item.kind === 'zpan' && !isOfficialZpan(item.endpoint))
       })
       .catch((error) => {
         if (!active) return
@@ -235,7 +277,6 @@ export function EditStorageSheet({
           : await authorizeOneDrive({
               clientId: form.clientId.trim(),
               ...(form.clientSecret.trim() ? { clientSecret: form.clientSecret.trim() } : {}),
-              ...(form.tenantId.trim() ? { tenantId: form.tenantId.trim() } : {}),
             })
       setOauthAccount(granted.account)
       updateForm({ refreshToken: granted.refreshToken })
@@ -278,6 +319,9 @@ export function EditStorageSheet({
         ...(form.bucket.trim() ? { bucket: form.bucket.trim() } : {}),
         ...(form.kind === 's3' ? { region: form.region.trim() || 'auto' } : {}),
         ...(form.kind !== 'google_drive' ? { prefix: form.prefix.trim() || null } : {}),
+        ...(form.kind === 'google_drive'
+          ? { folderPath: form.bucket.trim() === 'root' ? null : form.folderPath.trim() || null }
+          : {}),
         directories: buildStorageDirectoriesPatch(form.directories),
         ...(form.kind === 's3' ? { capacityBytes } : {}),
         ...(form.kind === 's3' ? { forcePathStyle: form.forcePathStyle } : {}),
@@ -312,44 +356,47 @@ export function EditStorageSheet({
   }
 
   const credentialsPatch = form ? buildCredentialsPatch(form) : undefined
+  const cloudFolder = form && form.kind !== 's3' ? resolveCloudFolderDisplay(form, t) : null
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-2xl">
-        <SheetHeader className="shrink-0 gap-3 border-line border-b px-6 pt-5 pb-4">
-          <div className="flex items-start justify-between gap-3 pr-8">
-            <div className="flex min-w-0 items-center gap-3">
+      <SheetContent
+        side="right"
+        className="flex w-full flex-col gap-0 bg-ground-raise p-0 sm:max-w-2xl lg:max-w-[740px] data-[side=right]:sm:max-w-2xl data-[side=right]:lg:max-w-[740px]"
+      >
+        <SheetHeader className="shrink-0 gap-3 border-line border-b px-6 pt-5 pb-4 sm:px-7">
+          <div className="flex items-start justify-between gap-4 pr-10">
+            <div className="flex min-w-0 items-center gap-3.5">
               {current ? <GlyphTile name={STORAGE_GLYPHS[current.kind]} /> : null}
               <div className="min-w-0">
-                <SheetTitle className="truncate font-semibold text-[18px] text-ink tracking-[-0.02em]">
+                <SheetTitle className="truncate font-semibold text-[19px] text-ink tracking-[-0.02em]">
                   {current ? current.name : t('editStorage')}
                 </SheetTitle>
-                <SheetDescription className="mt-0.5 truncate text-[13px] text-ink-3">
-                  {current
-                    ? `${storageKindLabel(current.kind, t)} · ${t('editStorageDescription')}`
-                    : t('editStorageDescription')}
+                <SheetDescription className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-ink-3">
+                  <span>{current ? storageKindLabel(current.kind, t) : t('editStorageDescription')}</span>
+                  {current ? (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      {checking ? (
+                        <DotLabel tone="off">{t('storageChecking')}</DotLabel>
+                      ) : current.healthStatus === 'online' ? (
+                        <DotLabel tone="ok">{t('storageHealthy')}</DotLabel>
+                      ) : current.healthStatus === 'offline' ? (
+                        <DotLabel tone="warn">{t('storageUnreachable')}</DotLabel>
+                      ) : (
+                        <DotLabel tone="off">{t('storageNotChecked')}</DotLabel>
+                      )}
+                    </>
+                  ) : null}
                 </SheetDescription>
               </div>
             </div>
-          </div>
-          {current ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-glass px-3.5 py-2.5">
-              <div className="min-w-0 flex-1">
-                {checking ? (
-                  <DotLabel tone="off">{t('storageChecking')}</DotLabel>
-                ) : current.healthStatus === 'online' ? (
-                  <DotLabel tone="ok">{t('storageHealthy')}</DotLabel>
-                ) : current.healthStatus === 'offline' ? (
-                  <DotLabel tone="warn">{current.healthMessage || t('storageUnreachable')}</DotLabel>
-                ) : (
-                  <DotLabel tone="off">{t('storageNotChecked')}</DotLabel>
-                )}
-              </div>
+            {current ? (
               <button
                 type="button"
                 disabled={checking || loading}
                 onClick={() => void handleCheckHealth()}
-                className={adminButtonClass}
+                className={`${adminButtonClass} shrink-0`}
               >
                 {checking ? (
                   <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />
@@ -358,19 +405,26 @@ export function EditStorageSheet({
                 )}
                 {t('checkConnection')}
               </button>
+            ) : null}
+          </div>
+
+          {current && !checking && current.healthStatus === 'offline' && current.healthMessage ? (
+            <div className="flex items-center gap-2 rounded-xl border border-danger/25 bg-danger/10 px-3.5 py-2 text-[12px] text-danger">
+              <AdminGlyph name="alert" className="shrink-0 text-danger" />
+              <span className="min-w-0 break-words">{current.healthMessage}</span>
             </div>
           ) : null}
         </SheetHeader>
 
         {loading || !form || !current ? (
-          <div className="flex flex-1 flex-col gap-3 px-6 py-5">
-            <Skeleton className="h-12 w-full rounded-xl" />
+          <div className="flex flex-1 flex-col gap-4 px-6 py-6 sm:px-7">
+            <Skeleton className="h-14 w-full rounded-xl" />
             <Skeleton className="h-28 w-full rounded-xl" />
             <Skeleton className="h-36 w-full rounded-xl" />
           </div>
         ) : (
           <form id="edit-storage-form" className="flex min-h-0 flex-1 flex-col" onSubmit={handleSubmit}>
-            <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
+            <div className="flex-1 space-y-7 overflow-y-auto px-6 py-6 sm:px-7">
               <EditSection title={t('storageEditSectionBasics')}>
                 <EditField label={t('storageName')} htmlFor="edit-storage-name">
                   <Input
@@ -381,7 +435,7 @@ export function EditStorageSheet({
                   />
                 </EditField>
 
-                <div className="grid gap-2.5 sm:grid-cols-2">
+                <div className="grid gap-3 sm:grid-cols-2">
                   <SwitchCard
                     id="edit-storage-is-default"
                     title={t('storageWizardSetDefaultTitle')}
@@ -400,41 +454,88 @@ export function EditStorageSheet({
               </EditSection>
 
               <EditSection title={t('storageEditSectionLocation')}>
-                {form.kind === 'google_drive' ? (
-                  <EditField label={t('storageFolderId')} htmlFor="edit-storage-bucket" hint={t('storageFolderIdHint')}>
-                    <div className="flex gap-2">
-                      <Input
-                        id="edit-storage-bucket"
-                        value={form.bucket}
-                        onChange={(event) => updateForm({ bucket: event.target.value })}
-                        placeholder="root"
-                        className="flex-1 font-mono mouse:text-[13px]"
-                      />
-                      <button type="button" onClick={() => setBrowseOpen((v) => !v)} className={adminButtonClass}>
-                        <FolderSearch className="size-3.5" aria-hidden="true" />
-                        {browseOpen ? t('storageEditHideBrowser') : t('storageWizardLocationBrowse')}
-                      </button>
-                    </div>
-                  </EditField>
-                ) : (
-                  <EditField label={t('storagePrefix')} htmlFor="edit-storage-prefix" hint={t('storagePrefixHint')}>
-                    <div className="flex gap-2">
+                {form.kind === 's3' ? (
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <EditField label={t('storagePrefix')} htmlFor="edit-storage-prefix" hint={t('storagePrefixHint')}>
                       <Input
                         id="edit-storage-prefix"
                         value={form.prefix}
                         onChange={(event) => updateForm({ prefix: event.target.value })}
                         placeholder="media/"
-                        className="flex-1 font-mono mouse:text-[13px]"
+                        className="font-mono mouse:text-[13px]"
                       />
-                      {form.kind === 'zpan' || form.kind === 'onedrive' ? (
+                    </EditField>
+
+                    <EditField
+                      label={t('storageCapacityLimit')}
+                      hint={t('storageCapacityLimitHint')}
+                      error={capacityError}
+                    >
+                      <div className="flex gap-2">
+                        <Input
+                          aria-label={t('storageCapacityLimit')}
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={form.capacityLimit}
+                          onChange={(event) => {
+                            setCapacityError(null)
+                            updateForm({ capacityLimit: event.target.value })
+                          }}
+                          placeholder={t('storageCapacityLimitPlaceholder')}
+                          className="flex-1"
+                        />
+                        <Select
+                          value={form.capacityUnit}
+                          onValueChange={(value) => {
+                            if (value === 'GB' || value === 'TB') {
+                              setCapacityError(null)
+                              updateForm({ capacityUnit: value as CapacityUnit })
+                            }
+                          }}
+                        >
+                          <SelectTrigger aria-label={t('storageCapacityUnit')} className="w-24 shrink-0">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectGroup>
+                              <SelectItem value="GB">GB</SelectItem>
+                              <SelectItem value="TB">TB</SelectItem>
+                            </SelectGroup>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </EditField>
+                  </div>
+                ) : cloudFolder ? (
+                  <EditField label={t('storageEditFolderLabel')} hint={t('storageEditFolderHint')}>
+                    <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-line bg-glass px-3.5 py-2.5">
+                      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                        <Folder className="size-4 shrink-0 text-ink-3" aria-hidden="true" />
+                        <span className="truncate font-medium text-[14px] text-ink">{cloudFolder.label}</span>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        {!cloudFolder.isRoot ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateForm(
+                                form.kind === 'google_drive' ? { bucket: 'root', folderPath: '' } : { prefix: '' },
+                              )
+                            }
+                            className="rounded-lg px-2 py-1 text-[12px] text-ink-3 transition-colors hover:bg-glass-hover hover:text-ink"
+                          >
+                            {t('storageEditUseRoot')}
+                          </button>
+                        ) : null}
                         <button type="button" onClick={() => setBrowseOpen((v) => !v)} className={adminButtonClass}>
                           <FolderSearch className="size-3.5" aria-hidden="true" />
                           {browseOpen ? t('storageEditHideBrowser') : t('storageWizardLocationBrowse')}
                         </button>
-                      ) : null}
+                      </div>
                     </div>
                   </EditField>
-                )}
+                ) : null}
 
                 {browseOpen && form.kind !== 's3' ? (
                   <FolderBrowser
@@ -444,8 +545,12 @@ export function EditStorageSheet({
                     bucket={form.bucket}
                     credentials={credentialsPatch}
                     value={form.kind === 'google_drive' ? form.bucket : form.prefix}
-                    onSelect={({ locator }) =>
-                      updateForm(form.kind === 'google_drive' ? { bucket: locator || 'root' } : { prefix: locator })
+                    onSelect={({ locator, path }) =>
+                      updateForm(
+                        form.kind === 'google_drive'
+                          ? { bucket: locator || 'root', folderPath: path.join(' / ') }
+                          : { prefix: locator },
+                      )
                     }
                     onAuthorization={(authorization) => updateForm({ zpanAuthorization: authorization })}
                   />
@@ -453,7 +558,7 @@ export function EditStorageSheet({
 
                 <StorageDirectoriesFields
                   value={form.directories}
-                  prefix={form.kind === 'google_drive' ? '' : form.prefix}
+                  prefix={form.kind === 'google_drive' ? form.folderPath : form.prefix}
                   onChange={(directories) => {
                     setDirErrors({})
                     setDirConflictError(null)
@@ -462,136 +567,133 @@ export function EditStorageSheet({
                   fieldErrors={dirErrors}
                   conflictError={dirConflictError}
                 />
-
-                {form.kind === 's3' ? (
-                  <EditField
-                    label={t('storageCapacityLimit')}
-                    hint={t('storageCapacityLimitHint')}
-                    error={capacityError}
-                  >
-                    <div className="flex gap-2">
-                      <Input
-                        aria-label={t('storageCapacityLimit')}
-                        type="number"
-                        min="0"
-                        step="any"
-                        value={form.capacityLimit}
-                        onChange={(event) => {
-                          setCapacityError(null)
-                          updateForm({ capacityLimit: event.target.value })
-                        }}
-                        placeholder={t('storageCapacityLimitPlaceholder')}
-                        className="flex-1"
-                      />
-                      <Select
-                        value={form.capacityUnit}
-                        onValueChange={(value) => {
-                          if (value === 'GB' || value === 'TB') {
-                            setCapacityError(null)
-                            updateForm({ capacityUnit: value as CapacityUnit })
-                          }
-                        }}
-                      >
-                        <SelectTrigger aria-label={t('storageCapacityUnit')} className="w-24 shrink-0">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectGroup>
-                            <SelectItem value="GB">GB</SelectItem>
-                            <SelectItem value="TB">TB</SelectItem>
-                          </SelectGroup>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </EditField>
-                ) : null}
               </EditSection>
 
               <EditSection title={t('storageEditSectionConnection')}>
                 {form.kind === 's3' ? (
-                  <>
-                    <EditField label={t('endpoint')} htmlFor="edit-storage-endpoint">
-                      <Input
-                        id="edit-storage-endpoint"
-                        type="url"
-                        value={form.endpoint}
-                        onChange={(event) => updateForm({ endpoint: event.target.value })}
-                        required
-                      />
-                    </EditField>
-                    <div className="grid gap-3.5 sm:grid-cols-2">
-                      <EditField label={t('storageBucket')} htmlFor="edit-storage-s3-bucket">
-                        <Input
-                          id="edit-storage-s3-bucket"
-                          value={form.bucket}
-                          onChange={(event) => updateForm({ bucket: event.target.value })}
-                          required
-                        />
-                      </EditField>
-                      <EditField label={t('storageRegion')} htmlFor="edit-storage-region">
-                        <Input
-                          id="edit-storage-region"
-                          value={form.region}
-                          onChange={(event) => updateForm({ region: event.target.value })}
-                          placeholder="auto"
-                          required
-                        />
-                      </EditField>
-                    </div>
-                    <div className="grid gap-3.5 sm:grid-cols-2">
-                      <EditField label={t('storageAccessKeyId')} htmlFor="edit-storage-ak">
-                        <Input
-                          id="edit-storage-ak"
-                          value={form.accessKeyId}
-                          onChange={(event) => updateForm({ accessKeyId: event.target.value })}
-                          placeholder={t('leaveBlankToKeep')}
-                        />
-                      </EditField>
-                      <EditField label={t('storageSecretAccessKey')} htmlFor="edit-storage-sk">
-                        <div className="relative">
-                          <Input
-                            id="edit-storage-sk"
-                            type={showSecret ? 'text' : 'password'}
-                            value={form.secretAccessKey}
-                            onChange={(event) => updateForm({ secretAccessKey: event.target.value })}
-                            placeholder={t('leaveBlankToKeep')}
-                            className="pr-9"
-                          />
-                          <button
-                            type="button"
-                            aria-label={showSecret ? t('storageWizardHideSecret') : t('storageWizardShowSecret')}
-                            onClick={() => setShowSecret((v) => !v)}
-                            className="absolute inset-y-0 right-0 flex items-center px-2.5 text-ink-3 hover:text-ink"
-                          >
-                            {showSecret ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                          </button>
+                  <div className="overflow-hidden rounded-2xl border border-line bg-glass">
+                    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+                      <div className="flex min-w-0 flex-1 items-center gap-3">
+                        <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-glass text-ink-2">
+                          <Server className="size-4" aria-hidden="true" />
                         </div>
-                      </EditField>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                            <span className="truncate font-mono font-semibold text-[13px] text-ink">
+                              {displayHost(form.endpoint) || form.endpoint}
+                            </span>
+                            {form.bucket ? (
+                              <span className="rounded-md bg-glass px-1.5 py-0.5 font-mono text-[11px] text-ink-2">
+                                {form.bucket}
+                              </span>
+                            ) : null}
+                          </div>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[12px] text-ink-3">
+                            <span>{form.region || 'auto'}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="inline-flex items-center gap-1 text-ready">
+                              <Check className="size-3" aria-hidden="true" />
+                              {t('storageEditCredentialsSaved')}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setConnectionOpen((v) => !v)}
+                        aria-expanded={connectionOpen}
+                        className={adminButtonClass}
+                      >
+                        <KeyRound className="size-3.5" aria-hidden="true" />
+                        {connectionOpen ? t('storageEditHideConnection') : t('storageEditChangeConnection')}
+                      </button>
                     </div>
-                    <SwitchCard
-                      id="edit-storage-force-path-style"
-                      title={t('storageForcePathStyle')}
-                      description={t('storageEditForcePathStyleDesc')}
-                      checked={form.forcePathStyle}
-                      onCheckedChange={(checked) => updateForm({ forcePathStyle: checked })}
-                    />
-                  </>
+
+                    {connectionOpen ? (
+                      <div className="flex flex-col gap-4 border-line border-t bg-ground/35 px-4 py-4">
+                        <EditField label={t('endpoint')} htmlFor="edit-storage-endpoint">
+                          <Input
+                            id="edit-storage-endpoint"
+                            type="url"
+                            value={form.endpoint}
+                            onChange={(event) => updateForm({ endpoint: event.target.value })}
+                            className="font-mono mouse:text-[13px]"
+                            required
+                          />
+                        </EditField>
+                        <div className="grid gap-3.5 sm:grid-cols-2">
+                          <EditField label={t('storageBucket')} htmlFor="edit-storage-s3-bucket">
+                            <Input
+                              id="edit-storage-s3-bucket"
+                              value={form.bucket}
+                              onChange={(event) => updateForm({ bucket: event.target.value })}
+                              className="font-mono mouse:text-[13px]"
+                              required
+                            />
+                          </EditField>
+                          <EditField label={t('storageRegion')} htmlFor="edit-storage-region">
+                            <Input
+                              id="edit-storage-region"
+                              value={form.region}
+                              onChange={(event) => updateForm({ region: event.target.value })}
+                              placeholder="auto"
+                              className="font-mono mouse:text-[13px]"
+                              required
+                            />
+                          </EditField>
+                        </div>
+                        <div className="grid gap-3.5 sm:grid-cols-2">
+                          <EditField label={t('storageAccessKeyId')} htmlFor="edit-storage-ak">
+                            <Input
+                              id="edit-storage-ak"
+                              value={form.accessKeyId}
+                              onChange={(event) => updateForm({ accessKeyId: event.target.value })}
+                              placeholder={t('leaveBlankToKeep')}
+                              className="font-mono mouse:text-[13px]"
+                            />
+                          </EditField>
+                          <EditField label={t('storageSecretAccessKey')} htmlFor="edit-storage-sk">
+                            <div className="relative">
+                              <Input
+                                id="edit-storage-sk"
+                                type={showSecret ? 'text' : 'password'}
+                                value={form.secretAccessKey}
+                                onChange={(event) => updateForm({ secretAccessKey: event.target.value })}
+                                placeholder={t('leaveBlankToKeep')}
+                                className="pr-9 font-mono mouse:text-[13px]"
+                              />
+                              <button
+                                type="button"
+                                aria-label={showSecret ? t('storageWizardHideSecret') : t('storageWizardShowSecret')}
+                                onClick={() => setShowSecret((v) => !v)}
+                                className="absolute inset-y-0 right-0 flex items-center px-2.5 text-ink-3 hover:text-ink"
+                              >
+                                {showSecret ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                              </button>
+                            </div>
+                          </EditField>
+                        </div>
+                        <SwitchCard
+                          id="edit-storage-force-path-style"
+                          title={t('storageForcePathStyle')}
+                          description={t('storageEditForcePathStyleDesc')}
+                          checked={form.forcePathStyle}
+                          onCheckedChange={(checked) => updateForm({ forcePathStyle: checked })}
+                        />
+                      </div>
+                    ) : null}
+                  </div>
                 ) : null}
 
                 {form.kind === 'zpan' ? (
-                  <>
-                    <EditField label={t('endpoint')} htmlFor="edit-storage-zpan-endpoint">
-                      <Input
-                        id="edit-storage-zpan-endpoint"
-                        type="url"
-                        value={form.endpoint}
-                        onChange={(event) => updateForm({ endpoint: event.target.value, zpanAuthorization: '' })}
-                        required
-                      />
-                    </EditField>
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-glass px-3.5 py-3">
+                  <div className="overflow-hidden rounded-2xl border border-line bg-glass">
+                    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
                       <div className="min-w-0 flex-1">
-                        <b className="block font-semibold text-[13px] text-ink">{t('storageWizardAuthorizeZpan')}</b>
+                        <b className="block font-semibold text-[13px] text-ink">
+                          {isOfficialZpan(form.endpoint)
+                            ? t('storageEditOfficialZpan')
+                            : displayHost(form.endpoint) || form.endpoint}
+                        </b>
                         <span className="mt-0.5 block text-[12px] text-ink-3">
                           {oauthPending
                             ? t('storageWizardZpanAuthorizing')
@@ -614,101 +716,138 @@ export function EditStorageSheet({
                         {t('storageWizardReauthorize')}
                       </button>
                     </div>
-                    {oauthError ? <p className="text-[12px] text-danger">{oauthError}</p> : null}
-                  </>
+                    {oauthError ? <p className="px-4 pb-3 text-[12px] text-danger">{oauthError}</p> : null}
+
+                    <div className="border-line border-t px-4 py-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setConnectionOpen((v) => !v)}
+                        aria-expanded={connectionOpen}
+                        className="inline-flex items-center gap-1.5 text-[12px] text-ink-3 transition-colors hover:text-ink"
+                      >
+                        {connectionOpen ? (
+                          <ChevronDown className="size-3.5" aria-hidden="true" />
+                        ) : (
+                          <ChevronRight className="size-3.5" aria-hidden="true" />
+                        )}
+                        <span>{t('storageEditCustomServer')}</span>
+                      </button>
+                      {connectionOpen ? (
+                        <div className="mt-3 pb-1">
+                          <EditField
+                            label={t('storageZpanAddress')}
+                            htmlFor="edit-storage-zpan-endpoint"
+                            hint={t('storageZpanAddressHint')}
+                          >
+                            <Input
+                              id="edit-storage-zpan-endpoint"
+                              type="url"
+                              value={form.endpoint}
+                              onChange={(event) => updateForm({ endpoint: event.target.value, zpanAuthorization: '' })}
+                              className="font-mono mouse:text-[13px]"
+                              required
+                            />
+                          </EditField>
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
                 ) : null}
 
                 {form.kind === 'google_drive' || form.kind === 'onedrive' ? (
-                  <>
-                    {form.kind === 'onedrive' ? (
-                      <div className="grid gap-3.5 sm:grid-cols-2">
-                        <EditField label={t('storageDrivePath')} htmlFor="edit-storage-onedrive-bucket">
-                          <Input
-                            id="edit-storage-onedrive-bucket"
-                            value={form.bucket}
-                            onChange={(event) => updateForm({ bucket: event.target.value })}
-                            placeholder="me/drive"
-                          />
-                        </EditField>
-                        <EditField label={t('storageTenantId')} htmlFor="edit-storage-tenant">
-                          <Input
-                            id="edit-storage-tenant"
-                            value={form.tenantId}
-                            onChange={(event) => updateForm({ tenantId: event.target.value })}
-                            placeholder={t('leaveBlankToKeep')}
-                          />
-                        </EditField>
-                      </div>
-                    ) : null}
-
-                    <div className="grid gap-3.5 sm:grid-cols-2">
-                      <EditField label={t('storageClientId')} htmlFor="edit-storage-client-id">
-                        <Input
-                          id="edit-storage-client-id"
-                          value={form.clientId}
-                          onChange={(event) => updateForm({ clientId: event.target.value })}
-                          placeholder={t('leaveBlankToKeep')}
-                        />
-                      </EditField>
-                      <EditField label={t('storageClientSecret')} htmlFor="edit-storage-client-secret">
-                        <div className="relative">
-                          <Input
-                            id="edit-storage-client-secret"
-                            type={showSecret ? 'text' : 'password'}
-                            value={form.clientSecret}
-                            onChange={(event) => updateForm({ clientSecret: event.target.value })}
-                            placeholder={t('leaveBlankToKeep')}
-                            className="pr-9"
-                          />
-                          <button
-                            type="button"
-                            aria-label={showSecret ? t('storageWizardHideSecret') : t('storageWizardShowSecret')}
-                            onClick={() => setShowSecret((v) => !v)}
-                            className="absolute inset-y-0 right-0 flex items-center px-2.5 text-ink-3 hover:text-ink"
-                          >
-                            {showSecret ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                          </button>
-                        </div>
-                      </EditField>
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-glass px-3.5 py-3">
+                  <div className="overflow-hidden rounded-2xl border border-line bg-glass">
+                    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
                       <div className="min-w-0 flex-1">
-                        <b className="block font-semibold text-[13px] text-ink">
-                          {form.kind === 'google_drive'
-                            ? t('storageWizardAuthorizeGoogle')
-                            : t('storageWizardAuthorizeMicrosoft')}
-                        </b>
-                        <span className="mt-0.5 block text-[12px] text-ink-3">
-                          {oauthAccount
-                            ? t('storageWizardAuthorizedAs', { account: oauthAccount })
-                            : form.refreshToken
-                              ? t('storageWizardAuthorized')
-                              : t('storageEditReauthorizeHint')}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <b className="font-semibold text-[13px] text-ink">{storageKindLabel(form.kind, t)}</b>
+                          <span className="inline-flex items-center gap-1 text-[12px] text-ready">
+                            <Check className="size-3" aria-hidden="true" />
+                            {oauthAccount
+                              ? t('storageWizardAuthorizedAs', { account: oauthAccount })
+                              : t('storageEditCredentialsSaved')}
+                          </span>
+                        </div>
                       </div>
                       <button
                         type="button"
-                        disabled={oauthPending}
-                        onClick={() => void handleOAuthReauthorize()}
+                        onClick={() => setConnectionOpen((v) => !v)}
+                        aria-expanded={connectionOpen}
                         className={adminButtonClass}
                       >
-                        {oauthPending ? <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" /> : null}
-                        {t('storageWizardReauthorize')}
+                        <KeyRound className="size-3.5" aria-hidden="true" />
+                        {connectionOpen ? t('storageEditHideConnection') : t('storageEditUpdateCredentials')}
                       </button>
                     </div>
-                    {oauthError ? <p className="text-[12px] text-danger">{oauthError}</p> : null}
 
-                    <EditField label={t('storageRefreshToken')} htmlFor="edit-storage-refresh-token">
-                      <Input
-                        id="edit-storage-refresh-token"
-                        type={showSecret ? 'text' : 'password'}
-                        value={form.refreshToken}
-                        onChange={(event) => updateForm({ refreshToken: event.target.value })}
-                        placeholder={t('leaveBlankToKeep')}
-                      />
-                    </EditField>
-                  </>
+                    {connectionOpen ? (
+                      <div className="flex flex-col gap-4 border-line border-t bg-ground/35 px-4 py-4">
+                        <div className="grid gap-3.5 sm:grid-cols-2">
+                          <EditField label={t('storageClientId')} htmlFor="edit-storage-client-id">
+                            <Input
+                              id="edit-storage-client-id"
+                              value={form.clientId}
+                              onChange={(event) => updateForm({ clientId: event.target.value })}
+                              placeholder={t('leaveBlankToKeep')}
+                              className="font-mono mouse:text-[13px]"
+                            />
+                          </EditField>
+                          <EditField
+                            label={t('storageClientSecret')}
+                            htmlFor="edit-storage-client-secret"
+                            hint={form.kind === 'onedrive' ? t('storageWizardOptional') : undefined}
+                          >
+                            <div className="relative">
+                              <Input
+                                id="edit-storage-client-secret"
+                                type={showSecret ? 'text' : 'password'}
+                                value={form.clientSecret}
+                                onChange={(event) => updateForm({ clientSecret: event.target.value })}
+                                placeholder={t('leaveBlankToKeep')}
+                                className="pr-9 font-mono mouse:text-[13px]"
+                              />
+                              <button
+                                type="button"
+                                aria-label={showSecret ? t('storageWizardHideSecret') : t('storageWizardShowSecret')}
+                                onClick={() => setShowSecret((v) => !v)}
+                                className="absolute inset-y-0 right-0 flex items-center px-2.5 text-ink-3 hover:text-ink"
+                              >
+                                {showSecret ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                              </button>
+                            </div>
+                          </EditField>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-glass px-3.5 py-3">
+                          <div className="min-w-0 flex-1">
+                            <b className="block font-semibold text-[13px] text-ink">
+                              {form.kind === 'google_drive'
+                                ? t('storageWizardAuthorizeGoogle')
+                                : t('storageWizardAuthorizeMicrosoft')}
+                            </b>
+                            <span className="mt-0.5 block text-[12px] text-ink-3">
+                              {oauthAccount
+                                ? t('storageWizardAuthorizedAs', { account: oauthAccount })
+                                : form.refreshToken
+                                  ? t('storageWizardAuthorized')
+                                  : t('storageEditReauthorizeHint')}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={oauthPending}
+                            onClick={() => void handleOAuthReauthorize()}
+                            className={adminButtonClass}
+                          >
+                            {oauthPending ? (
+                              <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />
+                            ) : null}
+                            {t('storageWizardReauthorize')}
+                          </button>
+                        </div>
+                        {oauthError ? <p className="text-[12px] text-danger">{oauthError}</p> : null}
+                      </div>
+                    ) : null}
+                  </div>
                 ) : null}
               </EditSection>
 
@@ -720,14 +859,14 @@ export function EditStorageSheet({
               ) : null}
             </div>
 
-            <div className="flex shrink-0 items-center justify-between gap-2 border-line border-t bg-glass px-6 py-3.5">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-line border-t bg-glass px-6 py-4 sm:px-7">
               <ConfirmDeleteButton
                 label={t('delete')}
                 title={t('deleteConfirmTitle')}
                 description={t('deleteStorageConfirmDescription', { name: form.name })}
                 onConfirm={handleDelete}
               />
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5">
                 <button
                   type="button"
                   className={adminButtonClass}
@@ -777,7 +916,7 @@ function EditField({
         {label}
       </label>
       {children}
-      {hint ? <p className="text-[12px] text-ink-3">{hint}</p> : null}
+      {hint ? <p className="text-[12px] text-ink-3 leading-relaxed">{hint}</p> : null}
       {error ? <p className="text-[12px] text-danger">{error}</p> : null}
     </div>
   )
@@ -797,12 +936,12 @@ function SwitchCard({
   onCheckedChange: (checked: boolean) => void
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-glass px-3.5 py-3">
+    <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-glass px-4 py-3">
       <div className="min-w-0">
-        <label htmlFor={id} className="block font-semibold text-[13px] text-ink">
+        <label htmlFor={id} className="block cursor-pointer font-semibold text-[13px] text-ink">
           {title}
         </label>
-        <span className="block text-[12px] text-ink-3">{description}</span>
+        <span className="mt-0.5 block text-[12px] text-ink-3">{description}</span>
       </div>
       <Switch id={id} checked={checked} onCheckedChange={onCheckedChange} />
     </div>

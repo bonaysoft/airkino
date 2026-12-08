@@ -27,6 +27,7 @@ export interface StorageSummary extends StorageChoice {
   bucket: string
   region: string
   prefix: string | null
+  folderPath?: string | null
   directories: StorageDirectories
   capacityBytes: number | null
   forcePathStyle: boolean
@@ -56,6 +57,7 @@ export interface StorageInput {
   bucket?: string
   region?: string
   prefix?: string | null
+  folderPath?: string | null
   directories?: StorageDirectoriesInput | null
   capacityBytes?: number | null
   forcePathStyle?: boolean
@@ -70,6 +72,7 @@ export interface StoragePatch {
   bucket?: string
   region?: string
   prefix?: string | null
+  folderPath?: string | null
   directories?: StorageDirectoriesInput | null
   capacityBytes?: number | null
   forcePathStyle?: boolean
