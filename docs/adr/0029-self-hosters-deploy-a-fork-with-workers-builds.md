@@ -20,6 +20,5 @@ A fork deploys with the repository's `wrangler.toml` as it is, so the file canno
 ## Consequences
 
 - The fork count shows how many people self-host, and a self-hoster's fork can open a pull request upstream.
-- The default Workers Builds API token has no D1 or Queues permission, so a self-hoster adds both to it once; the deploy says so when it fails for that reason.
 - Our own instance resolves its database by the same name, and its site origin must be saved in Admin › Instance before a deploy drops `PUBLIC_APP_ORIGIN` from `wrangler.toml`.
 - Changing `.github/workflows/` costs a fork nothing, because no workflow of ours is needed there.

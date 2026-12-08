@@ -19,9 +19,7 @@ function ensure(kind, name, infoArgs, createArgs, afterCreate = []) {
     const result = wrangler(args)
     if (!result.ok) {
       console.error(result.output)
-      console.error(
-        `Could not run "wrangler ${args.join(' ')}". If it is a permission error, give the build's API token D1, Queues and Workers R2 Storage Edit.`,
-      )
+      console.error(`Could not run "wrangler ${args.join(' ')}".`)
       process.exit(1)
     }
   }

@@ -76,9 +76,8 @@ You need a GitHub account, a Cloudflare account and a cloud drive Airtrove can w
 ### 1. Deploy your fork
 
 1. [Fork this repository](https://github.com/bonaysoft/airtrove/fork) into your GitHub account.
-2. Open [Create a Worker](https://dash.cloudflare.com/?to=/:account/workers-and-pages/create) in the Cloudflare dashboard, choose **Import a repository**, and pick your fork.
-3. Set the **Deploy command** to `pnpm run deploy` and deploy. It creates the D1 database, R2 bucket and queue on the first run, applies migrations, then deploys the Worker.
-4. The API token Workers Builds creates cannot create a D1 database or a queue. In [My Profile › API Tokens](https://dash.cloudflare.com/profile/api-tokens), edit that token to add **D1 Edit** and **Queues Edit**, then retry the build.
+2. Open [Create a Worker](https://dash.cloudflare.com/?to=/:account/workers-and-pages/create) in the Cloudflare dashboard, choose **Connect GitHub**, and pick your fork.
+3. Clear the **Build command**, set the **Deploy command** to `pnpm run deploy`, and deploy. The deploy builds the app, creates the D1 database, R2 bucket and queue on the first run, applies migrations, then deploys the Worker.
 
 No secret is required: the instance secret is generated on first use and kept in D1. To keep it out of D1, add an `INSTANCE_SECRET` secret of at least 32 random characters to the Worker before its first visit.
 
