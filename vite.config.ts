@@ -17,8 +17,9 @@ function gitOutput(args: string[]): string | null {
 
 function resolveBuildVersion(): { version: string; commit: string | null } {
   const fromEnv = process.env.APP_VERSION?.trim()
+  const fromPackage = packageVersion?.trim()
   const fromTag = gitOutput(['describe', '--tags', '--abbrev=0'])
-  const rawVersion = fromEnv || fromTag || packageVersion
+  const rawVersion = fromEnv || fromPackage || fromTag || '0.0.0'
   const version = rawVersion.replace(/^v/i, '')
   const commit = process.env.WORKERS_CI_COMMIT_SHA?.trim().slice(0, 7) || gitOutput(['rev-parse', '--short', 'HEAD'])
   return { version, commit }
