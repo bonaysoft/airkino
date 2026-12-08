@@ -104,7 +104,7 @@ test('an administrator adds a passkey, signs out, is sent to sign in, and signs 
 }) => {
   await addAuthenticator(page, context)
   await signInAsAdmin(page, stack.origin)
-  await completeOnboarding(page.request, stack.cloud)
+  await completeOnboarding(page.request, stack.cloud, stack.outsideOrigin)
   await page.goto('/settings')
   await page.getByRole('button', { name: 'Add', exact: true }).click()
   await expect(page.getByText('Passkey added')).toBeVisible()
@@ -125,7 +125,7 @@ test('an administrator adds a member, who replaces the initial password at first
   stack,
 }) => {
   await signInAsAdmin(page, stack.origin)
-  await completeOnboarding(page.request, stack.cloud)
+  await completeOnboarding(page.request, stack.cloud, stack.outsideOrigin)
   await page.goto('/admin/users')
   await page.getByRole('button', { name: 'Add member' }).click()
   const dialog = page.getByRole('dialog')

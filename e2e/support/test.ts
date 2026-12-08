@@ -6,11 +6,18 @@ import { E2E_ADMIN } from './auth'
 import type { HeldPort } from './held-port'
 import { type Stack, startStack } from './stack'
 
-export async function completeOnboarding(api: APIRequestContext, cloud: HeldPort) {
+export async function completeOnboarding(api: APIRequestContext, cloud: HeldPort, outsideOrigin: string) {
   const indexers = (await (await api.get('/api/indexers')).json()) as { items: Array<{ enabled: boolean }> }
   if (!indexers.items.some((item) => item.enabled)) {
     const added = await api.post('/api/indexers', {
-      data: { kind: 'knaben', endpoint: 'https://api.knaben.org/v1', enabled: true, credentials: {}, options: {} },
+      data: {
+        kind: 'yts',
+        endpoint: `${outsideOrigin}/e2e-onboarding-indexer`,
+        enabled: true,
+        priority: 99,
+        credentials: {},
+        options: {},
+      },
     })
     expect(added.status(), await added.text()).toBe(201)
   }
@@ -25,6 +32,10 @@ export async function completeOnboarding(api: APIRequestContext, cloud: HeldPort
       fake.cloud.approveClaim(userCode, { id: 'e2e_account', name: 'E2E Account' })
       const synced = await api.post('/api/license/syncs')
       expect(synced.status(), await synced.text()).toBe(201)
+      const { instanceId } = ((await synced.json()) as { license: { instanceId: string } }).license
+      fake.cloud.grant(instanceId, ['pro'])
+      const upgraded = await api.post('/api/license/syncs')
+      expect(upgraded.status(), await upgraded.text()).toBe(201)
     } finally {
       fake.close()
       await release()
@@ -61,7 +72,7 @@ export const test = base.extend<object, WorkerFixtures>({
       const api = await playwright.request.newContext({ baseURL: stack.origin })
       const created = await api.post('/auth/setup', { data: E2E_ADMIN, headers: { origin: stack.origin } })
       expect(created.status(), await created.text()).toBe(201)
-      await completeOnboarding(api, stack.cloud)
+      await completeOnboarding(api, stack.cloud, stack.outsideOrigin)
       const path = join(stack.dir, 'admin.json')
       const state = await api.storageState()
       await api.dispose()
