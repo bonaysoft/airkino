@@ -1,25 +1,36 @@
+import type { FulfilmentTarget } from '@shared/fulfilment-rules'
 import { useNavigate } from 'react-router'
-import { ReleaseSearchDialog } from '@/components/release-search-dialog'
+import { ReleaseSearchDialog, type ReleaseSearchMedia } from '@/components/release-search-dialog'
 import { useFulfilmentRules } from '@/hooks/use-fulfilment-rules'
 import { useReleaseSearch } from '@/hooks/use-release-search'
 import type { ReleaseSearchContext } from '@/lib/release-search-context'
 
+export interface ReleaseSearchPreview {
+  media: ReleaseSearchMedia
+  displayQuery: string
+  fulfilmentTarget: FulfilmentTarget
+}
+
 export function ReleaseSearchRunDialog({
   context,
+  preview,
   requestId,
   onClose,
 }: {
-  context: ReleaseSearchContext
+  context: ReleaseSearchContext | null
+  preview?: ReleaseSearchPreview
   requestId?: string
   onClose: () => void
 }) {
   const navigate = useNavigate()
   const rules = useFulfilmentRules()
   const search = useReleaseSearch(context)
+  const shown = context ?? preview
+  if (!shown) return null
   return (
     <ReleaseSearchDialog
-      media={context.media}
-      query={context.displayQuery}
+      media={shown.media}
+      query={shown.displayQuery}
       items={search.items}
       loading={search.loading}
       error={search.error}
@@ -38,7 +49,7 @@ export function ReleaseSearchRunDialog({
       rules={rules.data ?? null}
       rulesLoading={rules.isPending}
       rulesFailed={rules.isError}
-      target={context.fulfilmentTarget}
+      target={shown.fulfilmentTarget}
       requestId={requestId}
       onClose={onClose}
     />

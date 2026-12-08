@@ -1603,7 +1603,6 @@ export const BOUNDED_COLLECTIONS: Record<string, string> = {
   '/notifications/channels': 'Configured by an administrator.',
   '/media-files/{fileId}/subtitles': 'The subtitles stored next to one video.',
   '/storage-scan-files/{fileId}/candidates': 'The few titles one file may be.',
-  '/requests/{requestId}/releases': 'The releases one search of the indexers found for one request.',
   '/downloads/{downloadId}/files': 'The files of one download.',
 }
 
@@ -6281,55 +6280,6 @@ function schemas() {
         },
       },
     },
-    RequestFulfilmentInput: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['title'],
-      description: 'The picked release; a magnet link or an info hash is required.',
-      properties: {
-        title: { type: 'string', minLength: 1, maxLength: 500 },
-        magnetUrl: { type: ['string', 'null'] },
-        infoHash: { type: ['string', 'null'], pattern: '^[0-9a-fA-F]{40}$' },
-        indexer: { type: ['string', 'null'] },
-      },
-    },
-    RequestReleaseCollection: items('#/components/schemas/RequestRelease'),
-    RequestRelease: {
-      type: 'object',
-      additionalProperties: false,
-      required: [
-        'id',
-        'title',
-        'magnetUrl',
-        'infoHash',
-        'quality',
-        'source',
-        'hdr',
-        'codec',
-        'sizeBytes',
-        'seeders',
-        'indexer',
-        'accepted',
-        'rejection',
-        'browserPlayable',
-      ],
-      properties: {
-        id: { type: 'string' },
-        title: { type: 'string' },
-        magnetUrl: nullableString,
-        infoHash: nullableString,
-        quality: nullableString,
-        source: nullableString,
-        hdr: nullableString,
-        codec: nullableString,
-        sizeBytes: { type: ['integer', 'null'] },
-        seeders: { type: ['integer', 'null'] },
-        indexer: { type: 'string' },
-        accepted: { type: 'boolean', description: 'Whether the fulfilment rules accept it.' },
-        rejection: nullableString,
-        browserPlayable: { type: 'boolean' },
-      },
-    },
     RequestRejectionInput: {
       type: 'object',
       additionalProperties: false,
@@ -6695,9 +6645,6 @@ function requestFulfilmentPaths() {
     parameters: [...parameters, requestId],
     ...extra,
   })
-  const json = (ref: string) => ({
-    requestBody: { required: true, content: { 'application/json': { schema: { $ref: ref } } } },
-  })
   return {
     '/requests/{requestId}/cancellation': {
       put: operation('replaceRequestCancellation', 'Cancel a downloading request: stop its download and withdraw it', {
@@ -6714,22 +6661,7 @@ function requestFulfilmentPaths() {
         },
       ),
     },
-    '/requests/{requestId}/releases': {
-      get: operation(
-        'listRequestReleases',
-        'List the releases found for a request, judged by the rules (administrators)',
-        {
-          'x-local-role': 'admin',
-          responses: { '200': success('#/components/schemas/RequestReleaseCollection'), ...errors },
-        },
-      ),
-    },
     '/requests/{requestId}/fulfilment': {
-      put: operation('replaceRequestFulfilment', 'Fulfil a request with a release an administrator picked', {
-        'x-local-role': 'admin',
-        ...json('#/components/schemas/RequestFulfilmentInput'),
-        responses: { '200': success('#/components/schemas/Request'), ...errors },
-      }),
       delete: operation(
         'deleteRequestFulfilment',
         'Drop what a waiting request has found so far and search for it again now instead of at its next search',

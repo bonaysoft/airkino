@@ -1,13 +1,11 @@
-import type { RequestListGroup, RequestRelease, RequestStatus, RequestSummary } from '@shared/types/requests'
+import type { RequestListGroup, RequestStatus, RequestSummary } from '@shared/types/requests'
 import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { getTmdbLanguage } from '@/i18n'
 import {
   approveRequest,
   createRequest,
-  fulfilRequest,
   getOwnRequestPolicy,
-  listRequestReleases,
   listRequests,
   rejectRequest,
   searchRequestNow,
@@ -104,16 +102,6 @@ export function usePendingRequestCount(enabled: boolean) {
   return enabled ? query.data?.total : undefined
 }
 
-export function useRequestReleases(requestId: string | null) {
-  return useQuery({
-    queryKey: ['requests', 'releases', requestId ?? ''] as const,
-    queryFn: () => listRequestReleases(requestId as string),
-    enabled: Boolean(requestId),
-    staleTime: 60_000,
-    retry: false,
-  })
-}
-
 function useRequestMutation<T, R = unknown>(mutationFn: (input: T) => Promise<R>) {
   const queryClient = useQueryClient()
   return useMutation({
@@ -184,8 +172,4 @@ export function useApproveRequest() {
 
 export function useRejectRequest() {
   return useRequestMutation((input: { id: string; reason: string }) => rejectRequest(input.id, input.reason))
-}
-
-export function useFulfilRequest() {
-  return useRequestMutation((input: { id: string; release: RequestRelease }) => fulfilRequest(input.id, input.release))
 }

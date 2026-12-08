@@ -239,6 +239,9 @@ export async function assertRequestFulfillable(
   const request = await deps.requestsRepo.get(id)
   if (!request) throw new ResourceNotFoundError('Request not found.')
   if (request.status !== 'approved') throw new RequestStateConflictError('Only an approved request can be fulfilled.')
+  if (requestStage(request) === 'downloading') {
+    throw new RequestStateConflictError('The request is already downloading.')
+  }
   if (request.mediaKey !== release.mediaKey)
     throw new RequestStateConflictError('The download is for a different item.')
   if (request.seasonNumber !== null && !releaseCoversSeason(release.title, request.seasonNumber)) {

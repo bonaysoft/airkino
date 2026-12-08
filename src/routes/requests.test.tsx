@@ -1,4 +1,6 @@
-import type { RequestRelease, RequestSummary } from '@shared/types/requests'
+import { DEFAULT_FULFILMENT_RULES } from '@shared/fulfilment-rules'
+import type { TorrentFull } from '@shared/types/acquisition'
+import type { RequestSummary } from '@shared/types/requests'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -89,16 +91,6 @@ function serveRequests(initial: RequestSummary[]) {
       if (!item) return new HttpResponse(null, { status: 404 })
       return new HttpResponse(null, { status: 204 })
     }),
-    http.get('/api/requests/:id/releases', () => HttpResponse.json({ items: releases })),
-    http.put('/api/requests/:id/fulfilment', async ({ params, request }) => {
-      const body = await request.json()
-      writes.push({ method: 'PUT', path: `/api/requests/${params.id}/fulfilment`, body })
-      const item = store.find((candidate) => candidate.id === params.id)
-      if (!item) return new HttpResponse(null, { status: 404 })
-      item.fulfilmentMessage = null
-      item.download = { id: 'download-picked', status: 'submitted', downloadedBytes: 0, totalBytes: null }
-      return HttpResponse.json(present(item))
-    }),
   )
   return {
     writes,
@@ -135,40 +127,71 @@ function requestFixture(overrides: Partial<RequestSummary>): RequestSummary {
   }
 }
 
-const releases: RequestRelease[] = [
-  {
-    id: 'release-remux',
-    title: 'Zone.of.Interest.2023.2160p.UHD.BluRay.REMUX.HDR.HEVC.TrueHD.Atmos-FGT',
-    magnetUrl: `magnet:?xt=urn:btih:${'a'.repeat(40)}`,
-    infoHash: 'a'.repeat(40),
-    quality: '2160p',
-    source: 'REMUX',
-    hdr: 'HDR',
-    codec: 'x265',
-    sizeBytes: 58_200_000_000,
-    seeders: 212,
+const STORAGE_ID = '90000000-0000-4000-8000-000000000001'
+const pickedRef = 'torrent-ref:v1:zone-of-interest'
+
+function torrent(id: string, title: string, size: number, seeders: number): TorrentFull {
+  return {
+    id,
+    downloadTarget: null,
+    title,
+    fileName: null,
     indexer: 'Knaben',
-    accepted: false,
-    rejection: 'too-large',
-    browserPlayable: false,
-  },
-  {
-    id: 'release-web',
-    title: 'The.Zone.of.Interest.2023.1080p.WEB-DL.AAC.H.264',
-    magnetUrl: `magnet:?xt=urn:btih:${'b'.repeat(40)}`,
-    infoHash: 'b'.repeat(40),
-    quality: '1080p',
-    source: 'WEB-DL',
-    hdr: null,
-    codec: 'x264',
-    sizeBytes: 3_200_000_000,
-    seeders: 1204,
-    indexer: 'Knaben',
-    accepted: true,
-    rejection: null,
-    browserPlayable: true,
-  },
+    size,
+    quality: {
+      resolution: title.includes('2160p') ? '2160p' : '1080p',
+      source: 'unknown',
+      codec: null,
+      hdr: null,
+      audio: null,
+      tier: 'unknown',
+      warnings: [],
+    },
+    availability: { tier: 'unknown' },
+    seeders,
+    leechers: 10,
+    files: 1,
+    publishDate: null,
+    links: { self: `/api/torrents/${id}` },
+    sourceType: 'torrent_url',
+    infoUrl: null,
+    categories: [],
+    categoryIds: [],
+    indexerFlags: [],
+    imdbId: null,
+    tmdbId: null,
+    tvdbId: null,
+    resourceRef: pickedRef,
+    resourceRefExpiresAt: '2099-01-01T00:00:00.000Z',
+  }
+}
+
+const zoneOfInterestReleases = [
+  torrent(
+    'release-remux',
+    'The.Zone.of.Interest.2023.2160p.UHD.BluRay.REMUX.HDR.HEVC.TrueHD.Atmos-FGT',
+    58_200_000_000,
+    212,
+  ),
+  torrent('release-web', 'The.Zone.of.Interest.2023.1080p.WEB-DL.AAC.H.264', 3_200_000_000, 1204),
 ]
+
+function storage() {
+  return { id: STORAGE_ID, name: 'Downloads', kind: 's3', isDefault: true, isEnabled: true, healthStatus: 'online' }
+}
+
+function zoneOfInterestDetails() {
+  return {
+    ...movieDetails(),
+    id: 467244,
+    title: 'The Zone of Interest',
+    originalTitle: 'The Zone of Interest',
+    englishTitle: 'The Zone of Interest',
+    releaseYear: '2023',
+    rating: 7.4,
+    ids: { tmdb: '467244', imdb: null, tvdb: null },
+  }
+}
 
 const fromUser = requestFixture({ id: 'request-user', title: 'Dune: Prophecy', kind: 'tv', seasonNumber: 2 })
 const fromOther = requestFixture({
@@ -327,7 +350,7 @@ describe('requests', () => {
     expect(await screen.findByRole('region', { name: 'Not approved' })).toHaveTextContent('Administrator: Too large')
   })
 
-  it('an administrator picks a release by hand for a request that could not be fetched', async () => {
+  it('an administrator picks a release by hand in the search dialog, and it downloads for the request', async () => {
     const api = serveRequests([
       requestFixture({
         id: 'request-waiting',
@@ -341,6 +364,26 @@ describe('requests', () => {
       requestFixture({ id: 'request-pending', title: 'Pending film' }),
     ])
     api.as('admin')
+    const searched: URLSearchParams[] = []
+    const downloaded: unknown[] = []
+    server.use(
+      http.get('/api/catalog/movies/:id', () => HttpResponse.json(zoneOfInterestDetails())),
+      http.get('/api/fulfilment-rules', () => HttpResponse.json(DEFAULT_FULFILMENT_RULES)),
+      http.get('/api/storages', () =>
+        HttpResponse.json({ items: [storage()], pagination: { page: 1, pageSize: 50, totalItems: 1, totalPages: 1 } }),
+      ),
+      http.get('/api/torrents', ({ request }) => {
+        searched.push(new URL(request.url).searchParams)
+        return HttpResponse.json({
+          items: zoneOfInterestReleases,
+          pagination: { page: 1, pageSize: 50, totalItems: 2, totalPages: 1 },
+        })
+      }),
+      http.post('/api/downloads', async ({ request }) => {
+        downloaded.push(await request.json())
+        return HttpResponse.json({ id: 'download-picked', status: 'submitted' }, { status: 201 })
+      }),
+    )
     renderApp('/admin/requests?tab=attention', { role: 'admin' })
     const table = await screen.findByRole('table')
     const row = await within(table).findByRole('row', { name: 'The Zone of Interest' })
@@ -348,30 +391,65 @@ describe('requests', () => {
     expect(within(table).queryByRole('row', { name: 'Pending film' })).toBeNull()
 
     fireEvent.click(within(row).getByRole('button', { name: 'Search by hand' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Pick a release for The Zone of Interest' })
-    expect(await within(dialog).findByText('2 results · by seeders')).toBeInTheDocument()
-    const rows = within(dialog).getAllByRole('row').slice(1)
-    expect(rows[0]).toHaveTextContent('The.Zone.of.Interest.2023.1080p.WEB-DL.AAC.H.264')
-    expect(rows[0]).toHaveTextContent('Passes rules')
-    expect(rows[1]).not.toHaveTextContent('Passes rules')
+    const dialog = await screen.findByRole('dialog', { name: 'The Zone of Interest' })
+    expect(await within(dialog).findByText('The.Zone.of.Interest.2023.1080p.WEB-DL.AAC.H.264')).toBeInTheDocument()
+    expect(within(dialog).queryByText(/2160p.UHD.BluRay.REMUX/)).toBeNull()
+    expect(searched[0]?.get('mediaKey')).toBe('tmdb:movie:467244')
 
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: 'Pick The.Zone.of.Interest.2023.1080p.WEB-DL.AAC.H.264' }),
-    )
+    fireEvent.click(within(dialog).getByRole('tab', { name: /^All/ }))
+    expect(await within(dialog).findByText('too large')).toBeInTheDocument()
+
+    const download = within(dialog).getAllByRole('button', { name: 'Download' })[0] as HTMLElement
+    fireEvent.click(download)
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Downloads' }))
     await waitFor(() =>
-      expect(api.writes).toContainEqual({
-        method: 'PUT',
-        path: '/api/requests/request-waiting/fulfilment',
-        body: {
-          title: 'The.Zone.of.Interest.2023.1080p.WEB-DL.AAC.H.264',
-          magnetUrl: `magnet:?xt=urn:btih:${'b'.repeat(40)}`,
-          infoHash: 'b'.repeat(40),
-          indexer: 'Knaben',
-        },
-      }),
+      expect(downloaded).toEqual([{ resourceRef: pickedRef, storageId: STORAGE_ID, requestId: 'request-waiting' }]),
     )
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: /Pick a release/ })).toBeNull())
-    await waitFor(() => expect(screen.queryByRole('table')).toBeNull())
+    expect(await screen.findByText('Download started. The request completes when it finishes.')).toBeInTheDocument()
+  })
+
+  it('offers no release search for a request the music sources fetch instead', async () => {
+    serveRequests([
+      requestFixture({
+        id: 'request-song',
+        kind: 'music',
+        mediaKey: 'musicbrainz:recording:11111111-1111-1111-1111-111111111111',
+        title: 'Paranoid Android',
+        status: 'approved',
+        stage: 'waiting',
+        fulfilmentMessage: 'no-release',
+      }),
+    ]).as('admin')
+    renderApp('/admin/requests?tab=attention', { role: 'admin' })
+
+    const table = await screen.findByRole('table')
+    const row = await within(table).findByRole('row', { name: 'Paranoid Android' })
+    expect(within(row).queryByRole('button', { name: 'Search by hand' })).toBeNull()
+    expect(within(row).getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+  })
+
+  it('says so and closes when the work cannot be read for a manual search', async () => {
+    const api = serveRequests([
+      requestFixture({
+        id: 'request-waiting',
+        title: 'The Zone of Interest',
+        status: 'approved',
+        stage: 'waiting',
+        fulfilmentMessage: 'no-release',
+        mediaKey: 'tmdb:movie:467244',
+        requester: { id: 'other-1', name: 'Mum' },
+      }),
+    ])
+    api.as('admin')
+    server.use(http.get('/api/catalog/movies/:id', () => new HttpResponse(null, { status: 502 })))
+    renderApp('/admin/requests?tab=attention', { role: 'admin' })
+
+    const table = await screen.findByRole('table')
+    const row = await within(table).findByRole('row', { name: 'The Zone of Interest' })
+    fireEvent.click(within(row).getByRole('button', { name: 'Search by hand' }))
+
+    expect(await screen.findByText(/Could not read the details of this item/)).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 })
 

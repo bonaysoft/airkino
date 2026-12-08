@@ -11,23 +11,6 @@ export const REQUEST_STATUSES = ['pending', 'approved', 'completed', 'rejected']
 export const REQUEST_LIST_GROUPS = ['active', 'attention'] as const
 export type RequestListGroup = (typeof REQUEST_LIST_GROUPS)[number]
 
-export interface RequestRelease {
-  id: string
-  title: string
-  magnetUrl: string | null
-  infoHash: string | null
-  quality: string | null
-  source: string | null
-  hdr: string | null
-  codec: string | null
-  sizeBytes: number | null
-  seeders: number | null
-  indexer: string
-  accepted: boolean
-  rejection: string | null
-  browserPlayable: boolean
-}
-
 export const REQUEST_FULFILMENT_STATES = ['waiting', 'failed'] as const
 export type RequestFulfilmentState = (typeof REQUEST_FULFILMENT_STATES)[number]
 

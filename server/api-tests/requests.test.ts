@@ -79,7 +79,10 @@ async function configureDownloads(admin: Session) {
     body: JSON.stringify({ description: 'Agent', kind: 'agent', credentials: {}, options: {}, enabled: true }),
   })
   expect(downloader.status).toBe(201)
-  return { downloaderId: ((await downloader.json()) as { id: string }).id }
+  return {
+    downloaderId: ((await downloader.json()) as { id: string }).id,
+    storageId: ((await storage.json()) as { id: string }).id,
+  }
 }
 
 async function connectAgent(admin: Session, downloaderId: string) {
@@ -737,31 +740,39 @@ describe('requests API', () => {
   it('a release an administrator picks starts the download for the requester, who can cancel it [spec: requests/manual-pick, requests/cancel]', async () => {
     const asked = (await (await request(alice, { mediaKey: 'tmdb:movie:9011' })).json()) as RequestBody
     await api(`/api/requests/${asked.id}/approval`, admin, { method: 'PUT' })
-    const { downloaderId } = await configureDownloads(admin)
+    const { downloaderId, storageId } = await configureDownloads(admin)
     const agent = await connectAgent(admin, downloaderId)
-    const pick = (session: Session) =>
-      api(`/api/requests/${asked.id}/fulfilment`, session, {
-        method: 'PUT',
-        body: JSON.stringify({ title: 'Film.9011.1080p.WEB-DL', magnetUrl: `magnet:?xt=urn:btih:${'a'.repeat(40)}` }),
+    const release = { title: 'Film.9011.1080p.WEB-DL', magnetUrl: `magnet:?xt=urn:btih:${'a'.repeat(40)}` }
+    const refFor = async (session: Session) =>
+      (
+        await issueTorrentResourceRef(RESOURCE_REF_SECRET, session.userId, 'tmdb:movie:9011', {
+          ...release,
+        } as IndexerSearchItem)
+      ).resourceRef
+    const pick = (session: Session, resourceRef: string, key: string) =>
+      api('/api/downloads', session, {
+        method: 'POST',
+        headers: { 'Idempotency-Key': key },
+        body: JSON.stringify({ resourceRef, storageId, requestId: asked.id }),
       })
-    expect((await pick(alice)).status).toBe(403)
+    expect((await pick(alice, await refFor(alice), 'pick-forbidden')).status).toBe(403)
     const assigned = nextWsMessage(agent)
-    const picked = await pick(admin)
-    expect(picked.status).toBe(200)
+    const picked = await pick(admin, await refFor(admin), 'pick-manual')
+    expect(picked.status).toBe(201)
     await assigned
     const linked = (await (await api(`/api/requests/${asked.id}?include=download`, alice)).json()) as RequestBody & {
       stage: string
     }
     expect(linked).toMatchObject({ stage: 'downloading', download: { status: 'submitted' } })
     const downloadId = linked.download?.id as string
-    expect((await api(`/api/downloads/${downloadId}`, alice)).status).toBe(200)
-    expect((await pick(admin)).status).toBe(409)
+    expect((await api(`/api/downloads/${downloadId}`, admin)).status).toBe(200)
+    expect((await pick(admin, await refFor(admin), 'pick-again')).status).toBe(409)
 
     expect((await api(`/api/requests/${asked.id}/cancellation`, bob, { method: 'PUT' })).status).toBe(404)
     const cancelled = await api(`/api/requests/${asked.id}/cancellation`, alice, { method: 'PUT' })
     expect(cancelled.status).toBe(204)
     expect((await api(`/api/requests/${asked.id}`, alice)).status).toBe(404)
-    const download = (await (await api(`/api/downloads/${downloadId}`, alice)).json()) as { status: string }
+    const download = (await (await api(`/api/downloads/${downloadId}`, admin)).json()) as { status: string }
     expect(download.status).toBe('canceled')
     expect((await api(`/api/requests/${asked.id}/cancellation`, alice, { method: 'PUT' })).status).toBe(404)
     agent.close(1000, 'done')
