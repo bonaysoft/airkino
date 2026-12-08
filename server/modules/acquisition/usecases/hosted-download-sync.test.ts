@@ -596,4 +596,30 @@ describe('recovering an offline hosted downloader before a new download starts',
     })
     expect(t.cloud.attach).not.toHaveBeenCalled()
   })
+
+  it('ignores non-hosted downloaders, missing endpoints, hub errors, and swallows attach failures', async () => {
+    const t = setup({ account: ACCOUNT, services: [] })
+    await syncLicense(t.deps, NOW)
+    t.cloud.attach.mockClear()
+
+    const noEndpoint = withRecoveryDeps(t, { online: false })
+    await recoverOfflineHostedDownloader(noEndpoint.deps, { id: 'agent-1', kind: 'agent' }, NOW)
+    await recoverOfflineHostedDownloader(noEndpoint.deps, noEndpoint.hosted, NOW)
+    expect(t.cloud.attach).not.toHaveBeenCalled()
+
+    const t2 = setup({ account: ACCOUNT, services: [hostedService] })
+    await syncLicense(t2.deps, NOW)
+    t2.cloud.attach.mockClear()
+    t2.cloud.submitTask.mockResolvedValue({ downloadId: 'dl-1', status: 'queued', reason: 'pool-full' })
+    const hubErr = withRecoveryDeps(t2, { online: false })
+    hubErr.hub.getStatus.mockRejectedValueOnce(new Error('hub down'))
+    await startDownloadTask(hubErr.deps, {} as Env, downloadRecord(hubErr.hosted.id), { downloader: hubErr.hosted })
+    expect(t2.cloud.attach).not.toHaveBeenCalled()
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    t2.cloud.attach.mockRejectedValueOnce(new CloudUnavailableError('cloud down'))
+    await expect(recoverOfflineHostedDownloader(hubErr.deps, hubErr.hosted, NOW)).resolves.toBeUndefined()
+    expect(warn).toHaveBeenCalledWith('Could not recover offline hosted downloader', expect.any(CloudUnavailableError))
+    warn.mockRestore()
+  })
 })
