@@ -292,7 +292,7 @@ export function SetupPage() {
     setPending(true)
     try {
       await setUpAdministrator(account)
-      navigate('/onboarding', { replace: true })
+      await navigate('/onboarding', { replace: true })
       await refreshSession()
     } catch (failure) {
       if (failure instanceof AuthRequestError && failure.status === 409) await refreshSession()
