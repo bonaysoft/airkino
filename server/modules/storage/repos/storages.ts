@@ -215,6 +215,8 @@ function parseStoredDirectories(raw: unknown): StorageDirectories | undefined {
 function toRecord(row: StorageRow): StorageRecord {
   const parsed = JSON.parse(row.optionsJson || '{}') as Partial<StorageOptions>
   const directories = parseStoredDirectories(parsed.directories)
+  const folderPath =
+    typeof parsed.folderPath === 'string' && parsed.folderPath.trim() ? parsed.folderPath.trim() : undefined
   return {
     id: row.id,
     name: row.name,
@@ -228,6 +230,7 @@ function toRecord(row: StorageRow): StorageRecord {
     options: {
       forcePathStyle: parsed.forcePathStyle !== false,
       ...(directories ? { directories } : {}),
+      ...(folderPath ? { folderPath } : {}),
     },
     isDefault: row.isDefault,
     isEnabled: row.isEnabled,

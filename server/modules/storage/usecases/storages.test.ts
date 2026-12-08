@@ -618,4 +618,23 @@ describe('listing the folders of a drive the storage form has not saved', () => 
     expect(await updateStorageRouting(routingDeps, { music: null })).toEqual({})
     expect(await getStorageRouting(routingDeps)).toEqual({})
   })
+
+  it('persists Google Drive folderPath and clears it when reset to root', async () => {
+    const { deps } = createInMemoryDeps()
+    const created = await createStorage(deps, SECRET, {
+      name: 'Archive Drive',
+      kind: 'google_drive',
+      bucket: 'folder_123',
+      folderPath: '/Media / Archive/',
+      credentials: { clientId: 'cid', clientSecret: 'csec', refreshToken: 'rt' },
+    })
+    expect(created.folderPath).toBe('Media / Archive')
+
+    const reset = await updateStorage(deps, SECRET, created.id, created.updatedAt, {
+      bucket: 'root',
+      folderPath: null,
+    })
+    expect(reset?.bucket).toBe('root')
+    expect(reset?.folderPath).toBeUndefined()
+  })
 })

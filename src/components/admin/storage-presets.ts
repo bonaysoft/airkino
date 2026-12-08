@@ -363,6 +363,9 @@ export function buildWizardStorageInput(form: WizardFormState): StorageInput {
     ...(bucket ? { bucket } : {}),
     ...(preset.kind === 's3' ? { region: form.region.trim() || 'auto' } : {}),
     prefix,
+    ...(preset.kind === 'google_drive' && bucket !== 'root' && form.folderPath.trim()
+      ? { folderPath: form.folderPath.trim() }
+      : {}),
     ...(directories ? { directories } : {}),
     ...(preset.kind === 's3' && capacity?.valid && capacity.bytes !== null ? { capacityBytes: capacity.bytes } : {}),
     ...(preset.kind === 's3' ? { forcePathStyle: form.forcePathStyle } : {}),

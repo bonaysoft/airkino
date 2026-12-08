@@ -42110,6 +42110,12 @@
               "null"
             ]
           },
+          "folderPath": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "directories": {
             "$ref": "#/components/schemas/StorageDirectories"
           },
@@ -46638,6 +46644,13 @@
             ],
             "maxLength": 512
           },
+          "folderPath": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 512
+          },
           "directories": {
             "oneOf": [
               {
@@ -46694,6 +46707,13 @@
             "maxLength": 64
           },
           "prefix": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 512
+          },
+          "folderPath": {
             "type": [
               "string",
               "null"

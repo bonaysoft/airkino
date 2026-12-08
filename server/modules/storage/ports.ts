@@ -12,6 +12,7 @@ import type {
 export interface StorageOptions {
   forcePathStyle: boolean
   directories?: StorageDirectories
+  folderPath?: string
 }
 
 export interface StorageConfig {

@@ -100,3 +100,10 @@ Feature: Storages
     When they switch between the Storages and Routing rules tabs or open the edit sheet for a storage
     Then the Routing rules tab lets them assign a storage for each of the five media kinds with a live path preview
     And the edit sheet matches the guided layout of the creation wizard, including custom media directories and credential updates
+
+  @storages/edit-decluttered @web
+  Scenario: Editing a storage shows only relevant controls and human-readable cloud folders
+    Given an administrator with connected S3, ZPan, Google Drive, or OneDrive storages
+    When they open the edit sheet for a storage
+    Then cloud drives display the chosen folder name with a folder picker rather than raw IDs or paths
+    And saved connection and OAuth credential details stay tucked behind an explicit edit control without raw refresh token, drive path, or tenant ID inputs
