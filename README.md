@@ -1,147 +1,121 @@
 <div align="center">
 
-# Airtrove
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/airtrove-wordmark-on-dark.svg">
+  <img alt="Airtrove" src="docs/brand/airtrove-wordmark-on-light.svg" height="64">
+</picture>
 
-**Your private cinema in the cloud — no NAS, just a large cloud drive. Discover movies, series and anime, and watch them from your own storage, even while they download.**
+**A private media library in the cloud. No NAS: a large cloud drive is enough.**
 
-[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](#license)
-![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)
-![React 19](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white)
-![Hono](https://img.shields.io/badge/Hono-API-E36002?logo=hono&logoColor=white)
-![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
+Ask for a film, series, album or book. Airtrove fetches it into your own cloud drive, files it, and serves it to the browser, every Jellyfin-compatible player, and Stremio.
+
+[![CI](https://github.com/bonaysoft/airtrove/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/bonaysoft/airtrove/actions/workflows/ci.yml)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
+[![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-F38020?logo=cloudflare&logoColor=white)](https://workers.cloudflare.com)
+
+[Features](#features) · [How it works](#how-it-works) · [Self-hosting](#self-hosting) · [Contributing](#contributing)
 
 ![Discover](docs/screenshots/discover.jpg)
 
 </div>
 
-## What is Airtrove?
+## Why Airtrove
 
-Airtrove (*air* + *kino*, a cinema in the cloud) is a self-hosted private cinema for you and your circle. Where the traditional stack assumes a NAS or an always-on server with local disks, Airtrove only needs a large cloud drive: it unifies **discovery**, **release search**, and **acquisition**, and plays straight from your storage. Browse titles from TMDB (movies, series, anime), Open Library (books), and ListenBrainz (music), search torrents through an indexer an administrator configures, and dispatch downloads to a pure-outbound **Airtrove downloader** (`downloader/`), self-hosted or hosted, that uploads directly to your storage.
+Airtrove is for a self-hoster who shares a library with a small circle of family and friends. The usual stack for that, a request app, the *arr apps, a download client, and Plex or Jellyfin, assumes a NAS or an always-on server with local disks, and leaves you to wire the pieces together. Airtrove is one product instead, and it keeps the library in cloud storage.
 
-The control plane runs on Cloudflare's edge: a [Hono](https://hono.dev) API on [Workers](https://workers.cloudflare.com) serves the React SPA, stores state in [D1](https://developers.cloudflare.com/d1/), and coordinates live download agents through a [Durable Object](https://developers.cloudflare.com/durable-objects/) (`DownloaderHub`). Archived media plays straight from your storage; only a file still downloading passes through the Worker, from verified pieces buffered in [R2](https://developers.cloudflare.com/r2/) while someone watches it ([ADR 0004](docs/adr/0004-one-downloader-and-an-r2-stream-buffer.md)).
-
-- **Opt-in torrent search**. Under Admin › Indexing, an administrator adds Knaben, YTS, TorrentsCSV, SubsPlease, Prowlarr, or Torznab. The form prefills public source addresses and offers Jackett's aggregate address for Torznab.
-- **Pure-outbound self-hosted download node**: [`downloader/`](downloader/README.md) runs a Go worker with built-in BitTorrent (anacrolix/torrent) and HTTP engines over outbound WebSocket with zero inbound ports and streams parts directly to **S3 / MinIO / R2**, **ZPan**, **Google Drive**, or **OneDrive** using short-lived presigned grants. Airtrove lays the archive out as an Emby/Plex/Jellyfin library ([ADR 0005](docs/adr/0005-the-instance-decides-storage-layout.md)).
-- **Play while downloading**: a running torrent download plays in the browser and can be seeked anywhere; the agent fetches the pieces the player waits for first. Once archived, playback redirects to a short-lived link from the storage.
-- **Built-in Stremio addon**: each user installs their own addon link from Settings. A film or episode in the media index plays straight from the storage; one that is not is searched on the enabled indexers and streamed while it downloads, then archived and indexed like any download. A user can have two such streams downloading at once (Admin › Instance changes it), and resetting the link revokes the old one.
-- **Private and admin-managed**: people sign in with an email and password or a passkey, and only the administrator adds accounts (no self-registration); storage and connector credentials are encrypted at rest and never sent to download nodes.
-
-## Screenshots
-
-| Title detail | My Library | Downloads |
-| :---: | :---: | :---: |
-| [![Title detail](docs/screenshots/media-detail.jpg)](docs/screenshots/media-detail.jpg) | [![My Library](docs/screenshots/library.jpg)](docs/screenshots/library.jpg) | [![Downloads](docs/screenshots/downloads.jpg)](docs/screenshots/downloads.jpg) |
-
-## Self-hosting quick start
-
-### Prerequisites
-
-- **Node.js ≥ 24** and **pnpm 10**
-- A **TMDB API key** if you connect directly to TMDB. The [AirMeta](https://airmeta.tftt.cc) proxy works without one.
-- **Docker** to run the self-hosted [`downloader/`](downloader/README.md) agent, the Airtrove downloader
-
-### 1. Run Airtrove locally
-
-```bash
-git clone https://github.com/bonaysoft/airtrove.git
-cd airtrove
-pnpm install
-```
-
-Copy `.dev.vars.example` to `.dev.vars`. Every variable in it is optional: without them, the instance secret is generated on first use and kept in D1, and the site origin is the first request's, which an administrator can change in Admin › Instance. The mail sender, the Trakt app, music tags and the Stremio stream limit are set there too.
-
-```bash
-cp .dev.vars.example .dev.vars
-```
-
-Apply local D1 migrations and start the dev server:
-
-```bash
-pnpm db:migrate:local
-pnpm dev          # → http://localhost:7171
-```
-
-Airtrove serves its public Scalar API reference at [http://localhost:7171/api/docs](http://localhost:7171/api/docs), backed by `/api/openapi.json`.
-
-### 2. Configure sources, storage, and downloader
-
-The first visit creates the administrator account. Add family and friends later from Admin › Users. Then open the Admin pages:
-
-1. **Media sources**: Use the AirMeta proxy where available, or connect directly to the provider. Direct TMDB requires an API key. See [ADR 0006](docs/adr/0006-metadata-sources-through-airmeta.md).
-2. **Indexers**: no indexer is enabled by default. Enable the built-in **Knaben** (its base URL is editable) or add Prowlarr in System > Indexers.
-3. **Storages**: add an **S3-compatible** (MinIO / R2 / AWS S3), **ZPan**, **Google Drive**, or **OneDrive** target and verify its health check. A ZPan storage is authorized in ZPan with OAuth, one workspace per storage; it needs ZPan with standard OAuth clients ([saltbo/zpan#891](https://github.com/saltbo/zpan/issues/891)). A Google Drive storage is authorized with a Google account in the browser, through an OAuth client the administrator creates in Google Cloud.
-4. **Downloaders**: add a downloader; saving it shows its join token, which works once within 24 hours. Start a download node with it on your NAS or server (no inbound ports required):
-
-```bash
-docker run -d \
-  --name downloader \
-  --restart unless-stopped \
-  -e JOIN_TOKENS='https://<your-instance-host>#<join-code>' \
-  -v downloader-data:/data \
-  ghcr.io/bonaysoft/airtrove-agent:latest
-```
-
-All container options and a Compose file are documented in [downloader/README.md](downloader/README.md).
-
-### 3. Verify the full self-hosted stack locally
-
-With Docker running, you can exercise the complete container pipeline (local Knaben test source → Airtrove `DownloaderHub` DO → real `downloader/` container → direct multipart upload to MinIO → completion and SHA-256 verification):
-
-```bash
-node scripts/e2e-self-hosted-stack.mjs
-```
-
-### 4. Deploy to Cloudflare
-
-```bash
-pnpm deploy   # applies pending D1 migrations, then deploys the Worker
-```
-
-No secret is required. To keep the instance secret out of D1, set one as a Worker secret before the first deploy; the session, credential and download-reference secrets are derived from it:
-
-```bash
-wrangler secret put INSTANCE_SECRET   # at least 32 random characters
-```
-
-Password-reset and notification mail goes out through [Cloudflare Email Service](https://developers.cloudflare.com/email-service/) (the `EMAIL` binding in `wrangler.toml`): onboard the sending domain, then set the sender address in Admin › Instance.
-
-An instance from before the instance secret sealed its credentials with `CONNECTOR_CREDENTIALS_SECRET`. After deploying, seal them again with the derived secret, once, then delete the old Worker secrets (`BETTER_AUTH_SECRET`, `CONNECTOR_CREDENTIALS_SECRET`, `DOWNLOAD_RESOURCE_REF_SECRET`, `RESEND_API_KEY`, `MAIL_FROM`, `TRAKT_CLIENT_ID`, `TRAKT_CLIENT_SECRET`); everyone signs in again:
-
-```bash
-# The Worker has no INSTANCE_SECRET and keeps its secret in D1:
-OLD_CONNECTOR_CREDENTIALS_SECRET=... pnpm secrets:rekey --remote --stored-secret
-# The Worker has INSTANCE_SECRET set:
-OLD_CONNECTOR_CREDENTIALS_SECRET=... INSTANCE_SECRET=... pnpm secrets:rekey --remote
-```
-
-Account settings, password-reset mail, and upgrading an instance from external OIDC are documented in [Accounts](docs/accounts.md).
-
-## Tech overview
-
-| Layer | Stack |
+| You would usually run | Airtrove gives you |
 | --- | --- |
-| Frontend | React 19, React Router 7, TanStack Query, Tailwind CSS 4, i18n (中文 / English) |
-| Backend | Hono API on Cloudflare Workers + Durable Objects (`DownloaderHub`), serving the SPA as static assets |
-| Identity | Own accounts on Better Auth (email and password, passkeys) |
-| Data | Cloudflare D1 (SQLite) via Drizzle ORM |
-| Discovery & Search | TMDB (`managed` / `custom`), Open Library, ListenBrainz · Douban and Netease Cloud Music connectors · Knaben, YTS, TorrentsCSV, SubsPlease, Prowlarr, and Torznab indexers |
-| Download & Storage | Pure-outbound `downloader/` (`agent`, Go, built-in BitTorrent + HTTP engines) · S3 / ZPan / Google Drive / OneDrive direct uploads |
-| Tooling | TypeScript, Biome, Vitest, Playwright, Go, Docker, Wrangler, pnpm |
+| Overseerr or Jellyseerr for requests | Requests with per-member approval policies and quotas |
+| Sonarr, Radarr and Lidarr to find, fetch and rename | Automatic fulfilment that picks a release by your rules and files it in a media-server layout |
+| qBittorrent or Transmission on a home server | Hosted download: download nodes run by Airtrove, with a free monthly allowance once you connect a cloud account |
+| Disks in a NAS | S3, R2, MinIO, ZPan, Google Drive or OneDrive |
+| Jellyfin, Plex or Emby to serve players | A built-in Jellyfin-compatible server, a Stremio addon, and a web player |
 
-Architecture decisions live in [`docs/adr/`](docs/adr/), each enforced by a rule in [`spec/rules/`](spec/rules/).
+## Features
 
-The API's operations are published at `/api/openapi.json`; it accepts a signed-in account session ([ADR 0009](docs/adr/0009-own-accounts-on-better-auth.md)).
+**Discover and request.** Films, series and anime come from TMDB, music from MusicBrainz and ListenBrainz, and books from Open Library, with charts, genres, people and artist pages. A member requests what they want; a request the member's policy approves is fulfilled without anyone touching it. Following an artist, author or series tells you of new works, or requests them.
+
+**Get it into your drive.** Downloads run on hosted download nodes, so you keep no download machine running. A node uploads each file straight into your storage with short-lived grants and never holds storage credentials. If you would rather run your own, the [download node](downloader/README.md) is a Docker container that needs no inbound ports. Torrent search is opt-in: a new instance has no indexer, and the administrator adds Knaben, YTS, TorrentsCSV, SubsPlease, Prowlarr or any Torznab feed. Albums that no indexer has can be fetched song by song from a music service the administrator signs in.
+
+**An organized library.** Everything arrives identified by the title it was requested as and laid out for media servers. Several versions of a title (4K, 1080p) are kept as versions, and identical copies in different storages are one version with several locations. Films get Simplified Chinese subtitles fetched and fitted to their version, and metadata is refreshed in the background.
+
+**Play anywhere.** Infuse, Swiftfin, Jellyfin clients and other Jellyfin-compatible players sign in to the built-in server with an app password and see films, series, music and books. Each member installs their own Stremio addon. In the browser, video and music play and EPUB and PDF books open in place, and a torrent still downloading plays and seeks while the node fetches the pieces you are watching first.
+
+**Private by default.** There is no self-registration: the first visitor creates the administrator, who adds everyone else. Members sign in with an email and password or a passkey. Storage and connector credentials are encrypted at rest. The interface is in English and Simplified Chinese.
+
+| Title | Library | Downloads |
+| :---: | :---: | :---: |
+| [![Title page](docs/screenshots/media-detail.jpg)](docs/screenshots/media-detail.jpg) | [![Library](docs/screenshots/library.jpg)](docs/screenshots/library.jpg) | [![Downloads](docs/screenshots/downloads.jpg)](docs/screenshots/downloads.jpg) |
+
+## How it works
+
+```mermaid
+flowchart LR
+  subgraph CF["Your Cloudflare account"]
+    W["Airtrove Worker<br/>API · web app · Jellyfin server · Stremio addon"]
+    D1[("D1")]
+    R2[("R2 stream buffer")]
+    W --- D1
+    W --- R2
+  end
+  P["Browser · Jellyfin players · Stremio"] --> W
+  N["Hosted download node"] -- "outbound WebSocket" --> W
+  N -- "direct upload" --> S[("Your cloud drive<br/>S3 · ZPan · Google Drive · OneDrive")]
+  P -- "short-lived link" --> S
+  W -- "metadata" --> M["AirMeta or TMDB, MusicBrainz, Open Library…"]
+```
+
+The control plane is a [Hono](https://hono.dev) app on [Cloudflare Workers](https://workers.cloudflare.com) that serves the React web app, keeps its state in [D1](https://developers.cloudflare.com/d1/), and talks to download nodes through a Durable Object. Archived media plays from a short-lived link to your storage, so its bytes never pass through the Worker. Only a file still downloading is streamed through the Worker, from verified pieces buffered in [R2](https://developers.cloudflare.com/r2/) ([ADR 0004](docs/adr/0004-one-downloader-and-an-r2-stream-buffer.md)).
+
+Public metadata comes through [AirMeta](https://airmeta.tftt.cc), which needs no API key, or straight from each provider with your own key. Every outside service an instance reads is listed, and can be switched, on Admin › Metadata ([ADR 0006](docs/adr/0006-metadata-sources-through-airmeta.md)).
+
+## Self-hosting
+
+You need a GitHub account, a Cloudflare account and a cloud drive Airtrove can write to. Cloudflare builds and deploys your copy, so nothing runs on your machine.
+
+### 1. Deploy your fork
+
+1. [Fork this repository](https://github.com/bonaysoft/airtrove/fork) into your GitHub account.
+2. In the Cloudflare dashboard, open [R2 Object Storage](https://dash.cloudflare.com/?to=/:account/r2/overview) and add the R2 subscription once. It costs nothing within R2's free monthly usage, and the deploy cannot create its bucket without it.
+3. Open [Create a Worker](https://dash.cloudflare.com/?to=/:account/workers-and-pages/create) in the Cloudflare dashboard, choose **Connect GitHub**, and pick your fork.
+4. Clear the **Build command**, set the **Deploy command** to `pnpm run deploy`, and deploy. The deploy builds the app, creates the D1 database, R2 bucket and queue on the first run, applies migrations, then deploys the Worker.
+
+No secret is required: the instance secret is generated on first use and kept in D1. To keep it out of D1, add an `INSTANCE_SECRET` secret of at least 32 random characters to the Worker before its first visit.
+
+### 2. Set up the instance
+
+Open the Worker's address as soon as it is deployed, because whoever visits first creates the administrator account. That visit's address becomes the site's, which Admin › Instance can change. Then, in Admin:
+
+1. **Metadata**: use the AirMeta proxy, or connect a provider directly with your own key.
+2. **Storages**: add an S3-compatible bucket, a ZPan workspace, a Google Drive or a OneDrive, and check that its health check passes.
+3. **Indexing**: add an indexer. None is enabled by default.
+4. **License**: choose **Connect account** and approve the code in your cloud account. The instance then gets hosted download, switched on, with nothing more to set up.
+5. **Users**: add family and friends.
+
+Password-reset and notification mail goes out through [Cloudflare Email Service](https://developers.cloudflare.com/email-service/): onboard your sending domain, then set the sender address in Admin › Instance. [Accounts](docs/accounts.md) covers account settings and upgrading an instance from external OIDC.
+
+### Updating
+
+When a new version is out, open your fork on GitHub and choose **Sync fork**. Workers Builds deploys the synced code and applies its migrations.
+
+### Editions
+
+The Community edition is free and limits scale: one storage, five members, one indexer and one notification channel. Pro, a license bought in the cloud and synced to the instance, lifts those limits and adds request quotas, automatic upgrades and machine-translated subtitles.
+
+## API
+
+Every instance serves its OpenAPI document at `/api/openapi.json` and a Scalar reference at `/api/docs`. The API accepts a signed-in account session ([ADR 0009](docs/adr/0009-own-accounts-on-better-auth.md)).
 
 ## Contributing
 
-The development workflow, layered architecture boundaries, gates, testing tiers, and database/codegen conventions are documented in **[CONTRIBUTING.md](CONTRIBUTING.md)**. The design system reference is in [DESIGN.md](DESIGN.md).
+Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers local development, the architecture's boundaries, the gates every change passes, and the tests. What the product does is specified in [`spec/`](spec/README.md), the architecture decisions are in [`docs/adr/`](docs/adr/), and the visual system is in [DESIGN.md](DESIGN.md).
+
+To report a security issue, follow [SECURITY.md](SECURITY.md) instead of opening an issue.
 
 ## Disclaimer
 
-Airtrove is intended for **self-hosted, personal or household use only**. It does not store downloaded media, and you are solely responsible for how you use it and for complying with the laws and service terms in your jurisdiction.
-
-**Running this project for commercial purposes is entirely at your own risk; you assume all resulting legal liability.** The software is provided "as is", without warranty of any kind, as set out in the license below.
+Airtrove ships with no content and no torrent site enabled, and it does not host or proxy media for others. It is meant for personal and household use. You are responsible for what you download and for following the laws and service terms where you live. Running it commercially is at your own risk and liability.
 
 ## License
 
-[AGPL-3.0-only](https://www.gnu.org/licenses/agpl-3.0.en.html).
+[AGPL-3.0-only](LICENSE). If you run a modified Airtrove for others over a network, you must offer them its source.
