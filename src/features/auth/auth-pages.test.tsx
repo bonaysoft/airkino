@@ -55,6 +55,12 @@ describe('sign-in', () => {
     expect(screen.getByText('No account? Ask the administrator of this library.')).toBeInTheDocument()
   })
 
+  it('credits Airtrove with a link to its source on GitHub [spec: auth/sign-in-credit]', async () => {
+    renderApp('/login', { session: signedOut })
+    const credit = await screen.findByRole('link', { name: 'Powered by Airtrove · GitHub' })
+    expect(credit).toHaveAttribute('href', 'https://github.com/bonaysoft/airtrove')
+  })
+
   it('tells a removed member why they cannot sign in', async () => {
     server.use(
       http.post('/auth/sign-in/email', () =>

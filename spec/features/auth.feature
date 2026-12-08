@@ -58,6 +58,11 @@ Feature: Authentication & access
     Then public trending stills cross-fade behind the form every 8 seconds with the current title's logo
     And the stills stay still when the visitor asks for reduced motion
 
+  @auth/sign-in-credit @web
+  Scenario: The sign-in screen credits Airtrove and links its source
+    Given a signed-out visitor on the sign-in screen
+    Then a credit at the bottom of the screen opens Airtrove's source repository on GitHub
+
   @auth/password-reset-mail @api
   Scenario: A forgotten password is reset through a mailed link that lasts 30 minutes
     Given an instance with a mail sender and an account

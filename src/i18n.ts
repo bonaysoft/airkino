@@ -684,6 +684,7 @@ const resources = {
       authOr: '或',
       authPasskeySignIn: '用通行密钥登录',
       authNoAccount: '没有账号？请联系这个媒体库的管理员。',
+      authPoweredBy: '由 Airtrove 驱动 · GitHub',
       authInvalidCredentials: '邮箱或密码不正确。',
       authLocked: '尝试次数太多，请 5 分钟后再试。',
       authRemoved: '这个账号已被移出媒体库。如有需要，请联系管理员。',
@@ -3404,6 +3405,7 @@ const resources = {
       authOr: 'or',
       authPasskeySignIn: 'Sign in with a passkey',
       authNoAccount: 'No account? Ask the administrator of this library.',
+      authPoweredBy: 'Powered by Airtrove · GitHub',
       authInvalidCredentials: 'The email or password is incorrect.',
       authLocked: 'Too many attempts. Try again in 5 minutes.',
       authRemoved: 'This account was removed from the library. Ask the administrator if you need it back.',
@@ -5525,16 +5527,6 @@ const resources = {
   },
 } as const
 
-i18n.use(initReactI18next).init({
-  fallbackLng: 'en-US',
-  interpolation: {
-    escapeValue: false,
-  },
-  lng: getInitialLanguage(),
-  resources,
-  supportedLngs: supportedLanguages.map((language) => language.value),
-})
-
 export function getTmdbLanguage(language: string): SupportedLanguage {
   return language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en-US'
 }
@@ -5566,6 +5558,16 @@ export function storeLanguage(language: SupportedLanguage | null) {
 function getInitialLanguage(): SupportedLanguage {
   return (typeof window !== 'undefined' && storedLanguage()) || browserLanguage()
 }
+
+i18n.use(initReactI18next).init({
+  fallbackLng: 'en-US',
+  interpolation: {
+    escapeValue: false,
+  },
+  lng: getInitialLanguage(),
+  resources,
+  supportedLngs: supportedLanguages.map((language) => language.value),
+})
 
 function setDocumentLanguage(language: string) {
   if (typeof document !== 'undefined') document.documentElement.lang = language

@@ -30,6 +30,12 @@ Feature: Languages
     Then the page changes language at once and this browser remembers it
     And once they sign in, their account's choice comes first, and an account with none keeps the one they picked
 
+  @languages/signed-out-choice-kept-on-reload @e2e
+  Scenario: The language picked on a signed-out page is in use again after a reload
+    Given a signed-out visitor who picked 中文 on the sign-in page
+    When they reload the page
+    Then the page is in Chinese again, not in their browser's language
+
   @languages/display-apart-from-interface @web
   Scenario: The display language of titles is set apart from the interface language
     Given a signed-in member on Settings › Account

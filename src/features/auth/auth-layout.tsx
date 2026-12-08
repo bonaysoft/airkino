@@ -1,3 +1,4 @@
+import { UPSTREAM_REPOSITORY_URL } from '@shared/version'
 import { CircleAlert, CircleCheck, Eye, EyeOff } from 'lucide-react'
 import { type ComponentProps, type ReactNode, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -13,17 +14,20 @@ export function AuthLayout({ title, lead, children }: { title: string; lead?: Re
   return (
     <div data-theme="dark" className="relative min-h-dvh overflow-hidden bg-ground text-ink">
       <SignInBackdrops />
-      <div className="absolute top-6 left-4 z-10 flex items-center gap-3 font-bold text-[22px] tracking-[-0.01em] [text-shadow:0_2px_20px_color-mix(in_srgb,var(--shade)_50%,transparent)] sm:top-10 sm:left-12">
-        <BrandMark className="size-[34px]" />
-        Airtrove
-      </div>
-      <LanguageSwitch />
-      <main className="relative z-10 flex min-h-dvh items-center justify-center px-4 py-24">
+      <header className="absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-3 px-4 py-6 sm:px-12 sm:py-10">
+        <div className="flex items-center gap-3 font-bold text-[22px] tracking-[-0.01em] [text-shadow:0_2px_20px_color-mix(in_srgb,var(--shade)_50%,transparent)]">
+          <BrandMark className="size-[34px]" />
+          Airtrove
+        </div>
+        <LanguageSwitch />
+      </header>
+      <main className="relative z-10 flex min-h-dvh flex-col items-center justify-center gap-6 px-4 py-24">
         <div className="flex w-full max-w-[420px] flex-col gap-5 rounded-[22px] border border-ink/16 bg-ground/38 px-6 pt-9 pb-8 shadow-[0_40px_100px_color-mix(in_srgb,var(--shadow)_55%,transparent)] backdrop-blur-[22px] backdrop-saturate-[1.4] sm:px-9">
           <h1 className="font-bold text-[26px] tracking-[-0.01em]">{title}</h1>
           {lead ? <p className="-mt-3 text-[14px] text-ink-2 leading-relaxed">{lead}</p> : null}
           {children}
         </div>
+        <SourceCredit />
       </main>
     </div>
   )
@@ -33,7 +37,7 @@ function LanguageSwitch() {
   const { t, i18n } = useTranslation()
   const current = getTmdbLanguage(i18n.language)
   return (
-    <fieldset className="absolute top-6 right-4 z-10 inline-flex rounded-[10px] border border-ink/16 bg-ground/38 p-[3px] backdrop-blur-[12px] sm:top-10 sm:right-12">
+    <fieldset className="inline-flex flex-none rounded-[10px] border border-ink/16 bg-ground/38 p-[3px] backdrop-blur-[12px]">
       <legend className="sr-only">{t('language')}</legend>
       {supportedLanguages.map((language) => (
         <label
@@ -114,6 +118,20 @@ function SignInBackdrops() {
         </>
       ) : null}
     </>
+  )
+}
+
+function SourceCredit() {
+  const { t } = useTranslation()
+  return (
+    <a
+      href={UPSTREAM_REPOSITORY_URL}
+      target="_blank"
+      rel="noreferrer"
+      className="text-[12px] text-ink/70 transition-colors [text-shadow:0_2px_12px_color-mix(in_srgb,var(--shade)_60%,transparent)] hover:text-ink"
+    >
+      {t('authPoweredBy')}
+    </a>
   )
 }
 
