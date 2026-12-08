@@ -25,6 +25,17 @@ it('enriches only preview rows with availability in the all stream and preserves
   const mediaSource = vi.fn(async (_kind: string) => null)
   const media = vi.fn(async () => ({ results: titles }))
   const countSeriesEpisodes = vi.fn(async () => [])
+  const multiSearch = vi.fn(async () => ({
+    albums: { items: [], degraded: false },
+    artists: { items: [], degraded: false },
+    songs: { items: [], degraded: false },
+    books: { items: [], pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 }, degraded: false },
+    degraded: false,
+  }))
+  const musicAlbums = vi.fn(async () => ({ results: [], page: 1, totalResults: 0, totalPages: 0 }))
+  const musicArtists = vi.fn(async () => ({ items: [] }))
+  const musicSongs = vi.fn(async () => ({ items: [] }))
+  const booksRead = vi.fn(async () => ({ items: [], pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 } }))
   const deps = {
     metadataCloud: {
       baseUrl: (provider: string) => `https://airmeta.test/${provider}`,
@@ -36,12 +47,15 @@ it('enriches only preview rows with availability in the all stream and preserves
     mediaSourcesRepo: { findEnabled: mediaSource },
     mediaProvider: { searchPage: media, searchPeople: async () => [] },
     composedMusicSearch: {
-      albums: async () => ({ results: [], page: 1, totalResults: 0, totalPages: 0 }),
-      artists: async () => ({ items: [] }),
-      songs: async () => ({ items: [] }),
+      albums: musicAlbums,
+      artists: musicArtists,
+      songs: musicSongs,
+    },
+    composedMultiSearch: {
+      search: multiSearch,
     },
     composedBooks: {
-      read: async () => ({ items: [], pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 } }),
+      read: booksRead,
     },
     mediaFilesRepo: { listByTitles: async () => [], countSeriesEpisodes },
     downloadsRepo: { listForMedia: async () => [] },
@@ -62,17 +76,45 @@ it('enriches only preview rows with availability in the all stream and preserves
   const rows = await searches[0].answer
   expect(rows.items.slice(4).every((item) => !('held' in item))).toBe(true)
   expect(mediaSource.mock.calls.filter(([kind]) => kind === 'tmdb')).toHaveLength(1)
+  expect(multiSearch).toHaveBeenCalledTimes(1)
+  expect(multiSearch).toHaveBeenCalledWith(
+    { q: 'dune', pageSize: 20, language: 'en-US', exclude: ['douban'] },
+    { signal },
+  )
+  expect(musicAlbums).not.toHaveBeenCalled()
+  expect(musicArtists).not.toHaveBeenCalled()
+  expect(musicSongs).not.toHaveBeenCalled()
+  expect(booksRead).not.toHaveBeenCalled()
 
+  multiSearch.mockResolvedValueOnce({
+    albums: { items: [], degraded: false },
+    artists: { items: [], degraded: false },
+    songs: { items: [], degraded: false },
+    books: { items: [], pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 }, degraded: true },
+    degraded: true,
+  })
   const picking = startGlobalSearch(deps, { q: 'dune', scope: 'pick' }, viewer, links)
   expect(await Promise.all(picking.map(({ answer }) => answer))).toEqual([
     { group: 'media', count: 6, items: titles },
-    { group: 'music', count: 0, items: [] },
-    { group: 'songs', count: 0, items: [] },
-    { group: 'books', count: 0, items: [] },
+    { group: 'music', count: 0, items: [], degraded: false },
+    { group: 'songs', count: 0, items: [], degraded: false },
+    { group: 'books', count: 0, items: [], degraded: true },
   ])
+  expect(multiSearch).toHaveBeenCalledTimes(2)
 
   media.mockResolvedValueOnce({ results: [] })
   const scoped = startGlobalSearch(deps, { q: 'nothing', scope: 'media' }, viewer, links)
   expect(await Promise.all(scoped.map(({ answer }) => answer))).toEqual([{ group: 'media', count: 0, items: [] }])
   expect(countSeriesEpisodes).toHaveBeenCalledTimes(1)
+
+  for (const scope of ['music', 'artists', 'songs', 'books'] as const) {
+    const single = startGlobalSearch(deps, { q: 'dune', scope }, viewer, links)
+    expect(await Promise.all(single.map(({ answer }) => answer))).toMatchObject([{ group: scope, count: 0, items: [] }])
+  }
+  expect(multiSearch).toHaveBeenCalledTimes(2)
+  expect(musicAlbums).toHaveBeenCalledTimes(1)
+  expect(musicAlbums).toHaveBeenCalledWith({ q: 'dune', page: 1, pageSize: 20, releaseType: 'album' }, undefined)
+  expect(musicArtists).toHaveBeenCalledTimes(1)
+  expect(musicSongs).toHaveBeenCalledTimes(1)
+  expect(booksRead).toHaveBeenCalledTimes(1)
 })

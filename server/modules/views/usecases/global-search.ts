@@ -1,6 +1,6 @@
 import type { Viewer } from '@server/modules/acquisition'
 import type { MetadataReadOptions } from '@server/modules/metadata'
-import { musicSearch, resolveSourceTarget } from '@server/modules/metadata'
+import { multiSearch, musicSearch, resolveSourceTarget } from '@server/modules/metadata'
 import {
   SEARCH_PAGE_SIZE,
   SEARCH_PREVIEW_LIMIT,
@@ -27,7 +27,10 @@ export function startGlobalSearch(
   let screen: ReturnType<typeof resolveSourceTarget> | undefined
   const screenTarget = () =>
     (screen ??= resolveSourceTarget(deps, 'tmdb', { userId: viewer.userId, language }, options))
-  const music = musicSearch(deps, options)
+  const usesMulti = scope === 'all' || scope === 'pick'
+  let multi: ReturnType<typeof multiSearch> | undefined
+  const multiResult = () => (multi ??= multiSearch(deps, { q, pageSize: SEARCH_PAGE_SIZE, language }, options))
+  const music = () => musicSearch(deps, options)
 
   const searches = {
     media: async () => {
@@ -39,18 +42,41 @@ export function startGlobalSearch(
     },
     people: async () => result('people', await deps.mediaProvider.searchPeople(await screenTarget(), q)),
     music: async () => {
-      const { results, degraded } = await music.albums({ q, page: 1, pageSize: SEARCH_PAGE_SIZE, releaseType: 'album' })
+      if (usesMulti) {
+        const { albums } = await multiResult()
+        return { ...result('music', albums.items), degraded: albums.degraded }
+      }
+      const { results, degraded } = await music().albums({
+        q,
+        page: 1,
+        pageSize: SEARCH_PAGE_SIZE,
+        releaseType: 'album',
+      })
       return { ...result('music', results), degraded }
     },
     artists: async () => {
-      const { items, degraded } = await music.artists(q)
+      if (usesMulti) {
+        const { artists } = await multiResult()
+        return { ...result('artists', artists.items), degraded: artists.degraded }
+      }
+      const { items, degraded } = await music().artists(q)
       return { ...result('artists', items), degraded }
     },
     songs: async () => {
-      const { items, degraded } = await music.songs(q)
+      if (usesMulti) {
+        const { songs } = await multiResult()
+        return { ...result('songs', songs.items), degraded: songs.degraded }
+      }
+      const { items, degraded } = await music().songs(q)
       return { ...result('songs', items), degraded }
     },
-    books: async () => result('books', (await searchBooks(deps, q, 1, SEARCH_PAGE_SIZE, options, language)).results),
+    books: async () => {
+      if (usesMulti) {
+        const { books } = await multiResult()
+        return { ...result('books', books.items), ...(books.degraded ? { degraded: true } : {}) }
+      }
+      return result('books', (await searchBooks(deps, q, 1, SEARCH_PAGE_SIZE, options, language)).results)
+    },
   }
 
   return groups.map((group) => ({ group, answer: searches[group]() }))

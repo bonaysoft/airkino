@@ -435,6 +435,25 @@ export interface ComposedMusicSearch {
   songs(q: string, options?: MetadataReadOptions): Promise<MusicSearchResults<MusicSongSearchItem>>
 }
 
+export interface MultiSearchInput {
+  q: string
+  pageSize: number
+  language?: string
+  exclude?: readonly string[]
+}
+
+export interface MultiSearchResult {
+  albums: MusicSearchResults<MusicAlbumSearchItem>
+  artists: MusicSearchResults<MusicArtistSearchItem>
+  songs: MusicSearchResults<MusicSongSearchItem>
+  books: ComposedBookResponses['page'] & { degraded?: boolean }
+  degraded: boolean
+}
+
+export interface ComposedMultiSearch {
+  search(input: MultiSearchInput, options?: MetadataReadOptions): Promise<MultiSearchResult>
+}
+
 export interface MusicProvider {
   details(source: MusicSourceTargets, mediaKey: string): Promise<MusicAlbumDetails>
   album(source: MusicSourceTargets, mediaKey: string): Promise<MusicAlbumOverview>
@@ -506,6 +525,7 @@ export interface Metadata {
   doubanCover?(url: string): Promise<Response | null>
   musicProvider: MusicProvider
   composedMusicSearch?: ComposedMusicSearch
+  composedMultiSearch?: ComposedMultiSearch
   musicDetail?: MusicDetailProvider
   artistAlbums?: ArtistAlbumsProvider
   musicCharts?: MusicChartProvider

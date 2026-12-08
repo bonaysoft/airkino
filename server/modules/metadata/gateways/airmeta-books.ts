@@ -19,10 +19,12 @@ const listItem = z.object({
   isbns13: strings,
   isbnCount: z.number().optional(),
 })
-const pageSchema = z.object({
+export const bookPageSchema = z.object({
   items: z.array(listItem),
   pagination: z.object({ page: z.number(), pageSize: z.number(), total: nullableNumber, totalPages: nullableNumber }),
+  degraded: z.boolean().optional(),
 })
+const pageSchema = bookPageSchema
 const workSchema = listItem.extend({
   requestedId: z.string(),
   degraded: z.boolean(),
