@@ -113,7 +113,7 @@ components:
 
 # Design System: Airtrove
 
-> Status: **adopted for the redesign** (2026-12-01). Replaces the incumbent violet/lavender system. The reference implementation is [docs/redesign/prototypes/title.html](docs/redesign/prototypes/title.html). The brand colour and the ground are **provisional**: they live in two tokens (`brand`, `ground`) so they can change later without touching components.
+> Status: **adopted** (2026-12-01). The brand colour and the ground are **provisional**: they live in two tokens (`brand`, `ground`) so they can change later without touching components.
 
 ## Overview
 
@@ -208,7 +208,7 @@ The light appearance follows Apple TV's: a neutral white ground with no warm cas
 
 ## Layout
 
-A fixed 232px rail on the left (solid `rail` beside the content: `ground` in the dark appearance, a light grey in the light one; items per [the IA](docs/redesign/information-architecture.md)), a floating top bar (back, search, the bell) with no background of its own, and the content column.
+A fixed 232px rail on the left (solid `rail` beside the content: `ground` in the dark appearance, a light grey in the light one; items per the [navigation rail](#navigation-rail)), a floating top bar (back, search, the bell) with no background of its own, and the content column.
 
 - **Stage:** a title page opens with a full-bleed backdrop at least 88vh tall. A left-and-bottom scrim keeps the info column legible. The info column (max 600px) sits bottom-left: logo art, metadata, status line, play row, version chips, synopsis, credits.
 - **Rails:** horizontal rows of posters (168px wide) and people (132px), snapping, below the stage. Section padding 56px on desktop, 16px on phones.
@@ -266,8 +266,8 @@ Admin pages are held to the same bar as member pages; they are operate surfaces,
 - **Hand work gets a workspace**, not a modal: matching unidentified files is a two-pane list + candidates page.
 - **No letter tiles as icons**; generic stroked glyphs only. Media-kind colours (film, series, music, book) are used only in capacity breakdowns.
 
-### Prototypes are the spec
-The prototypes in `docs/redesign/prototypes/` are built 1:1. Every word in them is production copy and every flow shows all of its states.
+### Copy and states
+Every word on screen is production copy, and every flow shows all of its states.
 
 - **Copy is final**: short, plain, addressed to the reader ("你把密码告诉对方"), never a note to the designer. Titles state the situation ("成员已达上限", "邀请邮件是 Pro 功能"), not a stitched phrase.
 - **Each flow shows its states**: the form, validation errors next to the field that caused them, the result, and the limit or permission dialog.
