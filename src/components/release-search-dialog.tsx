@@ -5,7 +5,7 @@ import {
   type IndexerReleaseAnalysis,
   type ReleaseSourceTier,
 } from '@shared/release-analysis'
-import type { DownloaderChoice, TorrentFull } from '@shared/types/acquisition'
+import type { TorrentFull } from '@shared/types/acquisition'
 import type { MediaSearchItem } from '@shared/types/metadata'
 import type { StorageChoice } from '@shared/types/storage'
 import dayjs from 'dayjs'
@@ -14,7 +14,7 @@ import {
   AlertTriangle,
   Database,
   Download,
-  HardDriveDownload,
+  HardDrive,
   LoaderCircle,
   RefreshCw,
   Search,
@@ -45,7 +45,6 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useDownloaderChoices } from '@/hooks/use-downloader-queries'
 import { useStorageChoices } from '@/hooks/use-storage-queries'
 import { createDownload, getTorrentResourceRef } from '@/lib/api'
 import { startLocalDownload } from '@/lib/local-download'
@@ -197,7 +196,6 @@ function ReleaseSearchContent({
   const [sourceFilter, setSourceFilter] = useState<ReleaseSourceFilter>('all')
   const [sort, setSort] = useState<ReleaseSort>('best')
   const [filtersOpen, setFiltersOpen] = useState(false)
-  const downloaders = useDownloaderChoices()
   const storages = useStorageChoices()
   const indexers = getReleaseIndexers(items)
   const judged = useMemo(() => (rules ? judgeReleases(rules, target, items) : null), [rules, target, items])
@@ -222,7 +220,6 @@ function ReleaseSearchContent({
   const status = getReleaseStatus({ loading, error, progress, t })
   const hasFilters = keyword.trim().length > 0 || indexer !== 'all' || quality !== 'all' || sourceFilter !== 'all'
   const showFilters = !loading
-  const enabledDownloaders = (downloaders.data ?? []).filter((item) => item.enabled)
   const enabledStorages = (storages.data ?? []).filter((item) => item.isEnabled)
   const sortMode: 'rules' | 'manual' = tab === 'matches' ? 'rules' : 'manual'
 
@@ -232,12 +229,6 @@ function ReleaseSearchContent({
     setQuality('all')
     setSourceFilter('all')
   }
-
-  useEffect(() => {
-    if (downloaders.error) {
-      toast.error(downloaders.error instanceof Error ? downloaders.error.message : t('downloadersLoadFailed'))
-    }
-  }, [downloaders.error, t])
 
   const filters = showFilters ? (
     <ReleaseFilterControls
@@ -337,9 +328,8 @@ function ReleaseSearchContent({
           error={error}
           onRetry={onSearch}
           filtered={hasFilters}
-          downloaders={enabledDownloaders}
           storages={enabledStorages}
-          loadingDownloaders={downloaders.isLoading}
+          storagesLoading={storages.isLoading}
           onConfigureIndexers={onConfigureIndexers}
           requestId={requestId}
           empty={
@@ -1087,14 +1077,13 @@ function ReleaseStatusPill({ status }: { status: ReleaseStatusPillValue | null }
 }
 
 function ReleasePanel({
-  downloaders,
   storages,
+  storagesLoading,
   items,
   tab,
   verdicts,
   loading,
   progress,
-  loadingDownloaders,
   error,
   onRetry,
   filtered,
@@ -1102,14 +1091,13 @@ function ReleasePanel({
   onConfigureIndexers,
   empty,
 }: {
-  downloaders: DownloaderChoice[]
   storages: StorageChoice[]
+  storagesLoading: boolean
   items: TorrentFull[]
   tab: ReleaseTab
   verdicts?: Map<string, ReleaseVerdict>
   loading: boolean
   progress?: ReleaseSearchProgress | null
-  loadingDownloaders: boolean
   error: ReleaseSearchError | null
   onRetry: () => void
   filtered: boolean
@@ -1122,9 +1110,8 @@ function ReleasePanel({
     <ReleaseRow
       key={item.id}
       item={item}
-      downloaders={downloaders}
       storages={storages}
-      loadingDownloaders={loadingDownloaders}
+      storagesLoading={storagesLoading}
       requestId={requestId}
       tab={tab}
       verdict={verdicts?.get(item.id)}
@@ -1248,28 +1235,26 @@ function ReleaseRowSkeleton({ count }: { count: number }) {
 }
 
 function ReleaseRow({
-  downloaders,
   storages,
+  storagesLoading,
   item,
-  loadingDownloaders,
   requestId,
   tab,
   verdict,
 }: {
-  downloaders: DownloaderChoice[]
   storages: StorageChoice[]
+  storagesLoading: boolean
   item: TorrentFull
-  loadingDownloaders: boolean
   requestId?: string
   tab: ReleaseTab
   verdict?: ReleaseVerdict
 }) {
   const { i18n, t } = useTranslation()
-  const [submittingDownloaderId, setSubmittingDownloaderId] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState<string | null>(null)
   const title = item.fileName || item.title
 
   async function handleLocalDownload() {
-    setSubmittingDownloaderId('local')
+    setSubmitting('local')
     try {
       const candidate = item.resourceRef ? item : await getTorrentResourceRef(item.links.self, item)
       if (!candidate.resourceRef) throw new Error('Torrent has no resource reference.')
@@ -1277,33 +1262,33 @@ function ReleaseRow({
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('downloadSubmitFailed'))
     } finally {
-      setSubmittingDownloaderId(null)
+      setSubmitting(null)
     }
   }
 
-  async function handleDownload(downloader: DownloaderChoice, storageId?: string) {
-    setSubmittingDownloaderId(storageId ? `${downloader.id}:${storageId}` : downloader.id)
+  async function handleDownload(storage: StorageChoice) {
+    setSubmitting(storage.id)
     try {
       const candidate = item.resourceRef ? item : await getTorrentResourceRef(item.links.self, item)
       if (!candidate.resourceRef) throw new Error('Torrent has no resource reference.')
       await createDownload({
-        downloaderId: downloader.id,
         resourceRef: candidate.resourceRef,
-        ...(storageId ? { storageId } : {}),
+        storageId: storage.id,
         ...(requestId ? { requestId } : {}),
       })
       toast.success(t(requestId ? 'requestDownloadSubmitted' : 'downloadSubmitted'))
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('downloadSubmitFailed'))
     } finally {
-      setSubmittingDownloaderId(null)
+      setSubmitting(null)
     }
   }
 
-  const submitting = Boolean(submittingDownloaderId)
-  const disabled = submitting
+  const busy = submitting !== null
+  const disabled = busy || storagesLoading
   const downloadLabel = t('downloadTo')
   const analysis = analyzeIndexerRelease(item)
+  const destinations = [...storages].sort((a, b) => Number(b.isDefault) - Number(a.isDefault))
 
   return (
     <Card size="sm" className="grid grid-cols-[minmax(0,1fr)_72px] gap-0 overflow-hidden p-0">
@@ -1382,28 +1367,18 @@ function ReleaseRow({
                   <span>{t('downloadToLocal')}</span>
                 </DropdownMenuItem>
               )}
-              {loadingDownloaders ? <DropdownMenuItem disabled>{t('loadingDownloaders')}</DropdownMenuItem> : null}
-              {downloaders.flatMap((downloader) => {
-                if (storages.length > 0) {
-                  return storages.map((storage) => (
-                    <DropdownMenuItem
-                      key={`${downloader.id}:${storage.id}`}
-                      onClick={() => void handleDownload(downloader, storage.id)}
-                    >
-                      <HardDriveDownload />
-                      <span className="truncate">
-                        {getDownloaderLabel(downloader)} → {storage.name}
-                      </span>
-                    </DropdownMenuItem>
-                  ))
-                }
-                return [
-                  <DropdownMenuItem key={downloader.id} onClick={() => void handleDownload(downloader)}>
-                    <HardDriveDownload />
-                    <span className="truncate">{getDownloaderLabel(downloader)}</span>
-                  </DropdownMenuItem>,
-                ]
-              })}
+              {destinations.map((storage) => (
+                <DropdownMenuItem key={storage.id} onClick={() => void handleDownload(storage)}>
+                  <HardDrive />
+                  <span className="truncate">{storage.name}</span>
+                </DropdownMenuItem>
+              ))}
+              {destinations.length === 0 ? (
+                <DropdownMenuItem disabled>
+                  <HardDrive />
+                  <span>{t('noStorages')}</span>
+                </DropdownMenuItem>
+              ) : null}
             </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -1687,8 +1662,4 @@ function formatReleaseDate(value: string | null, language: string, t: (key: stri
   if (!publishedAt.isValid()) return t('unknownDate')
 
   return publishedAt.locale(language === 'zh' ? 'zh-cn' : 'en').fromNow()
-}
-
-function getDownloaderLabel(item: DownloaderChoice) {
-  return item.description ? `Airtrove Agent · ${item.description}` : 'Airtrove Agent'
 }

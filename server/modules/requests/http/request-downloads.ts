@@ -21,7 +21,7 @@ export function registerRequestDownloadRoutes(routes: Hono<RequestsEnv>) {
     const parsed = createSchema.safeParse(body)
     if (!parsed.success) return problem(c, 422, 'validation-error', 'Request validation failed')
     const { downloaderId, ...input } = parsed.data
-    if (downloaderId === undefined) {
+    if (downloaderId === undefined && input.storageId === undefined) {
       return problem(c, 422, 'validation-error', 'A request is fulfilled with a remote download')
     }
     const key = c.req.header('Idempotency-Key')?.trim()
@@ -30,7 +30,10 @@ export function registerRequestDownloadRoutes(routes: Hono<RequestsEnv>) {
     try {
       const principal = c.get('principal')
       const actor = { userId: principal.userId, isAdmin: principal.role === 'admin' }
-      const item = await startDownloadForRequest(c.get('deps'), c.env, actor, key, { ...input, downloaderId })
+      const item = await startDownloadForRequest(c.get('deps'), c.env, actor, key, {
+        ...input,
+        ...(downloaderId === undefined ? {} : { downloaderId }),
+      })
       return createdDownload(c, item)
     } catch (error) {
       return downloadProblem(c, error)

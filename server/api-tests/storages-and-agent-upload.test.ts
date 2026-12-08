@@ -4,6 +4,7 @@ import { issueTorrentResourceRef } from '@server/modules/acquisition/usecases/do
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMockGoogleDrive, GOOGLE_CLIENT } from './google-drive-oauth'
 import { connectNode } from './node-session'
+import { seedProLicense } from './pro-license'
 import { sessionCookie, sessionInsert } from './sessions'
 import { authorizeZpanStorage, createMockZpanOAuth } from './zpan-oauth'
 
@@ -1647,6 +1648,71 @@ describe('storages and agent upload end-to-end slice', () => {
     })
     expect(running.downloaderId).toBe(downloader.id)
     ws.close(1000, 'done')
+  })
+
+  it('runs a download started for a storage on the node the instance picks [spec: downloads/tasks/stored-where-asked]', async () => {
+    await seedProLicense()
+    const { admin, downloader, ws } = await configureSharedAgent()
+    const archiveRes = await apiFetch('/api/storages', {
+      method: 'POST',
+      cookie: admin.cookie,
+      body: JSON.stringify({
+        name: 'Archive S3',
+        kind: 's3',
+        endpoint: MOCK_S3_ORIGIN,
+        bucket: 'archive-bucket',
+        credentials: { accessKeyId: 'AKIA_ARCHIVE', secretAccessKey: 'SECRET_ARCHIVE' },
+      }),
+    })
+    expect(archiveRes.status).toBe(201)
+    const archive = (await archiveRes.json()) as { id: string; isDefault: boolean }
+    expect(archive.isDefault).toBe(false)
+    const user = await createAuthedUser('storage-choice-user', 'user')
+
+    const assignment = nextWsMessage(ws)
+    const created = await apiFetch('/api/downloads', {
+      method: 'POST',
+      cookie: user.cookie,
+      headers: { 'Idempotency-Key': `dl-${crypto.randomUUID()}` },
+      body: JSON.stringify({ resourceRef: (await torrentRef(user.userId)).resourceRef, storageId: archive.id }),
+    })
+    expect(created.status).toBe(201)
+    const download = (await created.json()) as { id: string; status: string; downloaderId: string; storageId: string }
+    expect(download.downloaderId).toBe(downloader.id)
+    expect(download.storageId).toBe(archive.id)
+    expect(JSON.parse(await assignment)).toMatchObject({
+      type: 'task.assign',
+      downloadId: download.id,
+      storageId: archive.id,
+    })
+    ws.close(1000, 'done')
+  })
+
+  it('refuses a download started for a storage while no node is online [spec: downloads/tasks/stored-where-asked]', async () => {
+    const admin = await createAuthedUser('no-node-admin', 'admin')
+    const storageRes = await apiFetch('/api/storages', {
+      method: 'POST',
+      cookie: admin.cookie,
+      body: JSON.stringify({
+        name: 'Lonely S3',
+        kind: 's3',
+        endpoint: MOCK_S3_ORIGIN,
+        bucket: 'lonely-bucket',
+        isDefault: true,
+        credentials: { accessKeyId: 'AKIA_LONELY', secretAccessKey: 'SECRET_LONELY' },
+      }),
+    })
+    expect(storageRes.status).toBe(201)
+    const storage = (await storageRes.json()) as { id: string }
+
+    const created = await apiFetch('/api/downloads', {
+      method: 'POST',
+      cookie: admin.cookie,
+      headers: { 'Idempotency-Key': `dl-${crypto.randomUUID()}` },
+      body: JSON.stringify({ resourceRef: (await torrentRef(admin.userId)).resourceRef, storageId: storage.id }),
+    })
+    expect(created.status).toBe(409)
+    expect(await created.json()).toMatchObject({ detail: 'No download node is online to take this download.' })
   })
 
   it('pushes a node’s progress and a download’s state change to a signed-in browser, and refuses an anonymous one [spec: downloads/tasks/live-connection-signed-in-only]', async () => {

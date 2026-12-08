@@ -4795,12 +4795,14 @@ function schemas() {
         downloaderId: {
           type: 'string',
           format: 'uuid',
-          description: 'Omit for local system handoff; supply an enabled owned downloader ID for remote download.',
+          description:
+            'The download node to run it on. Omit it with `storageId` to run the download on the node the instance picks, or without `storageId` to hand the file to the browser instead of a node.',
         },
         storageId: {
           type: 'string',
           format: 'uuid',
-          description: 'Optional target storage ID. Required or resolved from default storage for agent downloaders.',
+          description:
+            'The storage it is stored in. Omit it for the default storage. Naming it without `downloaderId` runs the download on the node the instance picks.',
         },
         requestId: {
           type: 'string',

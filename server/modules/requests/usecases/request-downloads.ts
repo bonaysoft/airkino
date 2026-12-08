@@ -12,7 +12,7 @@ import { assertRequestFulfillable } from './requests'
 
 export interface RequestDownloadInput {
   resourceRef: string
-  downloaderId: string
+  downloaderId?: string
   storageId?: string
   requestId: string
 }
@@ -33,19 +33,20 @@ export async function startDownloadForRequest(
       try {
         forUserId = (await assertRequestFulfillable(deps, actor, input.requestId, release)).requestedByUserId
       } catch (error) {
-        throw refusal(error)
+        refusal(error)
       }
     }
   }
   return createDownload(deps, env, actor, idempotencyKey, { ...input, forUserId })
 }
 
-function refusal(error: unknown): unknown {
-  if (error instanceof RequestForbiddenError) return new RequestRefusedDownloadError('forbidden', error.message)
+function refusal(error: unknown): never {
+  if (error instanceof RequestForbiddenError) throw new RequestRefusedDownloadError('forbidden', error.message)
   if (error instanceof RequestSeasonMismatchError) {
-    return new RequestRefusedDownloadError('season-mismatch', error.message)
+    throw new RequestRefusedDownloadError('season-mismatch', error.message)
   }
-  if (error instanceof RequestStateConflictError)
-    return new RequestRefusedDownloadError('not-fulfillable', error.message)
-  return error
+  if (error instanceof RequestStateConflictError) {
+    throw new RequestRefusedDownloadError('not-fulfillable', error.message)
+  }
+  throw error
 }

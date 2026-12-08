@@ -1,5 +1,6 @@
 import { DEFAULT_FULFILMENT_RULES, type FulfilmentTarget } from '@shared/fulfilment-rules'
 import type { TorrentFull } from '@shared/types/acquisition'
+import type { StorageChoice } from '@shared/types/storage'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ReleaseSearchDialog, type ReleaseSearchMedia } from '@/components/release-search-dialog'
 import '@/i18n'
@@ -9,7 +10,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { server } from '@/test/msw'
 
 const RESOURCE_REF = 'torrent-ref:v1:opaque'
-const DOWNLOADER_ID = '90000000-0000-4000-8000-000000000001'
+const DOWNLOADS_STORAGE_ID = '90000000-0000-4000-8000-000000000001'
+const ARCHIVE_STORAGE_ID = '90000000-0000-4000-8000-000000000002'
 const RELEASE_TITLE = 'Roald Dahl Matilda 1988 EPUB'
 
 afterEach(() => {
@@ -17,15 +19,15 @@ afterEach(() => {
 })
 
 describe('a release found by a search', () => {
-  it('downloads locally as a file or a magnet, or sends it to a download node, from one menu [spec: search/release-download-choices]', async () => {
-    serveDownloads({ downloaders: [downloader()] })
+  it('downloads locally as a file or a magnet, or stores it in a chosen storage, from one menu [spec: search/release-download-choices]', async () => {
+    serveStorages([storage(DOWNLOADS_STORAGE_ID, 'Downloads', true), storage(ARCHIVE_STORAGE_ID, 'Archive', false)])
     const submitted: unknown[] = []
     let local: { kind: 'file' | 'magnet'; href: string } = { kind: 'file', href: '/api/downloads/local/content' }
     server.use(
       http.post('/api/downloads', async ({ request }) => {
-        const input = (await request.json()) as { downloaderId?: string }
+        const input = (await request.json()) as { storageId?: string }
         submitted.push(input)
-        if (input.downloaderId) return HttpResponse.json({ id: 'remote-task', status: 'submitted' }, { status: 201 })
+        if (input.storageId) return HttpResponse.json({ id: 'remote-task', status: 'submitted' }, { status: 201 })
         return HttpResponse.json(
           {
             id: 'local',
@@ -54,20 +56,45 @@ describe('a release found by a search', () => {
     await chooseFromDownloadMenu('Download locally')
     await waitFor(() => expect(opened.at(-1)).toBe('magnet:?xt=urn:btih:local'))
 
-    await chooseFromDownloadMenu('Airtrove Agent · Home agent')
+    await chooseFromDownloadMenu('Archive')
     await waitFor(() => expect(submitted).toHaveLength(3))
     expect(submitted).toEqual([
       { resourceRef: RESOURCE_REF },
       { resourceRef: RESOURCE_REF },
-      { downloaderId: DOWNLOADER_ID, resourceRef: RESOURCE_REF },
+      { resourceRef: RESOURCE_REF, storageId: ARCHIVE_STORAGE_ID },
     ])
+  })
+
+  it('offers the storages by name, the default one first, and names no download node [spec: search/release-download-choices]', async () => {
+    serveStorages([storage(ARCHIVE_STORAGE_ID, 'Archive', false), storage(DOWNLOADS_STORAGE_ID, 'Downloads', true)])
+
+    renderDialog()
+    expect(await screen.findByText(RELEASE_TITLE)).toBeInTheDocument()
+
+    const choices = await openDownloadMenu()
+    expect(choices.map((choice) => choice.textContent)).toEqual(['Download locally', 'Downloads', 'Archive'])
+  })
+
+  it('says no storage is connected instead of listing nodes [spec: search/release-download-choices]', async () => {
+    serveStorages([])
+
+    renderDialog()
+    expect(await screen.findByText(RELEASE_TITLE)).toBeInTheDocument()
+
+    const choices = await openDownloadMenu()
+    expect(choices.map((choice) => choice.textContent)).toEqual(['Download locally', 'No storage connected yet'])
   })
 })
 
-async function chooseFromDownloadMenu(choice: string) {
+async function openDownloadMenu() {
   const trigger = screen.getByRole('button', { name: 'Download' })
   await waitFor(() => expect(trigger).toBeEnabled())
   fireEvent.click(trigger)
+  return screen.findAllByRole('menuitem')
+}
+
+async function chooseFromDownloadMenu(choice: string) {
+  await openDownloadMenu()
   fireEvent.click(await screen.findByRole('menuitem', { name: choice }))
 }
 
@@ -91,23 +118,19 @@ function renderDialog() {
   )
 }
 
-function serveDownloads({ downloaders }: { downloaders: unknown[] }) {
+function serveStorages(storages: unknown[]) {
   server.use(
-    http.get('/api/downloaders', () => HttpResponse.json({ items: downloaders })),
     http.get('/api/storages', () =>
-      HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 50, totalItems: 0, totalPages: 0 } }),
+      HttpResponse.json({
+        items: storages,
+        pagination: { page: 1, pageSize: 50, totalItems: storages.length, totalPages: storages.length > 0 ? 1 : 0 },
+      }),
     ),
   )
 }
 
-function downloader() {
-  return {
-    id: DOWNLOADER_ID,
-    kind: 'agent',
-    description: 'Home agent',
-    enabled: true,
-    supportedSourceTypes: ['torrent_url', 'magnet', 'http'],
-  }
+function storage(id: string, name: string, isDefault: boolean): StorageChoice {
+  return { id, name, kind: 's3', isDefault, isEnabled: true, healthStatus: 'online' }
 }
 
 const bookTarget: FulfilmentTarget = { kind: 'book', bookFormat: 'ebook' }

@@ -70,9 +70,9 @@ Feature: Global search
     And when nothing passes the rules, the Matches tab sums up why and offers the All tab and the rules page
 
   @search/release-download-choices @web
-  Scenario: A release is downloaded locally or sent to a download node from one menu
-    Given a release found by a search, and a download node
+  Scenario: A release is downloaded locally or stored in a chosen storage from one menu
+    Given a release found by a search, and a storage
     When the member opens the release's Download menu
-    Then it offers to download it locally and to send it to the node
-    And downloading it locally hands the browser the torrent file or the magnet link, and sends nothing to a node
-    And sending it to the node starts a download there
+    Then it offers to download it locally, and each storage by name, and names no download node
+    And downloading it locally hands the browser the torrent file or the magnet link, and stores nothing
+    And choosing a storage makes that storage the download's own

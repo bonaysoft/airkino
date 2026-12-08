@@ -86,7 +86,7 @@ export function registerDownloadRoutes(routes: Hono<AcquisitionEnv>) {
   routes.post('/downloads', async (c) => {
     const parsed = createSchema.safeParse(await safeJson(c))
     if (!parsed.success) return problem(c, 422, 'validation-error', 'Request validation failed')
-    if (parsed.data.downloaderId === undefined) {
+    if (parsed.data.downloaderId === undefined && parsed.data.storageId === undefined) {
       try {
         const source = await prepareLocalDownload(
           c.get('deps'),
@@ -110,7 +110,6 @@ export function registerDownloadRoutes(routes: Hono<AcquisitionEnv>) {
       const actor = { userId: principal.userId, isAdmin: principal.role === 'admin' }
       const item = await createDownload(c.get('deps'), c.env, actor, key, {
         ...parsed.data,
-        downloaderId: parsed.data.downloaderId,
       })
       return createdDownload(c, item)
     } catch (error) {
@@ -157,7 +156,7 @@ export function registerDownloadRoutes(routes: Hono<AcquisitionEnv>) {
       const userId = await managedAs(c)
       const existing = await getDownload(c.get('deps'), userId, c.req.param('id'))
       const item = await suspendDownload(c.get('deps'), userId, c.req.param('id'))
-      c.header('Location', `${new URL(c.req.url).origin}/api/downloads/${item.id}/suspension`)
+      c.header('Location', `${requestOrigin(c)}/api/downloads/${item.id}/suspension`)
       return existing?.suspensionCreatedAt
         ? c.json(suspensionRepresentation(c, item), 200)
         : c.json(suspensionRepresentation(c, item), 201)
@@ -187,7 +186,7 @@ export function registerDownloadRoutes(routes: Hono<AcquisitionEnv>) {
       const body = retryBodySchema.safeParse(json)
       if (!body.success) return problem(c, 422, 'validation-error', 'Request validation failed')
       const item = await retryDownload(c.get('deps'), c.env, await managedAs(c), c.req.param('id'), body.data)
-      c.header('Location', `${new URL(c.req.url).origin}/api/downloads/${item.id}`)
+      c.header('Location', `${requestOrigin(c)}/api/downloads/${item.id}`)
       return c.json(await representation(c, item), 201)
     } catch (error) {
       return resourceError(c, error)
@@ -206,7 +205,7 @@ export function registerDownloadRoutes(routes: Hono<AcquisitionEnv>) {
       const userId = await managedAs(c)
       const existing = await getDownload(c.get('deps'), userId, c.req.param('id'))
       const item = await cancelDownload(c.get('deps'), userId, c.req.param('id'))
-      c.header('Location', `${new URL(c.req.url).origin}/api/downloads/${item.id}/cancellation`)
+      c.header('Location', `${requestOrigin(c)}/api/downloads/${item.id}/cancellation`)
       return existing?.cancellationCreatedAt
         ? c.json(cancellationRepresentation(c, item), 200)
         : c.json(cancellationRepresentation(c, item), 201)
@@ -225,7 +224,7 @@ function managedAs(c: Context<AcquisitionEnv>): Promise<string> {
 }
 
 async function representation(c: Context<AcquisitionEnv>, item: DownloadRecord) {
-  const base = `${new URL(c.req.url).origin}/api`
+  const base = `${requestOrigin(c)}/api`
   const downloader = await c.get('deps').downloadersRepo.get(item.downloaderId)
   const submissionRecoverySupported = downloader
     ? c.get('deps').downloaderGateways[downloader.kind].supportsIdempotentSubmission === true
@@ -295,11 +294,19 @@ export function publicDownloadError(error: string): string {
   return redacted.length > 300 ? `${redacted.slice(0, 299)}…` : redacted
 }
 
+function requestOrigin(c: Context<AcquisitionEnv>): string {
+  try {
+    return new URL(c.req.url).origin
+  } catch {
+    return `https://${c.req.header('host') ?? 'localhost'}`
+  }
+}
+
 function suspensionRepresentation(c: Context<AcquisitionEnv>, item: DownloadRecord) {
   return {
     downloadId: item.id,
     createdAt: item.suspensionCreatedAt,
-    links: { self: `${new URL(c.req.url).origin}/api/downloads/${item.id}/suspension` },
+    links: { self: `${requestOrigin(c)}/api/downloads/${item.id}/suspension` },
   }
 }
 
@@ -307,13 +314,13 @@ function cancellationRepresentation(c: Context<AcquisitionEnv>, item: DownloadRe
   return {
     downloadId: item.id,
     createdAt: item.cancellationCreatedAt,
-    links: { self: `${new URL(c.req.url).origin}/api/downloads/${item.id}/cancellation` },
+    links: { self: `${requestOrigin(c)}/api/downloads/${item.id}/cancellation` },
   }
 }
 
 export async function createdDownload(c: Context, item: DownloadRecord): Promise<Response> {
   const context = c as Context<AcquisitionEnv>
-  context.header('Location', `${new URL(c.req.url).origin}/api/downloads/${item.id}`)
+  context.header('Location', `${requestOrigin(context)}/api/downloads/${item.id}`)
   context.header('ETag', `"download-${item.id}-${item.updatedAt}"`)
   context.header('Cache-Control', 'no-transform')
   return context.json(await representation(context, item), 201)
