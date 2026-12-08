@@ -449,8 +449,8 @@ export class DownloaderHub {
       await deps.downloadsRepo.update(userId, current.id, current.updatedAt, {
         status: current.status === 'submitted' ? 'running' : current.status,
         stage: current.stage ?? 'downloading',
-        downloaderNodeId: current.downloaderNodeId ?? attachment.nodeId,
-        error: null,
+        ...(current.downloaderNodeId === null && attachment.nodeId ? { downloaderNodeId: attachment.nodeId } : {}),
+        ...(current.error !== null ? { error: null } : {}),
         infoHash:
           typeof event.infoHash === 'string' && event.infoHash.trim() ? event.infoHash.trim() : current.infoHash,
         totalBytes:
@@ -474,8 +474,8 @@ export class DownloaderHub {
       const updated = await deps.downloadsRepo.update(userId, current.id, current.updatedAt, {
         status: PAUSE_STATUSES.includes(current.status) ? current.status : 'running',
         stage: event.stage ?? current.stage ?? 'downloading',
-        downloaderNodeId: current.downloaderNodeId ?? attachment.nodeId,
-        error: null,
+        ...(current.downloaderNodeId === null && attachment.nodeId ? { downloaderNodeId: attachment.nodeId } : {}),
+        ...(current.error !== null ? { error: null } : {}),
         downloadedBytes,
         storageUploadedBytes,
         totalBytes:
