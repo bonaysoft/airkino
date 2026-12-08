@@ -78,3 +78,25 @@ Feature: Storages
     Given an administrator adding a storage
     When they paste an rclone configuration section for an S3 or cloud drive remote
     Then the provider is recognized, its name and credentials are filled in, and they go on to the connection step
+
+  @storages/custom-directories @api
+  Scenario: Each storage keeps its own media directory layout for archiving and scanning
+    Given an administrator configuring a storage with custom folders for movies, series, music, ebooks and audiobooks
+    When a download is archived to that storage or the storage is scanned
+    Then archived files are placed under the configured folders and scanned files are classified using them
+    And sharing a folder between movies and series or between ebooks and audiobooks is allowed
+    And assigning music and audiobooks to the same folder is rejected
+
+  @storages/routing-by-kind @api
+  Scenario: Downloads route to a storage chosen per media kind
+    Given an administrator with more than one enabled storage who assigns specific storages to movies, series, music, ebooks or audiobooks
+    When a download starts without an explicit storage
+    Then it targets the storage routed for that media kind
+    And any unassigned kind or a kind whose routed storage is disabled or removed falls back to the default storage
+
+  @storages/routing-and-edit-ui @e2e
+  Scenario: Storages page separates storage cards from routing rules and offers a structured edit sheet
+    Given an administrator on Admin › Storages
+    When they switch between the Storages and Routing rules tabs or open the edit sheet for a storage
+    Then the Routing rules tab lets them assign a storage for each of the five media kinds with a live path preview
+    And the edit sheet matches the guided layout of the creation wizard, including custom media directories and credential updates

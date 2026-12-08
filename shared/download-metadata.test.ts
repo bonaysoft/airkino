@@ -2,11 +2,15 @@ import { describe, expect, it } from 'vitest'
 import {
   buildMusicDownloadFilename,
   buildMusicDownloadSubdirectory,
+  DEFAULT_STORAGE_DIRECTORIES,
   getDownloadResourceDirectory,
+  hasConflictingAudioDirectories,
   isValidDownloadSubdirectory,
   normalizeDownloadCategory,
+  normalizeStorageDirectory,
   parseDownloadCategory,
   parseDownloadResourceType,
+  resolveStorageDirectories,
   sanitizeDownloadPathComponent,
 } from './download-metadata'
 
@@ -90,5 +94,21 @@ describe('download metadata', () => {
     expect(isValidDownloadSubdirectory('Artist/../Album')).toBe(false)
     expect(isValidDownloadSubdirectory('Artist\\Album')).toBe(false)
     expect(isValidDownloadSubdirectory('Artist//Album')).toBe(false)
+  })
+
+  it('normalizes and validates custom storage directories', () => {
+    expect(resolveStorageDirectories()).toEqual(DEFAULT_STORAGE_DIRECTORIES)
+    expect(resolveStorageDirectories({ movie: 'Cinema', tv: 'Shows' })).toMatchObject({
+      movie: 'Cinema',
+      tv: 'Shows',
+      music: 'Music',
+    })
+    expect(getDownloadResourceDirectory('media:movie', { movie: 'Video/Movies' })).toBe('Video/Movies')
+    expect(normalizeStorageDirectory('  /Video/Movies/  ')).toBe('Video/Movies')
+    expect(normalizeStorageDirectory('   ')).toBe('')
+    expect(normalizeStorageDirectory('bad/../path')).toBeNull()
+    expect(hasConflictingAudioDirectories({ music: 'Audio', audiobook: 'audio' })).toBe(true)
+    expect(hasConflictingAudioDirectories({ music: 'Audiobooks' })).toBe(true)
+    expect(hasConflictingAudioDirectories({ music: 'Music', audiobook: 'Books/Audio' })).toBe(false)
   })
 })

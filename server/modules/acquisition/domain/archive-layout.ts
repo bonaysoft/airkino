@@ -1,5 +1,7 @@
 import { readEpisode } from '@server/kernel/domain/media-file'
+import { resolveStorageDirectories } from '@shared/download-metadata'
 import { releaseSeasons } from '@shared/release-season'
+import type { ResolvedStorageDirectories, StorageDirectories } from '@shared/types/storage'
 
 export interface DownloadedFile {
   path: string
@@ -77,7 +79,12 @@ const junkDirectories = new Set([
 ])
 const junkNameToken = /(?:^|[\W_])(sample|trailer|rarbg|etrg|proof)(?:[\W_]|$)/i
 
-export function planArchive(files: DownloadedFile[], subject: ArchiveSubject): ArchivePlacement[] {
+export function planArchive(
+  files: DownloadedFile[],
+  subject: ArchiveSubject,
+  directories?: StorageDirectories | null,
+): ArchivePlacement[] {
+  const resolvedDirs = resolveStorageDirectories(directories)
   const accept: FileClass[] = subject.kind === 'files' ? subject.accept : ['video']
   const kept = files
     .map((file) => ({ file, path: normalizePath(file.path) }))
@@ -90,7 +97,7 @@ export function planArchive(files: DownloadedFile[], subject: ArchiveSubject): A
 
   const root = sharedRoot(kept.map((file) => file.path))
   const placements = kept.map((file) => {
-    const path = placePath(file.path.slice(root.length), subject)
+    const path = placePath(file.path.slice(root.length), subject, resolvedDirs)
     return {
       sourcePath: file.path,
       path,
@@ -103,15 +110,17 @@ export function planArchive(files: DownloadedFile[], subject: ArchiveSubject): A
   return withUniquePaths(placements)
 }
 
-function placePath(sourcePath: string, subject: ArchiveSubject): string {
+function placePath(sourcePath: string, subject: ArchiveSubject, directories: ResolvedStorageDirectories): string {
   const extension = extensionOf(sourcePath)
   if (subject.kind === 'movie') {
     const name = titleWithYear(subject.title, subject.year)
-    return `Movies/${name} [tmdbid-${subject.tmdbId}]/${name}.${extension}`
+    const rootDir = directories.movie.split('/').map(segment).filter(Boolean).join('/') || 'Movies'
+    return `${rootDir}/${name} [tmdbid-${subject.tmdbId}]/${name}.${extension}`
   }
   if (subject.kind === 'series') {
     const name = titleWithYear(subject.title, subject.year)
-    const show = `Series/${name} [tmdbid-${subject.tmdbId}]`
+    const rootDir = directories.tv.split('/').map(segment).filter(Boolean).join('/') || 'Series'
+    const show = `${rootDir}/${name} [tmdbid-${subject.tmdbId}]`
     const episode = readEpisode(baseName(sourcePath))
     const season = episode?.seasonNumber ?? onlySeason(subject.releaseTitle)
     if (episode) {

@@ -56,10 +56,14 @@ export async function submitDownloadManifest(
     throw new ResourceConflictError('Upload sessions cannot be created for terminal downloads.')
   }
 
-  const placements = planArchive(input.files, await archiveSubject(deps.mediaKinds.acquisition, deps, download))
-  if (placements.length === 0) throw new NoArchivableFilesError()
-
   const { record: storage, config } = await resolveStorageConfig(deps, credentialsSecret, claims.storageId)
+  const directories = config.options.directories
+  const placements = planArchive(
+    input.files,
+    await archiveSubject(deps.mediaKinds.acquisition, deps, download, directories),
+    directories,
+  )
+  if (placements.length === 0) throw new NoArchivableFilesError()
   const gateway = requireStorageGateway(deps, config.kind)
   const prefix = config.prefix?.replace(/^\/+|\/+$/gu, '')
   const entries: DownloadManifestEntry[] = []

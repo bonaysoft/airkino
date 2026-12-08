@@ -4,6 +4,8 @@ import type {
   StorageHealth,
   StorageInput,
   StoragePatch,
+  StorageRouting,
+  StorageRoutingInput,
   StorageSummary,
 } from '@shared/types/storage'
 import { ApiError, type ApiPage, apiRequest, jsonBody, mergePatch } from './client'
@@ -80,17 +82,36 @@ export interface StorageFolderListing {
 }
 
 export async function listStorageFolders(input: {
+  storageId?: string
   kind: 'zpan' | 'google_drive' | 'onedrive'
   endpoint?: string
   bucket?: string
   parent: string
-  credentials: StorageCredentialsInput
+  credentials?: StorageCredentialsInput
 }) {
   return apiRequest<StorageFolderListing>(
     '/api/storages/folder-listings',
     'Failed to list the folders.',
     jsonBody(input),
   )
+}
+
+export async function getStorageRouting() {
+  const response = await apiRequest<{ routing: StorageRouting }>(
+    '/api/storages/routing',
+    'Failed to load storage routing rules.',
+    { method: 'GET', cache: 'no-store' },
+  )
+  return response.routing
+}
+
+export async function updateStorageRouting(routing: StorageRoutingInput) {
+  const response = await apiRequest<{ routing: StorageRouting }>(
+    '/api/storages/routing',
+    'Failed to update storage routing rules.',
+    { ...jsonBody({ routing }), method: 'PUT' },
+  )
+  return response.routing
 }
 
 async function requestWithEtag<T>(

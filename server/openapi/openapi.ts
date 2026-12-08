@@ -369,6 +369,7 @@ export function openapiDocument(config: { resourceUrl: string }) {
       '/storages/onedrive/authorizations': oneDriveAuthorizationCollectionPath(),
       '/storages/onedrive/callback': oneDriveCallbackPath(),
       '/storages/folder-listings': storageFolderListingPath(),
+      '/storages/routing': storageRoutingPath(),
       '/downloaders/{downloaderId}/join-codes': downloaderJoinCodesPath(),
       '/downloaders/{downloaderId}/join-codes/{codeId}': downloaderJoinCodePath(),
       '/downloaders/{downloaderId}/nodes/{keyThumbprint}': downloaderNodePath(),
@@ -5079,6 +5080,7 @@ function schemas() {
         bucket: { type: 'string' },
         region: { type: 'string' },
         prefix: nullableString,
+        directories: { $ref: '#/components/schemas/StorageDirectories' },
         capacityBytes: { type: ['integer', 'null'], minimum: 1 },
         forcePathStyle: { type: 'boolean' },
         isDefault: { type: 'boolean' },
@@ -6367,6 +6369,36 @@ function schemas() {
       additionalProperties: false,
       properties: { reason: { type: 'string', maxLength: 500 } },
     },
+    StorageDirectories: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        movie: { type: ['string', 'null'], maxLength: 500 },
+        tv: { type: ['string', 'null'], maxLength: 500 },
+        music: { type: ['string', 'null'], maxLength: 500 },
+        ebook: { type: ['string', 'null'], maxLength: 500 },
+        audiobook: { type: ['string', 'null'], maxLength: 500 },
+      },
+    },
+    StorageRouting: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        movie: { type: ['string', 'null'], format: 'uuid' },
+        tv: { type: ['string', 'null'], format: 'uuid' },
+        music: { type: ['string', 'null'], format: 'uuid' },
+        ebook: { type: ['string', 'null'], format: 'uuid' },
+        audiobook: { type: ['string', 'null'], format: 'uuid' },
+      },
+    },
+    StorageRoutingDocument: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['routing'],
+      properties: {
+        routing: { $ref: '#/components/schemas/StorageRouting' },
+      },
+    },
     StorageInput: {
       type: 'object',
       additionalProperties: false,
@@ -6378,6 +6410,7 @@ function schemas() {
         bucket: { type: 'string', minLength: 1, maxLength: 255 },
         region: { type: 'string', minLength: 1, maxLength: 64 },
         prefix: { type: ['string', 'null'], maxLength: 512 },
+        directories: { oneOf: [{ $ref: '#/components/schemas/StorageDirectories' }, { type: 'null' }] },
         capacityBytes: { type: ['integer', 'null'], minimum: 1 },
         forcePathStyle: { type: 'boolean' },
         isDefault: { type: 'boolean' },
@@ -6395,6 +6428,7 @@ function schemas() {
         bucket: { type: 'string', minLength: 1, maxLength: 255 },
         region: { type: 'string', minLength: 1, maxLength: 64 },
         prefix: { type: ['string', 'null'], maxLength: 512 },
+        directories: { oneOf: [{ $ref: '#/components/schemas/StorageDirectories' }, { type: 'null' }] },
         capacityBytes: { type: ['integer', 'null'], minimum: 1 },
         forcePathStyle: { type: 'boolean' },
         isDefault: { type: 'boolean' },
@@ -6463,8 +6497,9 @@ function schemas() {
     StorageFolderListingInput: {
       type: 'object',
       additionalProperties: false,
-      required: ['kind', 'credentials'],
+      required: ['kind'],
       properties: {
+        storageId: { type: 'string', format: 'uuid' },
         kind: { type: 'string', enum: ['zpan', 'google_drive', 'onedrive'] },
         endpoint: { type: 'string', format: 'uri' },
         bucket: { type: 'string', maxLength: 255 },
@@ -8206,6 +8241,37 @@ function instanceSettingsPath() {
         '409': problemResponse('site-origin-from-environment: PUBLIC_APP_ORIGIN sets the origin'),
         '415': problemResponse('unsupported-media-type: PATCH requires application/merge-patch+json'),
         '422': problemResponse('invalid-instance-setting: a value is not valid'),
+      },
+    },
+  }
+}
+
+function storageRoutingPath() {
+  return {
+    get: {
+      operationId: 'getStorageRouting',
+      summary: 'Read which storage each media kind routes downloads to',
+      tags: ['configuration'],
+      security: sessionSecurity,
+      'x-local-role': 'admin',
+      parameters,
+      responses: { '200': success('#/components/schemas/StorageRoutingDocument'), ...errors },
+    },
+    put: {
+      operationId: 'replaceStorageRouting',
+      summary: 'Set which storage each media kind routes downloads to',
+      tags: ['configuration'],
+      security: sessionSecurity,
+      'x-local-role': 'admin',
+      parameters,
+      requestBody: {
+        required: true,
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/StorageRoutingDocument' } } },
+      },
+      responses: {
+        '200': success('#/components/schemas/StorageRoutingDocument'),
+        ...errors,
+        '422': problemResponse('validation-error: a selected storage is unavailable'),
       },
     },
   }

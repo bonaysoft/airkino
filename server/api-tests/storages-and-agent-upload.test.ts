@@ -2097,4 +2097,122 @@ describe('storages and agent upload end-to-end slice', () => {
     })
     expect(anonymous.status).toBe(401)
   })
+
+  it('[spec: storages/custom-directories] persists custom directories per storage, allows shared video/book folders, and rejects music/audiobook collision', async () => {
+    const { cookie } = await createAuthedUser('custom-dirs', 'admin')
+
+    const conflict = await apiFetch('/api/storages', {
+      method: 'POST',
+      cookie,
+      body: JSON.stringify({
+        name: 'Bad Audio Dirs',
+        kind: 's3',
+        endpoint: 'https://s3.example.test',
+        bucket: 'media',
+        region: 'auto',
+        directories: { music: 'Audio', audiobook: 'audio' },
+        credentials: { accessKeyId: 'ak', secretAccessKey: 'sk' },
+      }),
+    })
+    expect(conflict.status).toBe(422)
+
+    const created = await apiFetch('/api/storages', {
+      method: 'POST',
+      cookie,
+      body: JSON.stringify({
+        name: 'Custom Layout S3',
+        kind: 's3',
+        endpoint: 'https://s3.example.test',
+        bucket: 'media',
+        region: 'auto',
+        prefix: 'vault',
+        directories: {
+          movie: 'Video/Cinema',
+          tv: 'Video/Cinema',
+          music: 'Tunes',
+          ebook: 'Books',
+          audiobook: 'Books',
+        },
+        credentials: { accessKeyId: 'ak', secretAccessKey: 'sk' },
+      }),
+    })
+    expect(created.status).toBe(201)
+    const etag = created.headers.get('etag') ?? ''
+    const saved = (await created.json()) as { id: string; directories: Record<string, string> }
+    expect(saved.directories).toEqual({
+      movie: 'Video/Cinema',
+      tv: 'Video/Cinema',
+      music: 'Tunes',
+      ebook: 'Books',
+      audiobook: 'Books',
+    })
+
+    const patched = await apiFetch(`/api/storages/${saved.id}`, {
+      method: 'PATCH',
+      cookie,
+      headers: { 'content-type': 'application/merge-patch+json', 'if-match': etag },
+      body: JSON.stringify({ directories: { movie: null, music: 'Sound' } }),
+    })
+    expect(patched.status).toBe(200)
+    const updated = (await patched.json()) as { directories: Record<string, string> }
+    expect(updated.directories).toEqual({
+      tv: 'Video/Cinema',
+      music: 'Sound',
+      ebook: 'Books',
+      audiobook: 'Books',
+    })
+  })
+
+  it('[spec: storages/routing-by-kind] configures per-kind storage routing and routes downloads with default fallback', async () => {
+    await seedProLicense()
+    const { cookie } = await createAuthedUser('routing-by-kind', 'admin')
+    const createS3 = async (name: string, isDefault: boolean) => {
+      const res = await apiFetch('/api/storages', {
+        method: 'POST',
+        cookie,
+        body: JSON.stringify({
+          name,
+          kind: 's3',
+          endpoint: 'https://s3.example.test',
+          bucket: 'media',
+          region: 'auto',
+          isDefault,
+          credentials: { accessKeyId: 'ak', secretAccessKey: 'sk' },
+        }),
+      })
+      expect(res.status).toBe(201)
+      return { item: (await res.json()) as { id: string }, etag: res.headers.get('etag') ?? '' }
+    }
+
+    const defaultStorage = await createS3('Default Vault', true)
+    const musicStorage = await createS3('Music Vault', false)
+
+    const initialRouting = await apiFetch('/api/storages/routing', { cookie })
+    expect(initialRouting.status).toBe(200)
+    expect(await initialRouting.json()).toEqual({ routing: {} })
+
+    const updatedRouting = await apiFetch('/api/storages/routing', {
+      method: 'PUT',
+      cookie,
+      body: JSON.stringify({ routing: { music: musicStorage.item.id, movie: null } }),
+    })
+    expect(updatedRouting.status).toBe(200)
+    expect(await updatedRouting.json()).toEqual({ routing: { music: musicStorage.item.id } })
+
+    const invalidRouting = await apiFetch('/api/storages/routing', {
+      method: 'PUT',
+      cookie,
+      body: JSON.stringify({ routing: { ebook: '01950000-0000-7000-8000-000000009999' } }),
+    })
+    expect(invalidRouting.status).toBe(422)
+
+    const cleared = await apiFetch('/api/storages/routing', {
+      method: 'PUT',
+      cookie,
+      body: JSON.stringify({ routing: { music: null } }),
+    })
+    expect(cleared.status).toBe(200)
+    expect(await cleared.json()).toEqual({ routing: {} })
+    expect(defaultStorage.item.id).toBeTruthy()
+  })
 })

@@ -24635,6 +24635,181 @@
         }
       }
     },
+    "/storages/routing": {
+      "get": {
+        "operationId": "getStorageRouting",
+        "summary": "Read which storage each media kind routes downloads to",
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "x-local-role": "admin",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageRoutingDocument"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
+      "put": {
+        "operationId": "replaceStorageRouting",
+        "summary": "Set which storage each media kind routes downloads to",
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "x-local-role": "admin",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorageRoutingDocument"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageRoutingDocument"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "description": "validation-error: a selected storage is unavailable",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/downloaders/{downloaderId}/join-codes": {
       "post": {
         "operationId": "createDownloaderJoinCode",
@@ -41935,6 +42110,9 @@
               "null"
             ]
           },
+          "directories": {
+            "$ref": "#/components/schemas/StorageDirectories"
+          },
           "capacityBytes": {
             "type": [
               "integer",
@@ -46322,6 +46500,100 @@
           }
         }
       },
+      "StorageDirectories": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "movie": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          },
+          "tv": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          },
+          "music": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          },
+          "ebook": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          },
+          "audiobook": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          }
+        }
+      },
+      "StorageRouting": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "movie": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "tv": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "music": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "ebook": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "audiobook": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "StorageRoutingDocument": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "routing"
+        ],
+        "properties": {
+          "routing": {
+            "$ref": "#/components/schemas/StorageRouting"
+          }
+        }
+      },
       "StorageInput": {
         "type": "object",
         "additionalProperties": false,
@@ -46365,6 +46637,16 @@
               "null"
             ],
             "maxLength": 512
+          },
+          "directories": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StorageDirectories"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "capacityBytes": {
             "type": [
@@ -46417,6 +46699,16 @@
               "null"
             ],
             "maxLength": 512
+          },
+          "directories": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StorageDirectories"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "capacityBytes": {
             "type": [
@@ -46560,10 +46852,13 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "kind",
-          "credentials"
+          "kind"
         ],
         "properties": {
+          "storageId": {
+            "type": "string",
+            "format": "uuid"
+          },
           "kind": {
             "type": "string",
             "enum": [

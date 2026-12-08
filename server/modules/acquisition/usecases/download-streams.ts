@@ -2,6 +2,8 @@ import type { Env } from '@server/env'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { hashSecret } from '@server/modules/identity'
 import { type ArchivedFileStream, openArchivedFile } from '@server/modules/storage'
+import { parseDownloadResourceType } from '@shared/download-metadata'
+import { parseTmdbMediaKey } from '@shared/media-key'
 import { mayOpenDownload, type Viewer } from '../domain/availability'
 import { newDownloadRecord } from '../domain/download'
 import {
@@ -20,6 +22,7 @@ import { startDownloadTask } from './agent-dispatch'
 import type { Deps } from './deps'
 import { NoDownloaderOnlineError, pickAutomaticDownloader, rerouteQueuedDownloads } from './download-routing'
 import { type DownloadUploadTokenClaims, UploadTokenScopeMismatchError } from './download-upload-token'
+import { pickTargetStorage } from './storage-routing'
 
 const MiB = 1024 * 1024
 
@@ -328,9 +331,10 @@ export async function startStreamingDownload(
     return existing
   }
   const downloader = await pickDownloader(deps, env)
-  const storage = input.storageId
-    ? await deps.storagesRepo?.getEnabled(input.storageId)
-    : await deps.storagesRepo?.getDefault()
+  const resourceType =
+    parseDownloadResourceType(input.category) ??
+    (input.mediaKey ? (parseTmdbMediaKey(input.mediaKey)?.kind ?? null) : null)
+  const storage = await pickTargetStorage(deps, env, resourceType, input.storageId)
   if (!storage) throw new ResourceConflictError('An enabled storage is required for agent downloads.')
   const infoHash = infoHashOf(uri)
   const record = newDownloadRecord({

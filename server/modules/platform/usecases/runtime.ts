@@ -29,6 +29,7 @@ const PLAIN_RUNTIME_KEYS = [
   'music_auto_tagging',
   'stremio_live_stream_limit',
   'downloader_order',
+  'storage_routing',
   'pause_limit_minutes',
 ] as const satisfies readonly SiteSettingKey[]
 
@@ -134,6 +135,7 @@ function toSettings(stored: PlainRuntimeValues, trakt: TraktApp | null): Runtime
     musicAutoTagging: stored.music_auto_tagging ?? false,
     stremioLiveStreamLimit: stored.stremio_live_stream_limit ?? DEFAULT_STREMIO_LIVE_STREAM_LIMIT,
     downloaderOrder: stored.downloader_order ?? [],
+    storageRouting: stored.storage_routing ?? {},
     pauseLimitMinutes: stored.pause_limit_minutes ?? DEFAULT_PAUSE_LIMIT_MINUTES,
   }
 }

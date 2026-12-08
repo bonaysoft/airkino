@@ -1,5 +1,11 @@
 import type { MusicDownloadQuality } from './types/acquisition'
 import type { MediaKind } from './types/common'
+import {
+  type ResolvedStorageDirectories,
+  STORAGE_DIRECTORY_KEYS,
+  type StorageDirectories,
+  type StorageDirectoryKey,
+} from './types/storage'
 
 const categoryPrefix = 'media:'
 const legacyCategoryPrefix = 'zme:'
@@ -27,14 +33,35 @@ export function parseDownloadCategory(category: string | null | undefined): Medi
   return kind === 'movie' || kind === 'tv' ? kind : null
 }
 
-export type DownloadResourceType = 'movie' | 'tv' | 'music' | 'ebook' | 'audiobook'
+export type DownloadResourceType = StorageDirectoryKey
 
-const downloadResourceDirectories: Record<DownloadResourceType, string> = {
+export const DEFAULT_STORAGE_DIRECTORIES: Readonly<ResolvedStorageDirectories> = {
   movie: 'Movies',
   tv: 'Series',
   music: 'Music',
   ebook: 'Ebooks',
   audiobook: 'Audiobooks',
+}
+
+export function resolveStorageDirectories(directories?: StorageDirectories | null): ResolvedStorageDirectories {
+  return {
+    movie: directories?.movie || DEFAULT_STORAGE_DIRECTORIES.movie,
+    tv: directories?.tv || DEFAULT_STORAGE_DIRECTORIES.tv,
+    music: directories?.music || DEFAULT_STORAGE_DIRECTORIES.music,
+    ebook: directories?.ebook || DEFAULT_STORAGE_DIRECTORIES.ebook,
+    audiobook: directories?.audiobook || DEFAULT_STORAGE_DIRECTORIES.audiobook,
+  }
+}
+
+export function normalizeStorageDirectory(value: string): string | null {
+  const trimmed = value.trim().replace(/^\/+|\/+$/gu, '')
+  if (!trimmed) return ''
+  return isValidDownloadSubdirectory(trimmed) ? trimmed : null
+}
+
+export function hasConflictingAudioDirectories(directories?: StorageDirectories | null): boolean {
+  const resolved = resolveStorageDirectories(directories)
+  return resolved.music.toLowerCase() === resolved.audiobook.toLowerCase()
 }
 
 export function parseDownloadResourceType(category: string | null | undefined): DownloadResourceType | null {
@@ -43,17 +70,20 @@ export function parseDownloadResourceType(category: string | null | undefined): 
 
   const value = normalized.slice(categoryPrefix.length)
   if (value === 'series') return 'tv'
-  if (value === 'movie' || value === 'tv' || value === 'music' || value === 'ebook' || value === 'audiobook') {
-    return value
+  if (STORAGE_DIRECTORY_KEYS.includes(value as StorageDirectoryKey)) {
+    return value as DownloadResourceType
   }
   if (value === 'book:ebook') return 'ebook'
   if (value === 'book:audiobook') return 'audiobook'
   return null
 }
 
-export function getDownloadResourceDirectory(category: string | null | undefined): string | null {
+export function getDownloadResourceDirectory(
+  category: string | null | undefined,
+  directories?: StorageDirectories | null,
+): string | null {
   const resourceType = parseDownloadResourceType(category)
-  return resourceType ? downloadResourceDirectories[resourceType] : null
+  return resourceType ? resolveStorageDirectories(directories)[resourceType] : null
 }
 
 export function isValidDownloadSubdirectory(value: string): boolean {

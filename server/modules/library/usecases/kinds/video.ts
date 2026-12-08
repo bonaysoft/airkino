@@ -269,7 +269,7 @@ async function identifyScannedFile(
 ): Promise<TitlePlace | null> {
   const { collectionType, path } = source
   if (collectionType !== 'movies' && collectionType !== 'tvshows') return null
-  const guess = deps.scannedFiles.read(collectionType, path, source.root)
+  const guess = deps.scannedFiles.read(collectionType, path, source.root, source.directories)
   if (!guess?.title.trim()) return null
   const found = await scanCandidates(deps, { collectionType, path, guess }, source.memo)
   const candidate = found.find((each) => each.best)

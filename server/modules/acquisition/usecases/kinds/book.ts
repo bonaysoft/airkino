@@ -1,16 +1,19 @@
 import { type BookLibraryKind, bookCard, bookKey, downloadBookFormat } from '@server/modules/library'
+import { resolveStorageDirectories } from '@shared/download-metadata'
 import type { BookFormat } from '@shared/types/library'
 import type { BookDetails } from '@shared/types/metadata'
+import type { StorageDirectories } from '@shared/types/storage'
 import type { AcquisitionKind } from './kind'
 
 export function createBookAcquisitionKind(library: BookLibraryKind): AcquisitionKind {
   return {
     id: 'book',
 
-    async archiveSubject(deps, download) {
+    async archiveSubject(deps, download, directories?: StorageDirectories | null) {
       if (!library.owns({ mediaKey: download.resourceKey })) return null
       const format = downloadBookFormat(download.spec.category)
-      const shelf = format === 'audiobook' ? 'Audiobooks' : 'Ebooks'
+      const resolvedDirs = resolveStorageDirectories(directories)
+      const shelf = format === 'audiobook' ? resolvedDirs.audiobook : resolvedDirs.ebook
       const book = await library.read(deps, download.resourceKey).catch(() => null)
       if (!book || book.degraded) {
         return {

@@ -43,6 +43,7 @@ export const queryKeys = {
   instanceVersion: ['instance-version'] as const,
   instanceSettings: ['instance-settings'] as const,
   storages: ['storages'] as const,
+  storageRouting: ['storages', 'routing'] as const,
   storageScans: ['storage-scans'] as const,
   storageUsage: ['storage-usage'] as const,
   scanFiles: {

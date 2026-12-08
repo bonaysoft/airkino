@@ -5,21 +5,23 @@ import { videoScanPath } from '../domain/scan-path'
 import type { ScannedFiles } from '../ports'
 
 export const scannedFiles: ScannedFiles = {
-  classify(path, root = '') {
+  classify(path, root = '', directories = null) {
     const kind = classifyFile(path)
     if (kind === 'subtitle') return 'subtitle'
     if (kind === 'video') {
-      return parseVideoPath(videoScanPath(path, root), 'tvshows').mediaType === 'episode' ? 'tvshows' : 'movies'
+      return parseVideoPath(videoScanPath(path, root, directories), 'tvshows').mediaType === 'episode'
+        ? 'tvshows'
+        : 'movies'
     }
-    if (isEbookFile(path) || isAudiobookFile(path, root)) return 'books'
+    if (isEbookFile(path) || isAudiobookFile(path, root, directories)) return 'books'
     if (isAudioFile(path, null)) return 'music'
     return 'other'
   },
-  read(collectionType, path, root) {
-    if (collectionType === 'music') return isAudioFile(path, null) ? readAlbumGuess(path, root) : null
-    if (collectionType === 'books') return scannedBookFormat(path) ? readBookGuess(path, root) : null
+  read(collectionType, path, root, directories = null) {
+    if (collectionType === 'music') return isAudioFile(path, null) ? readAlbumGuess(path, root, directories) : null
+    if (collectionType === 'books') return scannedBookFormat(path) ? readBookGuess(path, root, directories) : null
     if (classifyFile(path) !== 'video') return null
-    const parsed = parseVideoPath(videoScanPath(path, root), collectionType)
+    const parsed = parseVideoPath(videoScanPath(path, root, directories), collectionType)
     if (parsed.mediaType === 'movie') {
       return { title: parsed.title, creator: null, year: parsed.year ?? null, seasonNumber: null, episodeNumber: null }
     }

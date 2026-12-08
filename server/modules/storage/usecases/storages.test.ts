@@ -10,6 +10,7 @@ import {
   deleteStorage,
   getStorage,
   getStorageChoice,
+  getStorageRouting,
   listStorageChoices,
   listStorageFolders,
   listStorages,
@@ -17,6 +18,7 @@ import {
   StorageValidationError,
   storageEtag,
   updateStorage,
+  updateStorageRouting,
 } from './storages'
 import { completeZpanAuthorization, startZpanAuthorization, ZpanAuthorizationError } from './zpan-authorization'
 
@@ -509,5 +511,111 @@ describe('listing the folders of a drive the storage form has not saved', () => 
         credentials: {},
       }),
     ).rejects.toThrow('Authorize Airtrove in ZPan before saving the storage.')
+  })
+
+  it('lists folders for an existing saved storage using stored credentials', async () => {
+    const { deps } = createInMemoryDeps()
+    const listFolders = vi.fn(async () => [{ name: 'Cinema', locator: 'Cinema' }])
+    const depsWithGateway = {
+      ...deps,
+      storageGateways: { ...deps.storageGateways, onedrive: { listFolders } },
+    } as unknown as Deps
+
+    const saved = await createStorage(depsWithGateway, SECRET, {
+      name: 'OneDrive Saved',
+      kind: 'onedrive',
+      bucket: 'me/drive',
+      credentials: { clientId: 'cid', refreshToken: 'rt' },
+    })
+
+    const listing = await listStorageFolders(depsWithGateway, SECRET, {
+      storageId: saved.id,
+      kind: 'onedrive',
+      parent: '',
+    })
+    expect(listing).toEqual({ items: [{ name: 'Cinema', locator: 'Cinema' }], authorization: null })
+    expect(listFolders).toHaveBeenCalledOnce()
+
+    await expect(
+      listStorageFolders(depsWithGateway, SECRET, {
+        storageId: '01950000-0000-7000-8000-000000009999',
+        kind: 'onedrive',
+        parent: '',
+      }),
+    ).rejects.toThrow('Storage not found.')
+  })
+
+  it('normalizes, merges, clears, and validates per-storage directories', async () => {
+    const { deps } = createInMemoryDeps()
+    const created = await createStorage(deps, SECRET, {
+      name: 'Dirs S3',
+      kind: 's3',
+      endpoint: 'https://s3.example.test',
+      bucket: 'media',
+      directories: { movie: '/Cinema/', tv: 'Series', ebook: 'Books', audiobook: 'Books' },
+      credentials: { accessKeyId: 'ak', secretAccessKey: 'sk' },
+    })
+    expect(created.directories).toEqual({ movie: 'Cinema', ebook: 'Books', audiobook: 'Books' })
+
+    const updated = await updateStorage(deps, SECRET, created.id, created.updatedAt, {
+      directories: { movie: null, music: 'Tunes' },
+    })
+    expect(updated?.directories).toEqual({ music: 'Tunes', ebook: 'Books', audiobook: 'Books' })
+
+    const cleared = await updateStorage(deps, SECRET, created.id, updated!.updatedAt, {
+      directories: null,
+    })
+    expect(cleared?.directories).toEqual({})
+
+    await expect(
+      updateStorage(deps, SECRET, created.id, cleared!.updatedAt, {
+        directories: { movie: '../escape' },
+      }),
+    ).rejects.toBeInstanceOf(StorageValidationError)
+
+    await expect(
+      updateStorage(deps, SECRET, created.id, cleared!.updatedAt, {
+        directories: { music: 'Audio', audiobook: 'audio' },
+      }),
+    ).rejects.toBeInstanceOf(StorageValidationError)
+  })
+
+  it('reads, updates, validates, and clears storage routing rules', async () => {
+    const { deps } = createInMemoryDeps()
+    const settingsMap = new Map<string, unknown>()
+    const siteSettings = {
+      ...deps.siteSettings,
+      get: async (key: string) => settingsMap.get(key) ?? null,
+      set: async (key: string, value: unknown) => {
+        settingsMap.set(key, value)
+      },
+      delete: async (keys: string[]) => {
+        for (const key of keys) settingsMap.delete(key)
+      },
+    }
+    const routingDeps = { ...deps, siteSettings } as unknown as Deps
+
+    expect(await getStorageRouting({ ...deps, siteSettings: undefined } as unknown as Deps)).toEqual({})
+    expect(await getStorageRouting(routingDeps)).toEqual({})
+
+    const storage = await createStorage(routingDeps, SECRET, {
+      name: 'Music S3',
+      kind: 's3',
+      endpoint: 'https://s3.example.test',
+      bucket: 'music',
+      credentials: { accessKeyId: 'ak', secretAccessKey: 'sk' },
+    })
+
+    expect(await updateStorageRouting(routingDeps, { music: storage.id, movie: null })).toEqual({
+      music: storage.id,
+    })
+    expect(await getStorageRouting(routingDeps)).toEqual({ music: storage.id })
+
+    await expect(
+      updateStorageRouting(routingDeps, { ebook: '01950000-0000-7000-8000-000000009999' }),
+    ).rejects.toBeInstanceOf(StorageValidationError)
+
+    expect(await updateStorageRouting(routingDeps, { music: null })).toEqual({})
+    expect(await getStorageRouting(routingDeps)).toEqual({})
   })
 })

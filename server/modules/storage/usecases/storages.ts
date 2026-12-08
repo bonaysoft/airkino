@@ -1,14 +1,24 @@
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { ResourceNotFoundError, ResourceUnavailableError, StaleWriteError } from '@server/kernel/errors'
 import { assertWithinLimit, decryptConnectorPayload, encryptConnectorPayload } from '@server/modules/platform'
-import type {
-  StorageChoice,
-  StorageCredentialsInput,
-  StorageHealth,
-  StorageInput,
-  StorageKind,
-  StoragePatch,
-  StorageSummary,
+import {
+  DEFAULT_STORAGE_DIRECTORIES,
+  hasConflictingAudioDirectories,
+  normalizeStorageDirectory,
+} from '@shared/download-metadata'
+import {
+  STORAGE_DIRECTORY_KEYS,
+  type StorageChoice,
+  type StorageCredentialsInput,
+  type StorageDirectories,
+  type StorageDirectoriesInput,
+  type StorageHealth,
+  type StorageInput,
+  type StorageKind,
+  type StoragePatch,
+  type StorageRouting,
+  type StorageRoutingInput,
+  type StorageSummary,
 } from '@shared/types/storage'
 import type { StorageConfig, StorageDeps, StorageFolder, StorageRecord, StorageSession } from '../ports'
 import {
@@ -91,15 +101,29 @@ export async function listStorageFolders(
   deps: StorageDeps,
   credentialsSecret: string,
   input: {
+    storageId?: string
     kind: StorageKind
     endpoint?: string
     bucket?: string
     parent: string
-    credentials: StorageCredentialsInput
+    credentials?: StorageCredentialsInput
   },
 ): Promise<{ items: StorageFolder[]; authorization: string | null }> {
   const gateway = deps.storageGateways?.[input.kind]
   if (!gateway?.listFolders) throw new ResourceUnavailableError('This storage cannot list its folders.')
+  const hasNewCredentials = Boolean(input.credentials && Object.keys(input.credentials).length > 0)
+
+  if (input.storageId && !hasNewCredentials) {
+    const record = await requireStoragesRepo(deps).get(input.storageId)
+    if (!record || record.kind !== input.kind) throw new ResourceNotFoundError('Storage not found.')
+    const config = await toStorageConfig(deps, credentialsSecret, record)
+    const endpoint = (input.endpoint?.trim() || config.endpoint).replace(/\/+$/u, '')
+    const bucket = (input.bucket?.trim() || config.bucket).replace(/^\/+|\/+$/gu, '')
+    const items = await gateway.listFolders({ ...config, endpoint, bucket }, { parent: input.parent })
+    return { items, authorization: null }
+  }
+
+  const rawCredentials = input.credentials ?? {}
   const endpoint = (input.endpoint?.trim() || DEFAULT_ENDPOINTS[input.kind] || '').replace(/\/+$/u, '')
 
   let credentials: StorageCredentialsInput
@@ -109,14 +133,14 @@ export async function listStorageFolders(
     const draft = await openZpanDraftSession(
       deps,
       credentialsSecret,
-      requireZpanAuthorization(input.credentials),
+      requireZpanAuthorization(rawCredentials),
       endpoint,
     )
     zpanDraft = draft
     credentials = draft.credentials
     session = draft.session
   } else {
-    credentials = normalizeCredentials(input.kind, input.credentials)
+    credentials = normalizeCredentials(input.kind, rawCredentials)
   }
 
   const items = await gateway.listFolders(
@@ -133,6 +157,38 @@ export async function listStorageFolders(
     { parent: input.parent },
   )
   return { items, authorization: zpanDraft ? await zpanDraft.authorization() : null }
+}
+
+export async function getStorageRouting(deps: StorageDeps): Promise<StorageRouting> {
+  if (!deps.siteSettings) return {}
+  return (await deps.siteSettings.get('storage_routing')) ?? {}
+}
+
+export async function updateStorageRouting(
+  deps: StorageDeps,
+  input: StorageRoutingInput,
+  now = Date.now(),
+): Promise<StorageRouting> {
+  if (!deps.siteSettings) throw new ResourceUnavailableError('Site settings are not configured.')
+  const repo = requireStoragesRepo(deps)
+  const next: StorageRouting = {}
+  for (const key of STORAGE_DIRECTORY_KEYS) {
+    const raw = input[key]
+    if (!raw) continue
+    const storageId = raw.trim()
+    if (!storageId) continue
+    const target = await repo.getEnabled(storageId)
+    if (!target) {
+      throw new StorageValidationError(`routing.${key}`, 'The selected storage is not available.')
+    }
+    next[key] = target.id
+  }
+  if (Object.keys(next).length === 0) {
+    await deps.siteSettings.delete(['storage_routing'], now)
+    return {}
+  }
+  await deps.siteSettings.set('storage_routing', next, now)
+  return next
 }
 
 export async function createStorage(
@@ -154,6 +210,7 @@ export async function createStorage(
   )
   const bucket = input.bucket?.trim() || DEFAULT_BUCKETS[input.kind] || ''
   const capacityBytes = normalizeCapacityBytes(input.kind, input.capacityBytes)
+  const directories = normalizeDirectories(input.directories)
   const record = await repo.create({
     id: generateUuidV7(now),
     name: input.name.trim(),
@@ -164,7 +221,10 @@ export async function createStorage(
     prefix: normalizePrefix(input.prefix),
     capacityBytes,
     credentialsEncrypted,
-    options: { forcePathStyle: input.forcePathStyle !== false },
+    options: {
+      forcePathStyle: input.forcePathStyle !== false,
+      ...(directories ? { directories } : {}),
+    },
     isDefault: input.isDefault ?? false,
     isEnabled: input.isEnabled ?? true,
     createdAt: now,
@@ -206,6 +266,11 @@ export async function updateStorage(
       ? normalizeCapacityBytes(current.kind, patch.capacityBytes)
       : current.capacityBytes
 
+  const directories =
+    patch.directories !== undefined
+      ? normalizeDirectories(patch.directories, current.options.directories)
+      : current.options.directories
+
   const updated = await repo.update(storageId, expectedUpdatedAt, {
     name: patch.name !== undefined ? patch.name.trim() : current.name,
     endpoint,
@@ -216,6 +281,7 @@ export async function updateStorage(
     credentialsEncrypted,
     options: {
       forcePathStyle: patch.forcePathStyle !== undefined ? patch.forcePathStyle : current.options.forcePathStyle,
+      ...(directories ? { directories } : {}),
     },
     isDefault: patch.isDefault !== undefined ? patch.isDefault : current.isDefault,
     isEnabled: patch.isEnabled !== undefined ? patch.isEnabled : current.isEnabled,
@@ -407,6 +473,39 @@ function normalizePrefix(prefix: string | null | undefined): string | null {
   return trimmed || null
 }
 
+function normalizeDirectories(
+  input: StorageDirectoriesInput | null | undefined,
+  existing?: StorageDirectories,
+): StorageDirectories | undefined {
+  if (input === null) return undefined
+  if (input === undefined) return existing
+  const merged: StorageDirectories = { ...(existing ?? {}) }
+  for (const key of STORAGE_DIRECTORY_KEYS) {
+    const raw = input[key]
+    if (raw === undefined) continue
+    if (raw === null) {
+      delete merged[key]
+      continue
+    }
+    const normalized = normalizeStorageDirectory(raw)
+    if (normalized === null) {
+      throw new StorageValidationError(`directories.${key}`, 'Directory path contains invalid segments or characters.')
+    }
+    if (!normalized || normalized === DEFAULT_STORAGE_DIRECTORIES[key]) {
+      delete merged[key]
+    } else {
+      merged[key] = normalized
+    }
+  }
+  if (hasConflictingAudioDirectories(merged)) {
+    throw new StorageValidationError(
+      'directories',
+      'Music and audiobooks cannot use the same directory because audio files would be ambiguous on scan.',
+    )
+  }
+  return Object.keys(merged).length > 0 ? merged : undefined
+}
+
 function normalizeCapacityBytes(kind: StorageKind, value: number | null | undefined): number | null {
   if (value == null) return null
   if (kind !== 's3') {
@@ -443,6 +542,7 @@ function toSummary(record: StorageRecord): StorageSummary {
     bucket: record.bucket,
     region: record.region,
     prefix: record.prefix,
+    directories: record.options.directories ?? {},
     capacityBytes: record.capacityBytes,
     forcePathStyle: record.options.forcePathStyle,
     isDefault: record.isDefault,

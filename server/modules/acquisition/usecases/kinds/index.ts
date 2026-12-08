@@ -1,4 +1,5 @@
 import { getDownloadResourceDirectory, parseDownloadResourceType } from '@shared/download-metadata'
+import type { StorageDirectories } from '@shared/types/storage'
 import type { ArchiveSubject } from '../../domain/archive-layout'
 import type { DownloadRecord } from '../../ports'
 import type { AcquisitionKind, AcquisitionKindDeps } from './kind'
@@ -12,13 +13,14 @@ export async function archiveSubject(
   kinds: readonly AcquisitionKind[],
   deps: AcquisitionKindDeps,
   download: DownloadRecord,
+  directories?: StorageDirectories | null,
 ): Promise<ArchiveSubject> {
   for (const kind of kinds) {
-    const subject = await kind.archiveSubject(deps, download)
+    const subject = await kind.archiveSubject(deps, download, directories)
     if (subject) return subject
   }
   const type = parseDownloadResourceType(download.spec.category)
-  const directory = getDownloadResourceDirectory(download.spec.category) ?? 'Downloads'
+  const directory = getDownloadResourceDirectory(download.spec.category, directories) ?? 'Downloads'
   if (type === 'music') {
     return {
       kind: 'files',

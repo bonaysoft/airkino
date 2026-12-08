@@ -9,7 +9,7 @@ import type {
   StorageScanFileMatch,
 } from '@shared/types/library'
 import type { BookDetails, MusicAlbumDetails, MusicRecordingDetails } from '@shared/types/metadata'
-import type { StorageScanFileMedia } from '@shared/types/storage'
+import type { StorageDirectories, StorageScanFileMedia } from '@shared/types/storage'
 import type { CatalogKey } from '../../domain/item-keys'
 import type {
   CatalogCard,
@@ -45,6 +45,7 @@ export type FileSource =
       collectionType: StorageScanCollectionType
       path: string
       root: string
+      directories?: StorageDirectories | null
       media: StorageScanFileMedia | null
       memo?: ScanMemo
     }

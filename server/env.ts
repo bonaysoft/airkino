@@ -1,3 +1,5 @@
+import type { StorageRouting } from '@shared/types/storage'
+
 type OptionalVars = 'PUBLIC_APP_ORIGIN' | 'INSTANCE_SECRET' | 'EMAIL'
 
 export type RawEnv = Omit<Cloudflare.Env, OptionalVars> & {
@@ -17,6 +19,7 @@ export interface RuntimeSettings {
   musicAutoTagging: boolean
   stremioLiveStreamLimit: number
   downloaderOrder: string[]
+  storageRouting: StorageRouting
   pauseLimitMinutes: number
 }
 

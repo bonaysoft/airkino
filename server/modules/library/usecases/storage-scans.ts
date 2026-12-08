@@ -9,6 +9,7 @@ import {
   type StoredFilePage,
 } from '@server/modules/storage'
 import type { StorageScanCollectionType, StorageScanStatus } from '@shared/types/library'
+import type { StorageDirectories } from '@shared/types/storage'
 import { fileStoredObject, type StorageScanDeps } from './files'
 import type { ScanMemo } from './kinds/kind'
 import { type ScannedFile, scanCandidates } from './scan-candidates'
@@ -89,10 +90,12 @@ export async function runStorageScanJob(
   const progress = { ...(saved ?? NOT_STARTED) }
 
   let root: string
+  let directories: StorageDirectories | undefined
   let page: StoredFilePage
   try {
     const { config } = await resolveStorageConfig(deps, credentialsSecret, scan.storageId)
     root = config.prefix?.replace(/^\/+|\/+$/gu, '') ?? ''
+    directories = config.options.directories
     page = await requireStorageGateway(deps, config.kind).listFiles(config, {
       path: root,
       cursor: progress.cursor,
@@ -107,7 +110,7 @@ export async function runStorageScanJob(
     page.files.map((file) => file.key),
   )
   for (const file of page.files) {
-    const kind = deps.scannedFiles.classify(file.key, root)
+    const kind = deps.scannedFiles.classify(file.key, root, directories)
     if (kind === 'other') continue
     const object = {
       storageId: scan.storageId,
@@ -132,6 +135,7 @@ export async function runStorageScanJob(
         collectionType: kind,
         path: file.key,
         root,
+        directories,
         media: file.media ?? null,
         memo,
       } as const
@@ -147,7 +151,7 @@ export async function runStorageScanJob(
     }
     if (
       unidentified &&
-      (await recordUnidentifiedFile(deps, memo, id, scan.storageId, kind, root, file, unidentified, now()))
+      (await recordUnidentifiedFile(deps, memo, id, scan.storageId, kind, root, directories, file, unidentified, now()))
     ) {
       progress.unidentifiedCount += 1
     }
@@ -178,11 +182,12 @@ async function recordUnidentifiedFile(
   storageId: string,
   collectionType: StorageScanCollectionType,
   root: string,
+  directories: StorageDirectories | undefined,
   file: StoredFile,
   unidentified: { reason: 'no_match' | 'failed'; error: string | null },
   now: number,
 ): Promise<boolean> {
-  const guess = deps.scannedFiles.read(collectionType, file.key, root)
+  const guess = deps.scannedFiles.read(collectionType, file.key, root, directories)
   if (!guess) return false
   const guessed = await hasLikelyMatch(deps, memo, { collectionType, path: file.key, guess })
   return deps.unidentifiedFilesRepo.record({
