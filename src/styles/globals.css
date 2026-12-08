@@ -34,6 +34,8 @@
   --color-shade: var(--shade);
   --color-kind-movie: var(--kind-movie);
   --color-kind-series: var(--kind-series);
+  --color-kind-music: var(--kind-music);
+  --color-kind-book: var(--kind-book);
   --color-kind-other: var(--kind-other);
   --color-avatar-1: var(--avatar-1);
   --color-avatar-2: var(--avatar-2);
@@ -116,6 +118,8 @@
   --shadow: #000;
   --kind-movie: #e8c27a;
   --kind-series: #9fb8d8;
+  --kind-music: #c49ad0;
+  --kind-book: #9ad0c4;
   --kind-other: #6d665e;
   --avatar-1: #e8c27a;
   --avatar-2: #9fb8d8;
@@ -158,6 +162,8 @@
   --shadow: rgba(0, 0, 0, 0.35);
   --kind-movie: #a8731a;
   --kind-series: #4a6d99;
+  --kind-music: #8a5aa0;
+  --kind-book: #2f7a6e;
   --kind-other: #8c8379;
   --avatar-1: #d6a64a;
   --avatar-2: #86a5cc;

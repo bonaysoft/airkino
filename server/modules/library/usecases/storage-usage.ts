@@ -15,10 +15,12 @@ export async function storageUsage(deps: StorageUsageDeps, credentialsSecret: st
       const byKind = {
         movie: bytes?.movie ?? 0,
         series: bytes?.series ?? 0,
+        music: bytes?.music ?? 0,
+        book: bytes?.book ?? 0,
         unidentified: bytes?.unidentified ?? 0,
       }
       const totalBytes = quota?.totalBytes ?? (storage.kind === 's3' ? storage.capacityBytes : null)
-      const filedBytes = byKind.movie + byKind.series + byKind.unidentified + (bytes?.music ?? 0) + (bytes?.book ?? 0)
+      const filedBytes = byKind.movie + byKind.series + byKind.music + byKind.book + byKind.unidentified
       const usedBytes = quota?.usedBytes ?? (totalBytes !== null ? filedBytes : null)
       return {
         storageId: storage.id,

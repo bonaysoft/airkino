@@ -634,13 +634,13 @@ describe('StoragesPage', () => {
               storageId: drive.id,
               totalBytes: TB,
               usedBytes: 944 * GB,
-              byKind: { movie: 610 * GB, series: 250 * GB, unidentified: 20 * GB },
+              byKind: { movie: 610 * GB, series: 250 * GB, music: 40 * GB, book: 4 * GB, unidentified: 20 * GB },
             },
             {
               storageId: sampleStorages[0]!.id,
               totalBytes: null,
               usedBytes: null,
-              byKind: { movie: 3 * GB, series: 0, unidentified: 0 },
+              byKind: { movie: 3 * GB, series: 0, music: 0, book: 0, unidentified: 0 },
             },
           ],
           library: { movies: 3, series: 1, episodes: 8 },
@@ -688,7 +688,9 @@ describe('StoragesPage', () => {
     expect(within(card).getByText('0.92 TB used · 92%')).toBeInTheDocument()
     expect(within(card).getByText('1 TB total · 80 GB free')).toBeInTheDocument()
     expect(
-      within(card).getByRole('img', { name: 'Films 610 GB, Series 250 GB, Unidentified 20 GB' }),
+      within(card).getByRole('img', {
+        name: 'Films 610 GB, Series 250 GB, Music 40 GB, Books 4 GB, Unidentified 20 GB',
+      }),
     ).toBeInTheDocument()
     expect(within(card).getByText('2 not identified')).toBeInTheDocument()
     expect(within(card).getByText(/^Scanned yesterday · 128 files imported/)).toBeInTheDocument()
@@ -1106,7 +1108,7 @@ describe('StoragesPage', () => {
               storageId: s3WithLimit.id,
               totalBytes: TB,
               usedBytes: 944 * GB,
-              byKind: { movie: 620 * GB, series: 300 * GB, unidentified: 0 },
+              byKind: { movie: 620 * GB, series: 300 * GB, music: 0, book: 0, unidentified: 0 },
             },
           ],
           library: { movies: 12, series: 4, episodes: 40 },
