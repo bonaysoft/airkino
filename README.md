@@ -76,18 +76,15 @@ You need a GitHub account, a Cloudflare account and a cloud drive Airtrove can w
 ### 1. Deploy your fork
 
 1. [Fork this repository](https://github.com/bonaysoft/airtrove/fork) into your GitHub account.
-2. Open [Create a Worker](https://dash.cloudflare.com/?to=/:account/workers-and-pages/create) in the Cloudflare dashboard, choose **Connect GitHub**, and pick your fork.
-3. Clear the **Build command**, set the **Deploy command** to `pnpm run deploy`, and deploy. The deploy builds the app, creates the D1 database, R2 bucket and queue on the first run, applies migrations, then deploys the Worker.
+2. In the Cloudflare dashboard, open [R2 Object Storage](https://dash.cloudflare.com/?to=/:account/r2/overview) and add the R2 subscription once. It costs nothing within R2's free monthly usage, and the deploy cannot create its bucket without it.
+3. Open [Create a Worker](https://dash.cloudflare.com/?to=/:account/workers-and-pages/create) in the Cloudflare dashboard, choose **Connect GitHub**, and pick your fork.
+4. Clear the **Build command**, set the **Deploy command** to `pnpm run deploy`, and deploy. The deploy builds the app, creates the D1 database, R2 bucket and queue on the first run, applies migrations, then deploys the Worker.
 
 No secret is required: the instance secret is generated on first use and kept in D1. To keep it out of D1, add an `INSTANCE_SECRET` secret of at least 32 random characters to the Worker before its first visit.
 
-### Updating
-
-When a new version is out, open your fork on GitHub and choose **Sync fork**. Workers Builds deploys the synced code and applies its migrations.
-
 ### 2. Set up the instance
 
-Open the Worker's address. The first visit creates the administrator account, and the address it was opened at becomes the site's, which Admin › Instance can change. Then, in Admin:
+Open the Worker's address as soon as it is deployed, because whoever visits first creates the administrator account. That visit's address becomes the site's, which Admin › Instance can change. Then, in Admin:
 
 1. **Metadata**: use the AirMeta proxy, or connect a provider directly with your own key.
 2. **Storages**: add an S3-compatible bucket, a ZPan workspace, a Google Drive or a OneDrive, and check that its health check passes.
@@ -96,6 +93,10 @@ Open the Worker's address. The first visit creates the administrator account, an
 5. **Users**: add family and friends.
 
 Password-reset and notification mail goes out through [Cloudflare Email Service](https://developers.cloudflare.com/email-service/): onboard your sending domain, then set the sender address in Admin › Instance. [Accounts](docs/accounts.md) covers account settings and upgrading an instance from external OIDC.
+
+### Updating
+
+When a new version is out, open your fork on GitHub and choose **Sync fork**. Workers Builds deploys the synced code and applies its migrations.
 
 ### Editions
 
