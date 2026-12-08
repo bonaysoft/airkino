@@ -1,6 +1,8 @@
-name: Nightly
+name: Agent image
 
 on:
+  push:
+    branches: [main]
   schedule:
     - cron: '17 18 * * *'
   workflow_dispatch:
@@ -10,26 +12,29 @@ permissions:
   packages: write
 
 concurrency:
-  group: nightly
+  group: agent-image-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  agent-image:
+  publish:
     # Only the upstream repository publishes the image; a self-hoster's fork does not.
     if: github.repository == 'bonaysoft/airtrove'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      # A nightly reports the release it is based on together with the commit it was
-      # built from, so it never claims to be that release.
-      - id: version
+      # A build of main reports the release it is based on together with the commit it
+      # was built from, so it never claims to be that release. A push publishes the
+      # edge, a scheduled or on-demand run publishes the nightly.
+      - id: build
         run: |
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then channel=edge; else channel=nightly; fi
           released=$(jq -r .version downloader/cmd/downloader/version.json)
-          version="${released}+nightly.${GITHUB_SHA::7}"
+          version="${released}+${channel}.${GITHUB_SHA::7}"
           jq --arg version "$version" '.version = $version' downloader/cmd/downloader/version.json > version.tmp
           mv version.tmp downloader/cmd/downloader/version.json
-          echo "value=${version}" >> "$GITHUB_OUTPUT"
+          echo "channel=${channel}" >> "$GITHUB_OUTPUT"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
@@ -45,7 +50,7 @@ jobs:
         with:
           images: ghcr.io/bonaysoft/airtrove-agent
           tags: |
-            type=raw,value=nightly
+            type=raw,value=${{ steps.build.outputs.channel }}
             type=sha,prefix=sha-
 
       - uses: docker/build-push-action@v6
