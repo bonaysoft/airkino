@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	_ "embed"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -24,7 +26,20 @@ import (
 	"github.com/bonaysoft/airtrove/downloader/internal/uploader"
 )
 
-var version = "0.1.0"
+//go:embed version.json
+var versionFile []byte
+
+var version = embeddedVersion(versionFile)
+
+func embeddedVersion(raw []byte) string {
+	var file struct {
+		Version string `json:"version"`
+	}
+	if err := json.Unmarshal(raw, &file); err != nil {
+		panic(fmt.Errorf("read the embedded version.json: %w", err))
+	}
+	return file.Version
+}
 
 func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
