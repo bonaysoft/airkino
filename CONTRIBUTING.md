@@ -113,3 +113,4 @@ remain as applied history; `migrations/meta/` is drizzle's baseline snapshot.
 2. Make your change with tests where it makes sense.
 3. Ensure every gate above passes locally.
 4. Open a PR with a clear description of the what and why.
+5. Sign the [Contributor License Agreement](.github/CLA.md) when the CLA bot asks, by commenting on the PR. It is signed once and covers every later contribution. You keep the copyright in your work, and the agreement lets the project stay under AGPL-3.0 while it may also be offered under other terms, such as a commercial license.
