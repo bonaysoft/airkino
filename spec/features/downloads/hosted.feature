@@ -109,3 +109,10 @@ Feature: Hosted download
     Given a hosted download running on a hosted node
     When the account runs out of this month's allowance and the download is stopped
     Then the node stops it and the instance shows it cancelled, because the allowance ran out
+
+  @downloads/hosted/recovers-on-new-download @unit
+  Scenario: Starting a new download triggers hosted download recovery when its node is offline
+    Given an instance whose hosted download node is offline
+    When a new download starts through automatic routing or directly on hosted download
+    Then the instance asks the cloud to attach a hosted node again, throttled by a short cooldown
+    And requeuing an in-progress download after a disconnect does not trigger that recovery

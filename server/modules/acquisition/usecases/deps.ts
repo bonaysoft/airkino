@@ -26,4 +26,5 @@ export type Deps = Acquisition &
     downloadSourceContent: DownloadSourceContentGateway
     musicPlatforms: ReadonlyMap<string, MusicPlatform>
     events: Events
+    defer?: (work: () => Promise<void>) => void
   }
