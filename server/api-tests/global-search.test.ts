@@ -94,16 +94,10 @@ it('contacts only the selected catalog and its dependencies [spec: search/scope-
   const media = groups.find((line) => line.group === 'media')
   expect(media && 'items' in media && media.items[0]).not.toHaveProperty('held')
   expect(statements.some((sql) => sql.includes('"jf_media_item'))).toBe(false)
-  expect(reads.sort()).toEqual([
-    '/api/book/works',
-    '/api/mirrors/providers',
-    '/api/mirrors/tmdb/search/multi',
-    '/api/music/albums',
-    '/api/music/recordings',
-  ])
+  expect(reads.sort()).toEqual(['/api/mirrors/providers', '/api/mirrors/tmdb/search/multi', '/api/search/multi'])
 })
 
-it('searches every group with shared reference reads and one composed read per music group', async () => {
+it('searches every group with shared reference reads and one aggregated AirMeta search read', async () => {
   const { reads } = stubCatalogs(undefined, 20)
   const groups = await readGroups(await search('all'))
   expect(groups.map((line) => line.group).sort()).toEqual([...SEARCH_GROUPS].sort())
@@ -115,11 +109,8 @@ it('searches every group with shared reference reads and one composed read per m
       items: Array(20).fill(expect.any(Object)),
     })
   }
-  expect(reads.filter((path) => path.startsWith('/api/music/')).sort()).toEqual([
-    '/api/music/albums',
-    '/api/music/artists',
-    '/api/music/recordings',
-  ])
+  expect(reads.filter((path) => path === '/api/search/multi')).toHaveLength(1)
+  expect(reads.filter((path) => path.startsWith('/api/music/') || path.startsWith('/api/book/'))).toEqual([])
   expect(reads).not.toContain('/api/lookup/batch-reads')
   expect(reads.filter((path) => path === '/api/mirrors/providers')).toHaveLength(1)
   for (const kind of ['movie', 'tv']) {
@@ -169,7 +160,7 @@ it('records the longest cooldown once when multiple catalog reads are busy', asy
       return new Response(null, { status: 429, headers: { 'Retry-After': '90' } })
     if (path === '/api/mirrors/tmdb/search/person')
       return new Response(null, { status: 429, headers: { 'Retry-After': '120' } })
-    if (path === '/api/music/albums') return new Response(null, { status: 429, headers: { 'Retry-After': '180' } })
+    if (path === '/api/search/multi') return new Response(null, { status: 429, headers: { 'Retry-After': '180' } })
   })
   const statements: string[] = []
   const now = Date.now()
@@ -179,6 +170,9 @@ it('records the longest cooldown once when multiple catalog reads are busy', asy
       { group: 'media', failed: true },
       { group: 'people', failed: true },
       { group: 'music', failed: true },
+      { group: 'artists', failed: true },
+      { group: 'songs', failed: true },
+      { group: 'books', failed: true },
     ]),
   )
   expect(statements.filter((sql) => sql.startsWith('insert into "site_settings"'))).toHaveLength(1)
@@ -257,6 +251,44 @@ function stubCatalogs(override?: (path: string) => Response | undefined, rowCoun
           })
         case '/api/book/works':
           return Response.json({ items: [], pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 } })
+        case '/api/search/multi':
+          return Response.json({
+            albums: {
+              items: albums,
+              degraded: true,
+              pagination: { page: 1, pageSize: rowCount, total: rowCount, totalPages: 1 },
+            },
+            artists: {
+              degraded: true,
+              items: albums.map((album) => ({
+                mbid: album.releaseGroup,
+                name: album.title,
+                imageUrl: album.imageUrl,
+                thumbnailUrl: null,
+                type: null,
+                country: null,
+                disambiguation: null,
+              })),
+              pagination: { page: 1, pageSize: rowCount, total: rowCount, totalPages: 1 },
+            },
+            recordings: {
+              degraded: true,
+              items: albums.map((album) => ({
+                recording: album.releaseGroup,
+                title: album.title,
+                artists: album.artists,
+                imageUrl: album.imageUrl,
+                thumbnailUrl: null,
+                fallbackImageUrl: null,
+                length: null,
+                disambiguation: null,
+                album: { ...album, year: null },
+              })),
+              pagination: { page: 1, pageSize: rowCount, total: rowCount, totalPages: 1 },
+            },
+            books: { items: [], pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 }, degraded: false },
+            degraded: true,
+          })
         default:
           throw new Error(`Unexpected upstream request ${path}`)
       }

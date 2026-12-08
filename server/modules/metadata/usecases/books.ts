@@ -63,6 +63,14 @@ function card(item: BookListItem, mediaKey: string): BookSearchItem {
   }
 }
 
+export function bookListResults(items: BookListItem[], includeDouban: boolean): BookSearchItem[] {
+  return items.flatMap((item) => {
+    const douban = item.doubanId ?? item.doubanIds?.[0]
+    const key = item.work ? workKey(item.work) : douban && includeDouban ? doubanKey(douban) : null
+    return key ? [card(item, key)] : []
+  })
+}
+
 export async function readBookPage(
   deps: Deps,
   path: string,
@@ -78,11 +86,7 @@ export async function readBookPage(
     'page',
     options,
   )
-  const results = body.items.flatMap((item) => {
-    const douban = item.doubanId ?? item.doubanIds?.[0]
-    const key = item.work ? workKey(item.work) : douban && includeDouban ? doubanKey(douban) : null
-    return key ? [card(item, key)] : []
-  })
+  const results = bookListResults(body.items, includeDouban)
   const size = body.pagination.pageSize
   const totalPages = body.pagination.totalPages ?? page + Number(results.length >= size)
   return {

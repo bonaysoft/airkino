@@ -13,6 +13,7 @@ export {
   type AddonTarget,
   BookProviderError,
   type ComposedBookResponses,
+  type ComposedMultiSearch,
   type ComposedMusicSearch,
   type DoubanBookList,
   type ListenBrainzChartProvider,
@@ -54,7 +55,7 @@ export {
 } from './usecases/cooldown'
 export { getMusicArtistPage } from './usecases/music-artist'
 export { readMusicAlbum, readMusicRecording } from './usecases/music-details'
-export { musicSearch } from './usecases/music-search'
+export { multiSearch, musicSearch } from './usecases/music-search'
 export { askOnce } from './usecases/musicbrainz-busy'
 export {
   getAppRuntimeConfig,

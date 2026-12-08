@@ -6,7 +6,7 @@ import { createAirMetaFilmIds } from './gateways/airmeta-film-ids'
 import { createAirMetaMusicCharts } from './gateways/airmeta-music-charts'
 import { createAirMetaMusicDetail } from './gateways/airmeta-music-detail'
 import { createAirMetaMusicIds } from './gateways/airmeta-music-ids'
-import { createAirMetaMusicSearch } from './gateways/airmeta-music-search'
+import { createAirMetaMultiSearch, createAirMetaMusicSearch } from './gateways/airmeta-music-search'
 import { AIRMETA_ORIGIN, createAirMetaTransport, type MetadataTransport } from './gateways/airmeta-transport'
 import { readDoubanCoverImage } from './gateways/douban-cover'
 import { createMetadataCloud } from './gateways/metadata-cloud'
@@ -57,6 +57,7 @@ export function createMetadata(
     doubanCover: readDoubanCoverImage,
     musicProvider: createMusicBrainzMusicProvider(transport),
     composedMusicSearch: createAirMetaMusicSearch(transport.origin, transport.fetch),
+    composedMultiSearch: createAirMetaMultiSearch(transport.origin, transport.fetch),
     musicDetail: createAirMetaMusicDetail(transport.origin, transport.fetch),
     artistAlbums: createAirMetaArtistAlbums(transport.origin, transport.fetch),
     musicCharts: charts.deezer,

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createAirMetaMusicSearch } from './airmeta-music-search'
+import { createAirMetaMultiSearch, createAirMetaMusicSearch } from './airmeta-music-search'
 
 const origin = 'https://airmeta.test'
 const thumb = 'https://cdn.test/art.jpg'
@@ -41,16 +41,17 @@ describe('AirMeta composed music search', () => {
         }),
       )
     const search = createAirMetaMusicSearch(origin, fetch)
+    const controller = new AbortController()
     expect(
-      await search.albums(
-        { artist: 'Artist', genre: 'jazz', page: 2, pageSize: 20 },
-        { signal: new AbortController().signal },
-      ),
+      await search.albums({ artist: 'Artist', genre: 'jazz', page: 2, pageSize: 20 }, { signal: controller.signal }),
     ).toMatchObject({
       results: [
         {
           mediaKey: 'musicbrainz:release-group:album',
-          artists: [{ id: 'artist', name: 'Artist' }],
+          provider: 'musicbrainz',
+          resourceType: 'release-group',
+          artist: 'Artist',
+          artists: [{ id: 'artist', name: 'Artist', joinPhrase: '' }],
           releaseDate: '2002-03-07',
           releaseYear: '2002',
           primaryType: 'album',
@@ -62,6 +63,9 @@ describe('AirMeta composed music search', () => {
       totalPages: 2,
       degraded: true,
     })
+    expect(fetch.mock.calls[0]?.[1]).toMatchObject({ headers: { Accept: 'application/json' } })
+    controller.abort()
+    expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(true)
     expect(await search.artists('Artist')).toMatchObject({
       items: [{ mediaKey: 'musicbrainz:artist:artist', photoUrl: thumb }],
     })
@@ -94,10 +98,148 @@ describe('AirMeta composed music search', () => {
     const search = createAirMetaMusicSearch(undefined, fetch)
     await expect(search.songs('Song')).rejects.toMatchObject({ retryAfterSeconds: 19 })
     expect(fetch).toHaveBeenCalledTimes(1)
-    await expect(search.artists('Artist')).rejects.toMatchObject({ status: 502, code: 'MUSIC_SEARCH_FAILED' })
+    await expect(search.artists('Artist')).rejects.toMatchObject({
+      message: 'Music search could not be read (502)',
+      status: 502,
+      code: 'MUSIC_SEARCH_FAILED',
+    })
     await expect(search.albums({ q: 'Album', page: 1, pageSize: 20 })).rejects.toMatchObject({
+      message: 'Invalid music search query.',
       status: 400,
       code: 'INVALID_SEARCH_QUERY',
+    })
+  })
+})
+
+describe('AirMeta composed multi search', () => {
+  const bookItem = {
+    work: 'OL1W',
+    title: 'Dune',
+    localizedTitle: null,
+    authors: [{ id: 'OL1A', name: 'Frank Herbert' }],
+    languages: ['eng'],
+    firstPublishYear: 1965,
+    coverUrl: 'https://covers.test/dune.jpg',
+    isbns13: ['9780441172719'],
+  }
+
+  it('reads /api/search/multi once and maps albums, artists, recordings and books', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(
+      Response.json({
+        albums: {
+          items: [
+            {
+              ...album,
+              artists: [artist],
+              artist: '',
+              firstReleaseDate: null,
+              primaryType: 'album',
+              secondaryTypes: [],
+              imageUrl: thumb,
+              thumbnailUrl: null,
+              fallbackImageUrl: fallback,
+            },
+          ],
+          pagination,
+          degraded: false,
+        },
+        artists: {
+          items: [{ ...artist, type: null, country: null, disambiguation: null, imageUrl: thumb, thumbnailUrl: null }],
+          pagination,
+          degraded: true,
+        },
+        recordings: {
+          items: [
+            {
+              recording: 'a',
+              title: 'Song',
+              artists: [artist],
+              length: 123,
+              disambiguation: null,
+              album,
+              imageUrl: null,
+              thumbnailUrl: thumb,
+              fallbackImageUrl: null,
+            },
+          ],
+          pagination,
+          degraded: false,
+        },
+        books: {
+          items: [bookItem],
+          pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+          degraded: true,
+        },
+        degraded: true,
+      }),
+    )
+    const multi = createAirMetaMultiSearch(origin, fetch)
+    const result = await multi.search(
+      { q: 'dune', pageSize: 20, language: 'zh-CN', exclude: ['douban', 'googlebooks'] },
+      { signal: new AbortController().signal },
+    )
+    expect(result).toMatchObject({
+      albums: {
+        degraded: false,
+        items: [
+          {
+            mediaKey: 'musicbrainz:release-group:album',
+            artist: null,
+            releaseYear: null,
+            coverArt: { frontUrl: thumb, frontThumbnailUrl: thumb },
+          },
+        ],
+      },
+      artists: {
+        degraded: true,
+        items: [{ mediaKey: 'musicbrainz:artist:artist', photoUrl: thumb }],
+      },
+      songs: {
+        degraded: false,
+        items: [{ mediaKey: 'musicbrainz:recording:a', coverUrl: thumb }],
+      },
+      books: {
+        degraded: true,
+        items: [{ work: 'OL1W', title: 'Dune' }],
+      },
+      degraded: true,
+    })
+    expect(fetch.mock.calls.map(([url]) => url.href)).toEqual([
+      `${origin}/api/search/multi?q=dune&pageSize=20&lang=zh-CN&exclude=douban%2Cgooglebooks`,
+    ])
+  })
+
+  it('omits optional query parameters and rejects malformed book payloads or upstream failures', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({
+          albums: { items: [], pagination, degraded: false },
+          artists: { items: [], pagination, degraded: false },
+          recordings: { items: [], pagination, degraded: false },
+          books: { bad: true },
+          degraded: false,
+        }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 429, headers: { 'Retry-After': '15' } }))
+      .mockResolvedValueOnce(new Response(null, { status: 422 }))
+      .mockResolvedValueOnce(new Response(null, { status: 502 }))
+    const multi = createAirMetaMultiSearch(origin, fetch)
+    await expect(multi.search({ q: 'dune', pageSize: 10 })).rejects.toMatchObject({
+      message: 'Invalid multi search response.',
+      status: 502,
+      code: 'MUSIC_SEARCH_FAILED',
+    })
+    expect(fetch.mock.calls[0]?.[0].href).toBe(`${origin}/api/search/multi?q=dune&pageSize=10`)
+    await expect(multi.search({ q: 'dune', pageSize: 10 })).rejects.toMatchObject({ retryAfterSeconds: 15 })
+    await expect(multi.search({ q: 'dune', pageSize: 10 })).rejects.toMatchObject({
+      status: 400,
+      code: 'INVALID_SEARCH_QUERY',
+    })
+    await expect(multi.search({ q: 'dune', pageSize: 10 })).rejects.toMatchObject({
+      message: 'Music search could not be read (502)',
+      status: 502,
+      code: 'MUSIC_SEARCH_FAILED',
     })
   })
 })
