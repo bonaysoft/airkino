@@ -19,13 +19,10 @@ export const server = setupServer(
   http.get('/api/onboarding', () =>
     HttpResponse.json({
       required: false,
-      complete: true,
       steps: {
         downloader: { done: true, hosted: true, selfHostedCount: 0 },
         indexer: { done: true, count: 1 },
         storage: { done: true, count: 1, healthyCount: 1 },
-        metadata: { done: true, configuredCount: 2 },
-        members: { done: true, count: 2 },
       },
     }),
   ),

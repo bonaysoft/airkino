@@ -280,7 +280,6 @@ export interface MusicChartEntry extends MusicChartItem {
 
 export interface OnboardingStatus {
   required: boolean
-  complete: boolean
   steps: {
     downloader: {
       done: boolean
@@ -295,14 +294,6 @@ export interface OnboardingStatus {
       done: boolean
       count: number
       healthyCount: number
-    }
-    metadata: {
-      done: boolean
-      configuredCount: number
-    }
-    members: {
-      done: boolean
-      count: number
     }
   }
 }

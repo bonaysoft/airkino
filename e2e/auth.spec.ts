@@ -49,10 +49,9 @@ async function addAuthenticator(page: Page, context: BrowserContext) {
   })
 }
 
-test('a fresh instance opens on creating its administrator, stays in onboarding until downloader and indexer are set, and outlives a reload [spec: auth/first-run-setup, auth/session-persists, instance/onboarding-required-until-ready]', async ({
+test('a fresh instance opens on creating its administrator, and the new session outlives a reload [spec: auth/first-run-setup, auth/session-persists]', async ({
   page,
   context,
-  stack,
 }) => {
   await page.goto('/library')
   await expect(page.getByRole('heading', { name: 'Create the administrator account' })).toBeVisible()
@@ -67,28 +66,21 @@ test('a fresh instance opens on creating its administrator, stays in onboarding 
 
   await page.reload()
   await expect(page).toHaveURL((url) => url.pathname === '/onboarding')
+  await expect(page.getByRole('heading', { name: 'Set up Airtrove' })).toBeVisible()
+})
+
+test('a new instance stays in onboarding until the indexer, the storage and the downloader are configured [spec: instance/onboarding-required-until-ready]', async ({
+  page,
+  stack,
+}) => {
+  await signInAsAdmin(page, stack.origin)
 
   await page.goto('/films/discover')
   await expect(page).toHaveURL((url) => url.pathname === '/onboarding')
-
-  const fake = fakeCloudListeners(`http://localhost:${stack.cloud.port}`)
-  const release = stack.cloud.lend(fake.request, fake.upgrade)
-  try {
-    await page.getByRole('button', { name: 'Connect cloud account' }).click()
-    const userCode = await page.locator('output').first().textContent()
-    expect(userCode).toBeTruthy()
-    fake.cloud.approveClaim((userCode ?? '').trim(), { id: 'e2e_account', name: 'E2E Account' })
-    await expect(page.getByText('Official hosted downloader is active.')).toBeVisible({ timeout: 15_000 })
-  } finally {
-    fake.close()
-    await release()
-  }
-
-  await page.goto('/admin')
-  await expect(page).toHaveURL((url) => url.pathname === '/onboarding')
+  await expect(page.getByRole('button', { name: 'Downloader' })).toBeDisabled()
 
   await page.getByRole('button', { name: 'Add indexer' }).click()
-  await expect(page.getByText('1 enabled indexer(s) configured.')).toBeVisible()
+  await expect(page.getByText('1 indexer configured.')).toBeVisible()
 
   await page.goto('/admin')
   await expect(page).toHaveURL((url) => url.pathname === '/onboarding')
@@ -110,7 +102,20 @@ test('a fresh instance opens on creating its administrator, stays in onboarding 
   expect(createdStorage.status(), await createdStorage.text()).toBe(201)
 
   await page.reload()
-  await expect(page.getByText('Your instance is ready')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Choose a downloader' })).toBeVisible()
+
+  const fake = fakeCloudListeners(`http://localhost:${stack.cloud.port}`)
+  const release = stack.cloud.lend(fake.request, fake.upgrade)
+  try {
+    await page.getByRole('button', { name: 'Connect cloud account' }).click()
+    const userCode = await page.locator('output').first().textContent()
+    expect(userCode).toBeTruthy()
+    fake.cloud.approveClaim((userCode ?? '').trim(), { id: 'e2e_account', name: 'E2E Account' })
+    await expect(page.getByText('Your instance is ready')).toBeVisible({ timeout: 15_000 })
+  } finally {
+    fake.close()
+    await release()
+  }
 
   await page.getByRole('link', { name: 'Overview' }).first().click()
   await expect(page).toHaveURL((url) => url.pathname === '/admin')

@@ -1,36 +1,40 @@
+import type { IndexerSummary } from '@shared/types/acquisition'
 import {
   DEFAULT_KNABEN_ENDPOINT,
   INDEXER_MEDIA_KINDS,
   type IndexerKind,
   type IndexerMediaKind,
 } from '@shared/types/acquisition'
+import type { StorageKind, StorageSummary } from '@shared/types/storage'
 import type { OnboardingStatus } from '@shared/types/views'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, Check, Cloud, Database, LogOut, Search, Server, Sparkles, Tag, Users } from 'lucide-react'
-import { type FormEvent, useEffect, useState } from 'react'
+import { ArrowRight, Check, Cloud, Database, LogOut, RefreshCw, Search, Server } from 'lucide-react'
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { AddStorageWizard } from '@/components/admin/add-storage-wizard'
-import { adminButtonClass, adminButtonLightClass, DotLabel } from '@/components/admin/admin-ui'
 import { JoinPanel } from '@/components/admin/download-nodes'
 import { BrandMark } from '@/components/app-shell/app-sidebar'
 import { FullPageLoading } from '@/components/app-shell/full-page-loading'
 import { Input } from '@/components/ui/input'
 import { PendingClaim, useCloudClaim } from '@/features/license/cloud-account'
 import { useEdition, useProGate } from '@/features/license/pro-gate'
+import { useIndexers } from '@/hooks/use-admin-queries'
 import { useDownloaders } from '@/hooks/use-downloader-queries'
 import { useOnboarding } from '@/hooks/use-onboarding'
+import { useStorages } from '@/hooks/use-storage-queries'
 import { createIndexer } from '@/lib/api'
+import { checkIndexerHealth } from '@/lib/api/indexers'
+import { checkStorageHealth } from '@/lib/api/storages'
 import { sessionQueryKey, signOut } from '@/lib/identity'
 import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
 
-type StepId = 'downloader' | 'indexer' | 'storage' | 'metadata' | 'members'
+const STEP_ORDER = ['indexer', 'storage', 'downloader'] as const
+type StepId = (typeof STEP_ORDER)[number]
 type DownloaderMode = 'hosted' | 'self-hosted'
 type IndexerFormKind = Exclude<IndexerKind, 'jackett'>
-
-const STEP_ORDER: readonly StepId[] = ['downloader', 'indexer', 'storage', 'metadata', 'members']
 
 const DEFAULT_ENDPOINTS: Record<IndexerFormKind, string> = {
   knaben: DEFAULT_KNABEN_ENDPOINT,
@@ -42,15 +46,45 @@ const DEFAULT_ENDPOINTS: Record<IndexerFormKind, string> = {
 }
 
 const INDEXER_KINDS: readonly IndexerFormKind[] = ['knaben', 'yts', 'torrentscsv', 'subsplease', 'prowlarr', 'torznab']
+const STEP_LABEL: Record<StepId, string> = {
+  downloader: 'onboardingStepDownloader',
+  indexer: 'onboardingStepIndexer',
+  storage: 'onboardingStepStorage',
+}
+
 const API_KEY_KINDS: readonly IndexerFormKind[] = ['prowlarr', 'torznab']
 const VIDEO_ONLY_KINDS: readonly IndexerFormKind[] = ['yts', 'subsplease']
 
-function initialStepFor(status: OnboardingStatus): StepId {
-  if (!status.steps.downloader.done) return 'downloader'
-  if (!status.steps.indexer.done) return 'indexer'
-  if (!status.steps.storage.done) return 'storage'
-  if (!status.steps.metadata.done) return 'metadata'
-  return 'members'
+const primaryClass =
+  'inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-[10px] bg-brand px-4 font-semibold text-[13.5px] text-brand-ink transition-opacity hover:opacity-90 disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-4'
+const quietClass =
+  'inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-[10px] bg-glass px-4 font-semibold text-[13.5px] text-ink transition-colors hover:bg-glass-hover disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-4'
+const panelClass = 'rounded-[18px] border border-line bg-glass/40'
+const labelClass = 'font-semibold text-[12.5px] text-ink-2'
+
+function isStep(value: string | null): value is StepId {
+  return value !== null && (STEP_ORDER as readonly string[]).includes(value)
+}
+
+function firstUnfinished(status: OnboardingStatus): StepId {
+  return STEP_ORDER.find((step) => !status.steps[step].done) ?? STEP_ORDER[0]
+}
+
+function stepIndex(step: StepId): number {
+  return STEP_ORDER.indexOf(step)
+}
+
+function reachable(status: OnboardingStatus, step: StepId): boolean {
+  return STEP_ORDER.slice(0, stepIndex(step)).every((previous) => status.steps[previous].done)
+}
+
+function clampedStep(status: OnboardingStatus, step: StepId): StepId {
+  if (reachable(status, step)) return step
+  return (
+    STEP_ORDER.slice(0, stepIndex(step))
+      .filter((candidate) => reachable(status, candidate))
+      .at(-1) ?? STEP_ORDER[0]
+  )
 }
 
 export function OnboardingPage() {
@@ -58,15 +92,22 @@ export function OnboardingPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const onboarding = useOnboarding()
-  const [activeStep, setActiveStep] = useState<StepId | null>(null)
+  const [params, setParams] = useSearchParams()
 
   const status = onboarding.data
-  const currentStep: StepId = activeStep ?? (status ? initialStepFor(status) : 'downloader')
-
+  const requested = params.get('step')
+  const [resumed, setResumed] = useState<StepId | null>(null)
   useEffect(() => {
-    if (!status || activeStep !== null) return
-    setActiveStep(initialStepFor(status))
-  }, [status, activeStep])
+    if (!resumed && status) setResumed(firstUnfinished(status))
+  }, [resumed, status])
+  const wanted: StepId = isStep(requested) ? requested : (resumed ?? STEP_ORDER[0])
+  const activeStep: StepId = status ? clampedStep(status, wanted) : wanted
+
+  function selectStep(step: StepId) {
+    const next = new URLSearchParams(params)
+    next.set('step', step)
+    setParams(next, { replace: true })
+  }
 
   async function handleSignOut() {
     await signOut()
@@ -82,7 +123,7 @@ export function OnboardingPage() {
         <div className="w-full max-w-md rounded-2xl border border-line bg-ground-raise p-6">
           <h1 className="font-bold text-[18px]">{t('onboardingTitle')}</h1>
           <p className="mt-2 text-[14px] text-ink-3">{t('onboardingLoadFailed')}</p>
-          <button type="button" className={cn(adminButtonLightClass, 'mt-4')} onClick={() => void onboarding.refetch()}>
+          <button type="button" className={cn(quietClass, 'mt-4')} onClick={() => void onboarding.refetch()}>
             {t('tryAgain')}
           </button>
         </div>
@@ -90,199 +131,304 @@ export function OnboardingPage() {
     )
   }
 
-  const stepMeta: Record<StepId, { title: string; required: boolean; done: boolean; icon: typeof Cloud }> = {
-    downloader: {
-      title: t('onboardingStepDownloader'),
-      required: true,
-      done: status.steps.downloader.done,
-      icon: Server,
-    },
-    indexer: {
-      title: t('onboardingStepIndexer'),
-      required: true,
-      done: status.steps.indexer.done,
-      icon: Search,
-    },
-    storage: {
-      title: t('onboardingStepStorage'),
-      required: true,
-      done: status.steps.storage.done,
-      icon: Database,
-    },
-    metadata: {
-      title: t('onboardingStepMetadata'),
-      required: false,
-      done: status.steps.metadata.done,
-      icon: Tag,
-    },
-    members: {
-      title: t('onboardingStepMembers'),
-      required: false,
-      done: status.steps.members.done,
-      icon: Users,
-    },
-  }
-
-  const nextStep = () => {
-    const index = STEP_ORDER.indexOf(currentStep)
-    const next = STEP_ORDER[index + 1]
-    if (next) setActiveStep(next)
-  }
-
   return (
     <div className="min-h-dvh bg-ground text-ink">
-      <header className="border-line border-b bg-ground-raise/70 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
-          <div className="flex items-center gap-3">
-            <BrandMark className="size-9" />
-            <div>
-              <h1 className="font-bold text-[17px] text-ink leading-tight tracking-[-0.015em]">
-                {t('onboardingTitle')}
-              </h1>
-              <p className="text-[12.5px] text-ink-3">{t('onboardingSubtitle')}</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            {status.required ? null : (
-              <Link to="/admin" className={adminButtonClass}>
-                {t('navAdminOverview')}
-              </Link>
-            )}
-            <button type="button" className={adminButtonClass} onClick={() => void handleSignOut()}>
-              <LogOut className="size-3.5" aria-hidden="true" />
-              {t('signOut')}
-            </button>
-          </div>
+      <header className="mx-auto flex w-full max-w-[620px] items-center gap-3 px-5 py-5 sm:px-0">
+        <BrandMark className="size-8 shrink-0" />
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate font-bold text-[17px] tracking-[-0.015em]">{t('onboardingTitle')}</h1>
+          <p className="hidden truncate text-[12.5px] text-ink-3 sm:block">{t('onboardingSubtitle')}</p>
         </div>
+        <button type="button" className={quietClass} onClick={() => void handleSignOut()}>
+          <LogOut aria-hidden="true" />
+          {t('signOut')}
+        </button>
       </header>
 
-      <main className="mx-auto max-w-5xl px-5 py-8 sm:px-8">
+      <main className="mx-auto w-full max-w-[620px] px-5 pt-2 pb-24 sm:px-0">
         {status.required ? (
-          <div
-            role="status"
-            className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-ground-raise px-5 py-4"
-          >
-            <p className="text-[13.5px] text-ink-2">{t('onboardingRequiredNotice')}</p>
-            <div className="flex items-center gap-3 text-[12.5px]">
-              <DotLabel tone={status.steps.downloader.done ? 'ok' : 'warn'}>{t('onboardingStepDownloader')}</DotLabel>
-              <DotLabel tone={status.steps.indexer.done ? 'ok' : 'warn'}>{t('onboardingStepIndexer')}</DotLabel>
-              <DotLabel tone={status.steps.storage.done ? 'ok' : 'warn'}>{t('onboardingStepStorage')}</DotLabel>
-            </div>
-          </div>
+          <FocusLayout
+            status={status}
+            activeStep={activeStep}
+            onSelect={selectStep}
+            onNext={() => stepNext(activeStep, selectStep)}
+          />
         ) : (
-          <div
-            role="status"
-            className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-ground-raise px-5 py-4"
-          >
-            <div className="flex items-center gap-3">
-              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-glass-hover text-ink">
-                <Sparkles className="size-4" aria-hidden="true" />
-              </span>
-              <div>
-                <p className="font-semibold text-[15px] text-ink">{t('onboardingReadyTitle')}</p>
-                <p className="text-[13px] text-ink-3">{t('onboardingReadyBody')}</p>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Link to="/films/discover" className={adminButtonLightClass}>
-                {t('onboardingRequestFirst')}
-                <ArrowRight className="size-3.5" aria-hidden="true" />
-              </Link>
-              <Link to="/admin" className={adminButtonClass}>
-                {t('navAdminOverview')}
-              </Link>
-            </div>
-          </div>
+          <ReadyPanel />
         )}
-
-        <div className="grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
-          <nav aria-label={t('onboardingStepsNav')} className="flex flex-col gap-1.5">
-            {STEP_ORDER.map((id, index) => {
-              const meta = stepMeta[id]
-              const active = currentStep === id
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  aria-current={active ? 'step' : undefined}
-                  onClick={() => setActiveStep(id)}
-                  className={cn(
-                    'flex items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors',
-                    active
-                      ? 'border-line bg-ground-raise text-ink'
-                      : 'border-transparent bg-transparent text-ink-2 hover:bg-glass',
-                  )}
-                >
-                  <span
-                    className={cn(
-                      'grid size-7 shrink-0 place-items-center rounded-full font-semibold text-[12px]',
-                      meta.done
-                        ? 'bg-ready/15 text-ready'
-                        : active
-                          ? 'bg-ink text-ground'
-                          : 'bg-glass-hover text-ink-3',
-                    )}
-                  >
-                    {meta.done ? <Check className="size-3.5" aria-hidden="true" /> : index + 1}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold text-[14px]">{meta.title}</span>
-                    <span className="block text-[11.5px] text-ink-3">
-                      {meta.done
-                        ? t('onboardingStepDone')
-                        : meta.required
-                          ? t('onboardingStepRequired')
-                          : t('onboardingStepOptional')}
-                    </span>
-                  </span>
-                </button>
-              )
-            })}
-          </nav>
-
-          <section className="rounded-2xl border border-line bg-ground-raise p-6 sm:p-7">
-            {currentStep === 'downloader' ? (
-              <DownloaderStep status={status} onNext={nextStep} />
-            ) : currentStep === 'indexer' ? (
-              <IndexerStep status={status} onNext={nextStep} />
-            ) : currentStep === 'storage' ? (
-              <StorageStep status={status} onNext={nextStep} />
-            ) : currentStep === 'metadata' ? (
-              <OptionalStep
-                icon={Tag}
-                title={t('onboardingMetadataTitle')}
-                description={t('onboardingMetadataLead')}
-                done={status.steps.metadata.done}
-                statusText={
-                  status.steps.metadata.done
-                    ? t('onboardingMetadataReady', { count: status.steps.metadata.configuredCount })
-                    : t('onboardingMetadataMissing')
-                }
-                locked={status.required}
-                actionLabel={t('onboardingOpenMetadata')}
-                actionTo="/admin/media-sources"
-                onSkip={nextStep}
-              />
-            ) : (
-              <OptionalStep
-                icon={Users}
-                title={t('onboardingMembersTitle')}
-                description={t('onboardingMembersLead')}
-                done={status.steps.members.done}
-                statusText={t('onboardingMembersCount', { count: status.steps.members.count })}
-                locked={status.required}
-                actionLabel={t('onboardingOpenUsers')}
-                actionTo="/admin/users"
-              />
-            )}
-          </section>
-        </div>
       </main>
     </div>
   )
 }
 
-function DownloaderStep({ status, onNext }: { status: OnboardingStatus; onNext: () => void }) {
+function stepNext(step: StepId, select: (step: StepId) => void): void {
+  const next = STEP_ORDER[stepIndex(step) + 1]
+  if (next) select(next)
+}
+
+function FocusLayout({
+  status,
+  activeStep,
+  onSelect,
+  onNext,
+}: {
+  status: OnboardingStatus
+  activeStep: StepId
+  onSelect: (step: StepId) => void
+  onNext: () => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <div className="w-full pt-4">
+      <StepTrack status={status} activeStep={activeStep} onSelect={onSelect} />
+      <div className="mt-9">
+        <p className="font-medium text-[12.5px] text-ink-3 tabular-nums">
+          {t('onboardingProgress', { current: stepIndex(activeStep) + 1, total: STEP_ORDER.length })}
+        </p>
+        <StepBody status={status} step={activeStep} onComplete={onNext} />
+      </div>
+    </div>
+  )
+}
+
+function StepTrack({
+  status,
+  activeStep,
+  onSelect,
+}: {
+  status: OnboardingStatus
+  activeStep: StepId
+  onSelect: (step: StepId) => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <nav aria-label={t('onboardingStepsNav')}>
+      <ol className="flex items-stretch gap-2.5">
+        {STEP_ORDER.map((step, index) => {
+          const done = status.steps[step].done
+          const active = step === activeStep
+          const open = reachable(status, step)
+          return (
+            <li key={step} className="min-w-0 flex-1">
+              <button
+                type="button"
+                aria-current={active ? 'step' : undefined}
+                disabled={!open}
+                onClick={() => onSelect(step)}
+                className={cn('group block w-full text-left', open ? 'cursor-pointer' : 'cursor-default')}
+              >
+                <span
+                  className={cn(
+                    'block h-[3px] rounded-full transition-colors',
+                    done ? 'bg-ready' : active ? 'bg-ink' : open ? 'bg-glass-hover group-hover:bg-ink/30' : 'bg-glass',
+                  )}
+                />
+                <span className="mt-3 flex items-center gap-1.5">
+                  {done ? (
+                    <Check className="size-3.5 shrink-0 text-ready" aria-hidden="true" />
+                  ) : (
+                    <span aria-hidden="true" className="font-semibold text-[12px] text-ink-3 tabular-nums">
+                      {index + 1}
+                    </span>
+                  )}
+                  <span
+                    className={cn(
+                      'truncate font-semibold text-[13px] transition-colors',
+                      active
+                        ? 'text-ink'
+                        : done
+                          ? 'text-ink-2'
+                          : open
+                            ? 'text-ink-3 group-hover:text-ink-2'
+                            : 'text-ink-3/50',
+                    )}
+                  >
+                    {t(STEP_LABEL[step])}
+                  </span>
+                </span>
+              </button>
+            </li>
+          )
+        })}
+      </ol>
+    </nav>
+  )
+}
+
+function StepBody({ status, step, onComplete }: { status: OnboardingStatus; step: StepId; onComplete: () => void }) {
+  const done = status.steps[step].done
+  const last = stepIndex(step) === STEP_ORDER.length - 1
+  return (
+    <>
+      {step === 'downloader' ? (
+        <DownloaderStep status={status} />
+      ) : step === 'indexer' ? (
+        <IndexerStep status={status} />
+      ) : (
+        <StorageStep status={status} />
+      )}
+      {done && !last ? (
+        <footer className="mt-7 flex items-center justify-end border-line border-t pt-5">
+          <button type="button" className={primaryClass} onClick={onComplete}>
+            <ContinueLabel />
+          </button>
+        </footer>
+      ) : null}
+    </>
+  )
+}
+
+function ContinueLabel() {
+  const { t } = useTranslation()
+  return (
+    <>
+      {t('onboardingContinue')}
+      <ArrowRight aria-hidden="true" />
+    </>
+  )
+}
+
+function StepHeading({ title, lead }: { title: string; lead: string }) {
+  return (
+    <div className="max-w-[62ch]">
+      <h2 className="font-bold text-[21px] text-ink tracking-[-0.015em]">{title}</h2>
+      <p className="mt-1.5 text-[13.5px] text-ink-3 leading-relaxed">{lead}</p>
+    </div>
+  )
+}
+
+function Caption({ children, tone = 'ready' }: { children: ReactNode; tone?: 'ready' | 'warn' }) {
+  return (
+    <p className="mt-6 flex items-start gap-2 text-[12.5px] text-ink-2">
+      <i
+        aria-hidden="true"
+        className={cn('mt-[5px] size-2 shrink-0 rounded-full', tone === 'ready' ? 'bg-ready' : 'bg-in-flight')}
+      />
+      <span className="min-w-0">{children}</span>
+    </p>
+  )
+}
+
+function DoneNote({ children, tone = 'ready' }: { children: ReactNode; tone?: 'ready' | 'warn' }) {
+  return (
+    <div className={cn(panelClass, 'mt-6 flex items-start gap-2.5 px-4 py-3.5 text-[13.5px] text-ink-2')}>
+      <Check
+        className={cn('mt-px size-4 shrink-0', tone === 'ready' ? 'text-ready' : 'text-in-flight')}
+        aria-hidden="true"
+      />
+      <span className="min-w-0">{children}</span>
+    </div>
+  )
+}
+
+type RowTone = 'ok' | 'bad' | 'off'
+
+function ConfiguredList({ children }: { children: ReactNode }) {
+  return <ul className="mt-2.5 divide-y divide-line overflow-hidden rounded-[14px] border border-line">{children}</ul>
+}
+
+function ConfiguredRow({
+  icon: Icon,
+  title,
+  detail,
+  tone,
+  status,
+  badge,
+  onCheck,
+}: {
+  icon: typeof Cloud
+  title: string
+  detail: string
+  tone: RowTone
+  status: string
+  badge?: string
+  onCheck?: () => Promise<void>
+}) {
+  return (
+    <li className="flex items-center gap-3 px-4 py-2.5">
+      <Icon className="size-4 shrink-0 text-ink-3" aria-hidden="true" />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2">
+          <span className="truncate font-semibold text-[13px] text-ink">{title}</span>
+          {badge ? (
+            <span className="shrink-0 rounded-full border border-line px-1.5 py-px font-semibold text-[10.5px] text-ink-3">
+              {badge}
+            </span>
+          ) : null}
+        </span>
+        <span className="block truncate font-mono text-[11.5px] text-ink-3">{detail}</span>
+      </span>
+      <span className="inline-flex shrink-0 items-center gap-1.5 text-[12px] text-ink-2">
+        <i
+          aria-hidden="true"
+          className={cn(
+            'size-2 rounded-full',
+            tone === 'ok' && 'bg-ready',
+            tone === 'bad' && 'bg-danger',
+            tone === 'off' && 'bg-ink-3',
+          )}
+        />
+        {status}
+      </span>
+      {onCheck ? <HealthCheckButton onCheck={onCheck} /> : null}
+    </li>
+  )
+}
+
+function HealthCheckButton({ onCheck }: { onCheck: () => Promise<void> }) {
+  const { t } = useTranslation()
+  const [pending, setPending] = useState(false)
+  return (
+    <button
+      type="button"
+      aria-label={t('onboardingCheckHealth')}
+      title={t('onboardingCheckHealth')}
+      disabled={pending}
+      onClick={() => {
+        setPending(true)
+        onCheck()
+          .catch((error: unknown) => {
+            toast.error(error instanceof Error ? error.message : t('indexerHealthCheckFailed'))
+          })
+          .finally(() => setPending(false))
+      }}
+      className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-[8px] text-ink-3 transition-colors hover:bg-glass hover:text-ink disabled:pointer-events-none disabled:opacity-40"
+    >
+      <RefreshCw className={cn('size-3.5', pending && 'animate-spin')} aria-hidden="true" />
+    </button>
+  )
+}
+
+function healthTone(status: IndexerSummary['healthStatus']): RowTone {
+  if (status === 'online') return 'ok'
+  if (status === 'offline') return 'bad'
+  return 'off'
+}
+
+function healthLabel(status: IndexerSummary['healthStatus'], t: (key: string) => string): string {
+  if (status === 'online') return t('healthOnline')
+  if (status === 'offline') return t('healthOffline')
+  return t('healthUnknown')
+}
+
+function storageKindLabel(kind: StorageKind, t: (key: string, options?: Record<string, unknown>) => string): string {
+  return t(
+    `storageKind${kind === 's3' ? 'S3' : kind === 'zpan' ? 'Zpan' : kind === 'google_drive' ? 'GoogleDrive' : 'OneDrive'}`,
+  )
+}
+
+function storageDetail(storage: StorageSummary, t: (key: string) => string): string {
+  const host = (() => {
+    try {
+      return storage.endpoint ? new URL(storage.endpoint).host : ''
+    } catch {
+      return storage.endpoint
+    }
+  })()
+  return [storageKindLabel(storage.kind, t), storage.bucket, host].filter(Boolean).join(' · ')
+}
+
+function DownloaderStep({ status }: { status: OnboardingStatus }) {
   const { t } = useTranslation()
   const edition = useEdition()
   const account = edition.data?.account ?? null
@@ -291,140 +437,160 @@ function DownloaderStep({ status, onNext }: { status: OnboardingStatus; onNext: 
   const [joining, setJoining] = useState(false)
   const downloaders = useDownloaders(joining ? 3_000 : false)
   const gate = useProGate()
-
   const { done, hosted, selfHostedCount } = status.steps.downloader
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="font-bold text-[19px] text-ink tracking-[-0.015em]">{t('onboardingDownloaderTitle')}</h2>
-          <p className="mt-1 text-[13.5px] text-ink-3 leading-relaxed">{t('onboardingDownloaderLead')}</p>
-        </div>
-        {done ? <DotLabel tone="ok">{t('onboardingStepDone')}</DotLabel> : null}
+    <>
+      <div className="mt-2">
+        <StepHeading title={t('onboardingDownloaderTitle')} lead={t('onboardingDownloaderLead')} />
       </div>
 
-      {done ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-glass p-4">
-          <div className="text-[13.5px] text-ink-2">
-            {hosted
-              ? t('onboardingDownloaderHostedActive')
-              : t('onboardingDownloaderSelfHostedActive', { count: selfHostedCount })}
-          </div>
-          <button type="button" className={adminButtonLightClass} onClick={onNext}>
-            {t('onboardingNextStep')}
-            <ArrowRight className="size-3.5" aria-hidden="true" />
-          </button>
-        </div>
-      ) : null}
-
-      <fieldset
-        aria-label={t('onboardingDownloaderChoice')}
-        className="m-0 grid min-w-0 gap-3 border-0 p-0 sm:grid-cols-2"
-      >
-        <button
-          type="button"
-          aria-pressed={mode === 'hosted'}
+      <fieldset aria-label={t('onboardingDownloaderChoice')} className="m-0 mt-6 grid min-w-0 gap-2.5 border-0 p-0">
+        <OptionCard
+          icon={Cloud}
+          active={mode === 'hosted'}
+          title={t('onboardingDownloaderHostedTitle')}
+          badge={t('onboardingRecommended')}
+          description={t('onboardingDownloaderHostedDesc')}
           onClick={() => setMode('hosted')}
-          className={cn(
-            'flex flex-col gap-2 rounded-xl border p-4 text-left transition-colors',
-            mode === 'hosted' ? 'border-ink/40 bg-glass-hover' : 'border-line bg-glass/50 hover:bg-glass',
-          )}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-2 font-semibold text-[14.5px] text-ink">
-              <Cloud className="size-4" aria-hidden="true" />
-              {t('onboardingDownloaderHostedTitle')}
-            </span>
-            <span className="rounded-full bg-ink px-2 py-0.5 font-semibold text-[11px] text-ground">
-              {t('onboardingRecommended')}
-            </span>
-          </div>
-          <p className="text-[12.5px] text-ink-3 leading-relaxed">{t('onboardingDownloaderHostedDesc')}</p>
-        </button>
-
-        <button
-          type="button"
-          aria-pressed={mode === 'self-hosted'}
+        />
+        <OptionCard
+          icon={Server}
+          active={mode === 'self-hosted'}
+          title={t('onboardingDownloaderSelfHostedTitle')}
+          description={t('onboardingDownloaderSelfHostedDesc')}
           onClick={() => setMode('self-hosted')}
-          className={cn(
-            'flex flex-col gap-2 rounded-xl border p-4 text-left transition-colors',
-            mode === 'self-hosted' ? 'border-ink/40 bg-glass-hover' : 'border-line bg-glass/50 hover:bg-glass',
-          )}
-        >
-          <span className="inline-flex items-center gap-2 font-semibold text-[14.5px] text-ink">
-            <Server className="size-4" aria-hidden="true" />
-            {t('onboardingDownloaderSelfHostedTitle')}
-          </span>
-          <p className="text-[12.5px] text-ink-3 leading-relaxed">{t('onboardingDownloaderSelfHostedDesc')}</p>
-        </button>
+        />
       </fieldset>
 
-      {mode === 'hosted' ? (
-        <div className="rounded-xl border border-line bg-glass/40 p-5">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="min-w-0 flex-1">
-              <p className="font-semibold text-[14.5px] text-ink">{t('onboardingHostedActionTitle')}</p>
-              <p className="mt-1 text-[13px] text-ink-3 leading-relaxed">
-                {account
-                  ? t('onboardingHostedConnectedAccount', { name: account.name })
-                  : t('onboardingHostedActionBody')}
-              </p>
-            </div>
-            {account || claim ? null : (
-              <button
-                type="button"
-                className={adminButtonLightClass}
-                disabled={start.isPending}
-                onClick={() => start.mutate()}
-              >
-                {t('cloudAccountConnect')}
-              </button>
-            )}
-          </div>
-          {claim && !account ? (
-            <div className="mt-4 [&>div]:mx-0 [&>div]:mt-0">
-              <PendingClaim claim={claim} onRestart={clearClaim} />
-            </div>
-          ) : null}
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {joining ? (
-            <JoinPanel
-              target="1"
-              nodes={downloaders.data ?? []}
-              onIssued={() => undefined}
-              onClose={() => setJoining(false)}
-              onProRequired={gate.explains}
-            />
+      <div className="mt-4">
+        {mode === 'hosted' ? (
+          done && hosted ? (
+            <DoneNote>{t('onboardingDownloaderHostedActive')}</DoneNote>
           ) : (
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-glass/40 p-5">
-              <div className="min-w-0 flex-1">
-                <p className="font-semibold text-[14.5px] text-ink">{t('onboardingSelfHostedActionTitle')}</p>
-                <p className="mt-1 text-[13px] text-ink-3 leading-relaxed">{t('onboardingSelfHostedActionBody')}</p>
-              </div>
-              <button type="button" className={adminButtonLightClass} onClick={() => setJoining(true)}>
-                {t('nodesAdd')}
-              </button>
+            <div className={cn(panelClass, 'p-4')}>
+              {claim && !account ? null : (
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                  <p className="min-w-0 text-[13.5px] text-ink-2">
+                    {account
+                      ? t('onboardingHostedConnectedAccount', { name: account.name })
+                      : t('onboardingHostedAction')}
+                  </p>
+                  {account ? null : (
+                    <button
+                      type="button"
+                      className={cn(primaryClass, 'justify-center sm:w-auto')}
+                      disabled={start.isPending}
+                      onClick={() => start.mutate()}
+                    >
+                      {t('cloudAccountConnect')}
+                    </button>
+                  )}
+                </div>
+              )}
+              {claim && !account ? (
+                <div className="[&>div]:mx-0 [&>div]:mt-0">
+                  <PendingClaim claim={claim} onRestart={clearClaim} />
+                </div>
+              ) : null}
             </div>
-          )}
-          {gate.dialog}
-        </div>
-      )}
-    </div>
+          )
+        ) : done && !hosted ? (
+          <DoneNote>{t('onboardingDownloaderSelfHostedActive', { count: selfHostedCount })}</DoneNote>
+        ) : joining ? (
+          <JoinPanel
+            target="1"
+            nodes={downloaders.data ?? []}
+            onIssued={() => undefined}
+            onClose={() => setJoining(false)}
+            onProRequired={gate.explains}
+          />
+        ) : (
+          <div
+            className={cn(
+              panelClass,
+              'flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4',
+            )}
+          >
+            <p className="min-w-0 text-[13.5px] text-ink-2">{t('onboardingSelfHostedAction')}</p>
+            <button
+              type="button"
+              className={cn(primaryClass, 'justify-center sm:w-auto')}
+              onClick={() => setJoining(true)}
+            >
+              {t('nodesAdd')}
+            </button>
+          </div>
+        )}
+      </div>
+      {gate.dialog}
+    </>
   )
 }
 
-function IndexerStep({ status, onNext }: { status: OnboardingStatus; onNext: () => void }) {
+function OptionCard({
+  icon: Icon,
+  active,
+  title,
+  badge,
+  description,
+  onClick,
+}: {
+  icon: typeof Cloud
+  active: boolean
+  title: string
+  badge?: string
+  description: string
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={cn(
+        'flex w-full cursor-pointer items-start gap-3 rounded-[14px] border p-4 text-left transition-colors',
+        active ? 'border-ink/35 bg-glass-hover' : 'border-line bg-glass/40 hover:bg-glass/70',
+      )}
+    >
+      <Icon className={cn('mt-0.5 size-4 shrink-0', active ? 'text-ink' : 'text-ink-3')} aria-hidden="true" />
+      <span className="min-w-0 flex-1">
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className={cn('font-semibold text-[14px]', active ? 'text-ink' : 'text-ink-2')}>{title}</span>
+          {badge ? (
+            <span className="rounded-full border border-line px-2 py-px font-semibold text-[11px] text-ink-3 leading-4">
+              {badge}
+            </span>
+          ) : null}
+        </span>
+        <span className="mt-1 block text-[12.5px] text-ink-3 leading-relaxed">{description}</span>
+      </span>
+      <span
+        aria-hidden="true"
+        className={cn(
+          'mt-0.5 grid size-[18px] shrink-0 place-items-center rounded-full border transition-colors',
+          active ? 'border-ink bg-ink text-ground' : 'border-ink/25 text-transparent',
+        )}
+      >
+        <Check className="size-3" />
+      </span>
+    </button>
+  )
+}
+
+function IndexerStep({ status }: { status: OnboardingStatus }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
+  const gate = useProGate()
   const [kind, setKind] = useState<IndexerFormKind>('knaben')
   const [endpoint, setEndpoint] = useState(DEFAULT_ENDPOINTS.knaben)
   const [apiKey, setApiKey] = useState('')
   const [error, setError] = useState<string | null>(null)
 
+  const indexers = useIndexers()
+  const configured = (indexers.data ?? []).filter((indexer) => indexer.enabled)
   const needsKey = API_KEY_KINDS.includes(kind)
+  const done = status.steps.indexer.done
 
   const add = useMutation({
     mutationFn: () => {
@@ -450,6 +616,7 @@ function IndexerStep({ status, onNext }: { status: OnboardingStatus; onNext: () 
       ])
     },
     onError: (cause) => {
+      if (gate.explains(cause)) return
       setError(cause instanceof Error ? cause.message : t('onboardingIndexerAddFailed'))
     },
   })
@@ -474,30 +641,40 @@ function IndexerStep({ status, onNext }: { status: OnboardingStatus; onNext: () 
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="font-bold text-[19px] text-ink tracking-[-0.015em]">{t('onboardingIndexerTitle')}</h2>
-          <p className="mt-1 text-[13.5px] text-ink-3 leading-relaxed">{t('onboardingIndexerLead')}</p>
-        </div>
-        {status.steps.indexer.done ? <DotLabel tone="ok">{t('onboardingStepDone')}</DotLabel> : null}
+    <>
+      <div className="mt-2">
+        <StepHeading title={t('onboardingIndexerTitle')} lead={t('onboardingIndexerLead')} />
       </div>
 
-      {status.steps.indexer.done ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-glass p-4">
-          <div className="text-[13.5px] text-ink-2">
-            {t('onboardingIndexerConfigured', { count: status.steps.indexer.count })}
-          </div>
-          <button type="button" className={adminButtonLightClass} onClick={onNext}>
-            {t('onboardingNextStep')}
-            <ArrowRight className="size-3.5" aria-hidden="true" />
-          </button>
-        </div>
-      ) : (
-        <form onSubmit={handleSubmit} noValidate className="space-y-4">
+      {done ? (
+        <>
+          <Caption>{t('onboardingIndexerConfigured', { count: status.steps.indexer.count })}</Caption>
+          {configured.length > 0 ? (
+            <ConfiguredList>
+              {configured.map((indexer) => (
+                <ConfiguredRow
+                  key={indexer.id}
+                  icon={Search}
+                  title={t(`onboardingIndexerProvider_${indexer.kind}`, { defaultValue: indexer.kind })}
+                  detail={indexer.endpoint}
+                  tone={healthTone(indexer.healthStatus)}
+                  status={healthLabel(indexer.healthStatus, t)}
+                  onCheck={async () => {
+                    await checkIndexerHealth(indexer.id)
+                    await queryClient.invalidateQueries({ queryKey: queryKeys.indexers })
+                  }}
+                />
+              ))}
+            </ConfiguredList>
+          ) : null}
+        </>
+      ) : null}
+
+      {done ? null : (
+        <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-5">
           <div>
-            <span className="mb-2 block font-semibold text-[12.5px] text-ink-2">{t('onboardingIndexerProvider')}</span>
-            <div className="flex flex-wrap gap-2">
+            <span className={cn(labelClass, 'mb-2 block')}>{t('onboardingIndexerProvider')}</span>
+            <div className="flex flex-wrap gap-1.5">
               {INDEXER_KINDS.map((item) => (
                 <button
                   key={item}
@@ -505,10 +682,10 @@ function IndexerStep({ status, onNext }: { status: OnboardingStatus; onNext: () 
                   aria-pressed={kind === item}
                   onClick={() => handleKindChange(item)}
                   className={cn(
-                    'rounded-lg border px-3 py-1.5 font-semibold text-[13px] transition-colors',
+                    'cursor-pointer rounded-[9px] border px-3 py-1.5 font-semibold text-[12.5px] transition-colors',
                     kind === item
-                      ? 'border-ink/40 bg-glass-hover text-ink'
-                      : 'border-line bg-glass/50 text-ink-2 hover:bg-glass',
+                      ? 'border-ink/35 bg-glass-hover text-ink'
+                      : 'border-line text-ink-2 hover:bg-glass/60 hover:text-ink',
                   )}
                 >
                   {t(`onboardingIndexerProvider_${item}`)}
@@ -517,37 +694,39 @@ function IndexerStep({ status, onNext }: { status: OnboardingStatus; onNext: () 
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <label htmlFor="onboarding-indexer-endpoint" className="block font-semibold text-[12.5px] text-ink-2">
-              {t('onboardingIndexerEndpoint')}
-            </label>
-            <Input
-              id="onboarding-indexer-endpoint"
-              type="url"
-              value={endpoint}
-              onChange={(event) => setEndpoint(event.target.value)}
-              className="font-mono text-base mouse:text-[13px]"
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </div>
-
-          {needsKey ? (
+          <div className={cn('grid gap-4', needsKey && 'sm:grid-cols-2')}>
             <div className="space-y-1.5">
-              <label htmlFor="onboarding-indexer-apikey" className="block font-semibold text-[12.5px] text-ink-2">
-                {t('onboardingIndexerApiKey')}
+              <label htmlFor="onboarding-indexer-endpoint" className={cn(labelClass, 'block')}>
+                {t('onboardingIndexerEndpoint')}
               </label>
               <Input
-                id="onboarding-indexer-apikey"
-                type="password"
-                value={apiKey}
-                onChange={(event) => setApiKey(event.target.value)}
+                id="onboarding-indexer-endpoint"
+                type="url"
+                value={endpoint}
+                onChange={(event) => setEndpoint(event.target.value)}
                 className="font-mono text-base mouse:text-[13px]"
                 autoComplete="off"
                 spellCheck={false}
               />
             </div>
-          ) : null}
+
+            {needsKey ? (
+              <div className="space-y-1.5">
+                <label htmlFor="onboarding-indexer-apikey" className={cn(labelClass, 'block')}>
+                  {t('onboardingIndexerApiKey')}
+                </label>
+                <Input
+                  id="onboarding-indexer-apikey"
+                  type="password"
+                  value={apiKey}
+                  onChange={(event) => setApiKey(event.target.value)}
+                  className="font-mono text-base mouse:text-[13px]"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              </div>
+            ) : null}
+          </div>
 
           {error ? (
             <p role="alert" className="text-[13px] text-danger">
@@ -555,22 +734,26 @@ function IndexerStep({ status, onNext }: { status: OnboardingStatus; onNext: () 
             </p>
           ) : null}
 
-          <div className="flex items-center gap-3 pt-1">
-            <button type="submit" className={adminButtonLightClass} disabled={add.isPending}>
+          <div>
+            <button type="submit" className={primaryClass} disabled={add.isPending}>
               {t('onboardingAddIndexer')}
             </button>
           </div>
         </form>
       )}
-    </div>
+      {gate.dialog}
+    </>
   )
 }
 
-function StorageStep({ status, onNext }: { status: OnboardingStatus; onNext: () => void }) {
+function StorageStep({ status }: { status: OnboardingStatus }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const gate = useProGate()
+  const storages = useStorages()
   const [wizardOpen, setWizardOpen] = useState(false)
+  const configured = (storages.data ?? []).filter((storage) => storage.isEnabled)
+  const done = status.steps.storage.done
 
   async function refreshStorageState() {
     await Promise.all([
@@ -581,39 +764,49 @@ function StorageStep({ status, onNext }: { status: OnboardingStatus; onNext: () 
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-start gap-3">
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-glass-hover text-ink">
-            <Database className="size-5" aria-hidden="true" />
-          </span>
-          <div>
-            <h2 className="font-bold text-[19px] text-ink tracking-[-0.015em]">{t('onboardingStorageTitle')}</h2>
-            <p className="mt-1 text-[13.5px] text-ink-3 leading-relaxed">{t('onboardingStorageLead')}</p>
-          </div>
-        </div>
-        {status.steps.storage.done ? <DotLabel tone="ok">{t('onboardingStepDone')}</DotLabel> : null}
+    <>
+      <div className="mt-2">
+        <StepHeading title={t('onboardingStorageTitle')} lead={t('onboardingStorageLead')} />
       </div>
 
-      {status.steps.storage.done ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-glass p-4">
-          <div className="text-[13.5px] text-ink-2">
-            {t('onboardingStorageConfigured', {
-              count: status.steps.storage.count,
-              healthy: status.steps.storage.healthyCount,
-            })}
-          </div>
-          <button type="button" className={adminButtonLightClass} onClick={onNext}>
-            {t('onboardingNextStep')}
-            <ArrowRight className="size-3.5" aria-hidden="true" />
-          </button>
-        </div>
+      {done ? (
+        <>
+          {status.steps.storage.healthyCount > 0 ? (
+            <Caption>
+              {t('onboardingStorageConfigured', {
+                count: status.steps.storage.count,
+                healthy: status.steps.storage.healthyCount,
+              })}
+            </Caption>
+          ) : (
+            <Caption tone="warn">{t('onboardingStoragePending', { count: status.steps.storage.count })}</Caption>
+          )}
+          {configured.length > 0 ? (
+            <ConfiguredList>
+              {configured.map((storage) => (
+                <ConfiguredRow
+                  key={storage.id}
+                  icon={Database}
+                  title={storage.name}
+                  detail={storageDetail(storage, t)}
+                  tone={healthTone(storage.healthStatus)}
+                  status={healthLabel(storage.healthStatus, t)}
+                  badge={storage.isDefault ? t('defaultStorage') : undefined}
+                  onCheck={async () => {
+                    await checkStorageHealth(storage.id)
+                    await refreshStorageState()
+                  }}
+                />
+              ))}
+            </ConfiguredList>
+          ) : null}
+        </>
       ) : (
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-glass/40 p-5">
+        <div className={cn(panelClass, 'mt-6 flex flex-wrap items-center justify-between gap-4 p-4')}>
           <p className="min-w-0 flex-1 text-[13.5px] text-ink-2">{t('onboardingStorageMissing')}</p>
           <button
             type="button"
-            className={adminButtonLightClass}
+            className={cn(primaryClass, 'justify-center sm:w-auto')}
             onClick={() => {
               if (!gate.allowsMore('storages')) return
               setWizardOpen(true)
@@ -642,64 +835,34 @@ function StorageStep({ status, onNext }: { status: OnboardingStatus; onNext: () 
         onCreateError={gate.explains}
       />
       {gate.dialog}
-    </div>
+    </>
   )
 }
 
-function OptionalStep({
-  icon: Icon,
-  title,
-  description,
-  done,
-  statusText,
-  locked,
-  actionLabel,
-  actionTo,
-  onSkip,
-}: {
-  icon: typeof Database
-  title: string
-  description: string
-  done: boolean
-  statusText: string
-  locked: boolean
-  actionLabel: string
-  actionTo: string
-  onSkip?: () => void
-}) {
+function ReadyPanel() {
   const { t } = useTranslation()
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-start gap-3">
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-glass-hover text-ink">
-            <Icon className="size-5" aria-hidden="true" />
-          </span>
-          <div>
-            <h2 className="font-bold text-[19px] text-ink tracking-[-0.015em]">{title}</h2>
-            <p className="mt-1 text-[13.5px] text-ink-3 leading-relaxed">{description}</p>
-          </div>
-        </div>
-        {done ? <DotLabel tone="ok">{t('onboardingStepDone')}</DotLabel> : null}
+    <section className="flex flex-col items-center pt-10 text-center sm:pt-16">
+      <BrandMark className="size-14" />
+      <h2 className="mt-7 font-bold text-[24px] text-ink tracking-[-0.02em]">{t('onboardingReadyTitle')}</h2>
+      <p className="mt-2.5 max-w-[440px] text-[13.5px] text-ink-3 leading-relaxed">{t('onboardingReadyBody')}</p>
+      <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5">
+        <Link to="/films/discover" className={primaryClass}>
+          {t('onboardingRequestFirst')}
+          <ArrowRight aria-hidden="true" />
+        </Link>
+        <Link to="/admin" className={quietClass}>
+          {t('navAdminOverview')}
+        </Link>
       </div>
-
-      <div className="rounded-xl border border-line bg-glass/40 p-4 text-[13.5px] text-ink-2">{statusText}</div>
-
-      <div className="flex flex-wrap items-center gap-3">
-        {locked ? (
-          <p className="text-[13px] text-ink-3">{t('onboardingFinishRequiredFirst')}</p>
-        ) : (
-          <Link to={actionTo} className={adminButtonLightClass}>
-            {actionLabel}
-            <ArrowRight className="size-3.5" aria-hidden="true" />
-          </Link>
-        )}
-        {onSkip ? (
-          <button type="button" className={adminButtonClass} onClick={onSkip}>
-            {done ? t('onboardingNextStep') : t('onboardingSkipForNow')}
-          </button>
-        ) : null}
-      </div>
-    </div>
+      <ol className="mt-9 flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
+        {STEP_ORDER.map((step) => (
+          <li key={step} className="inline-flex items-center gap-1.5 text-[12.5px] text-ink-3">
+            <Check className="size-3.5 text-ready" aria-hidden="true" />
+            {t(STEP_LABEL[step])}
+          </li>
+        ))}
+      </ol>
+    </section>
   )
 }

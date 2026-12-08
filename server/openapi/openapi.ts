@@ -4589,13 +4589,12 @@ function schemas() {
     },
     OnboardingStatus: {
       type: 'object',
-      required: ['required', 'complete', 'steps'],
+      required: ['required', 'steps'],
       properties: {
         required: { type: 'boolean' },
-        complete: { type: 'boolean' },
         steps: {
           type: 'object',
-          required: ['downloader', 'indexer', 'storage', 'metadata', 'members'],
+          required: ['downloader', 'indexer', 'storage'],
           properties: {
             downloader: {
               type: 'object',
@@ -4623,24 +4622,6 @@ function schemas() {
                 done: { type: 'boolean' },
                 count: { type: 'integer', minimum: 0 },
                 healthyCount: { type: 'integer', minimum: 0 },
-              },
-              additionalProperties: false,
-            },
-            metadata: {
-              type: 'object',
-              required: ['done', 'configuredCount'],
-              properties: {
-                done: { type: 'boolean' },
-                configuredCount: { type: 'integer', minimum: 0 },
-              },
-              additionalProperties: false,
-            },
-            members: {
-              type: 'object',
-              required: ['done', 'count'],
-              properties: {
-                done: { type: 'boolean' },
-                count: { type: 'integer', minimum: 0 },
               },
               additionalProperties: false,
             },
@@ -8371,7 +8352,7 @@ function onboardingPath() {
       operationId: 'getOnboarding',
       summary: 'Read this instance’s onboarding setup progress',
       description:
-        'Reports whether onboarding is still required (while a downloader, an indexer, or a storage is missing), whether full setup is complete, and the status of each setup step.',
+        'Reports whether onboarding is still required while a downloader, an indexer, or a storage is missing, and the status of each of the three setup steps.',
       tags: ['configuration'],
       security: sessionSecurity,
       'x-local-role': 'admin',
