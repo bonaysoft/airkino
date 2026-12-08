@@ -11,7 +11,6 @@ Ask for a film, series, album or book. Airtrove fetches it into your own cloud d
 
 [![CI](https://github.com/bonaysoft/airtrove/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/bonaysoft/airtrove/actions/workflows/ci.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
-[![Downloader image](https://img.shields.io/badge/ghcr.io-airtrove--agent-2496ED?logo=docker&logoColor=white)](https://github.com/bonaysoft/airtrove/pkgs/container/airtrove-agent)
 [![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-F38020?logo=cloudflare&logoColor=white)](https://workers.cloudflare.com)
 
 [Features](#features) · [How it works](#how-it-works) · [Self-hosting](#self-hosting) · [Contributing](#contributing)
@@ -28,7 +27,7 @@ Airtrove is for a self-hoster who shares a library with a small circle of family
 | --- | --- |
 | Overseerr or Jellyseerr for requests | Requests with per-member approval policies and quotas |
 | Sonarr, Radarr and Lidarr to find, fetch and rename | Automatic fulfilment that picks a release by your rules and files it in a media-server layout |
-| qBittorrent or Transmission on a home server | A pure-outbound download node, run anywhere with no inbound ports, or the hosted download service |
+| qBittorrent or Transmission on a home server | Hosted download: download nodes run by Airtrove, with a free monthly allowance once you connect a cloud account |
 | Disks in a NAS | S3, R2, MinIO, ZPan, Google Drive or OneDrive |
 | Jellyfin, Plex or Emby to serve players | A built-in Jellyfin-compatible server, a Stremio addon, and a web player |
 
@@ -36,7 +35,7 @@ Airtrove is for a self-hoster who shares a library with a small circle of family
 
 **Discover and request.** Films, series and anime come from TMDB, music from MusicBrainz and ListenBrainz, and books from Open Library, with charts, genres, people and artist pages. A member requests what they want; a request the member's policy approves is fulfilled without anyone touching it. Following an artist, author or series tells you of new works, or requests them.
 
-**Get it into your drive.** The download node has built-in BitTorrent and HTTP engines, connects out over a WebSocket, and uploads each file straight into your storage with short-lived grants, so it never holds storage credentials. Torrent search is opt-in: a new instance has no indexer, and the administrator adds Knaben, YTS, TorrentsCSV, SubsPlease, Prowlarr or any Torznab feed. Albums that no indexer has can be fetched song by song from a music service the administrator signs in.
+**Get it into your drive.** Downloads run on hosted download nodes, so you keep no download machine running. A node uploads each file straight into your storage with short-lived grants and never holds storage credentials. If you would rather run your own, the [download node](downloader/README.md) is a Docker container that needs no inbound ports. Torrent search is opt-in: a new instance has no indexer, and the administrator adds Knaben, YTS, TorrentsCSV, SubsPlease, Prowlarr or any Torznab feed. Albums that no indexer has can be fetched song by song from a music service the administrator signs in.
 
 **An organized library.** Everything arrives identified by the title it was requested as and laid out for media servers. Several versions of a title (4K, 1080p) are kept as versions, and identical copies in different storages are one version with several locations. Films get Simplified Chinese subtitles fetched and fitted to their version, and metadata is refreshed in the background.
 
@@ -60,7 +59,7 @@ flowchart LR
     W --- R2
   end
   P["Browser · Jellyfin players · Stremio"] --> W
-  N["Download node<br/>(Docker, anywhere)"] -- "outbound WebSocket" --> W
+  N["Hosted download node"] -- "outbound WebSocket" --> W
   N -- "direct upload" --> S[("Your cloud drive<br/>S3 · ZPan · Google Drive · OneDrive")]
   P -- "short-lived link" --> S
   W -- "metadata" --> M["AirMeta or TMDB, MusicBrainz, Open Library…"]
@@ -72,7 +71,7 @@ Public metadata comes through [AirMeta](https://airmeta.tftt.cc), which needs no
 
 ## Self-hosting
 
-You need a Cloudflare account, a cloud drive Airtrove can write to, and somewhere to run a Docker container for the download node, unless you use hosted download. Building needs Node.js 24 and pnpm 10.
+You need a Cloudflare account and a cloud drive Airtrove can write to. Building needs Node.js 24 and pnpm 10.
 
 ### 1. Deploy the Worker
 
@@ -101,29 +100,14 @@ Open the instance. The first visit creates the administrator account. Then, in A
 1. **Metadata**: use the AirMeta proxy, or connect a provider directly with your own key.
 2. **Storages**: add an S3-compatible bucket, a ZPan workspace, a Google Drive or a OneDrive, and check that its health check passes.
 3. **Indexing**: add an indexer. None is enabled by default.
-4. **Downloads**: add a download node, or connect the instance to the cloud to use hosted download.
+4. **License**: choose **Connect account** and approve the code in your cloud account. The instance then gets hosted download, switched on, with nothing more to set up.
 5. **Users**: add family and friends.
 
 Password-reset and notification mail goes out through [Cloudflare Email Service](https://developers.cloudflare.com/email-service/): onboard your sending domain, then set the sender address in Admin › Instance. [Accounts](docs/accounts.md) covers account settings and upgrading an instance from external OIDC.
 
-### 3. Start a download node
-
-Adding a node shows a join token that works once within 24 hours. Run the node on any machine with outbound internet access:
-
-```bash
-docker run -d \
-  --name downloader \
-  --restart unless-stopped \
-  -e JOIN_TOKENS='https://<your-instance-host>#<join-code>' \
-  -v downloader-data:/data \
-  ghcr.io/bonaysoft/airtrove-agent:latest
-```
-
-Every option, seeding, and a Compose file are in [downloader/README.md](downloader/README.md).
-
 ### Editions
 
-The Community edition is free and limits scale: one storage, one own download node, five members, one indexer and one notification channel. Pro, a license bought in the cloud and synced to the instance, lifts those limits and adds request quotas, automatic upgrades and machine-translated subtitles.
+The Community edition is free and limits scale: one storage, five members, one indexer and one notification channel. Pro, a license bought in the cloud and synced to the instance, lifts those limits and adds request quotas, automatic upgrades and machine-translated subtitles.
 
 ## API
 
