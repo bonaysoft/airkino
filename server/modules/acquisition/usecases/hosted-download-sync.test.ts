@@ -116,6 +116,7 @@ function setup(
         license: state.license,
       }
     }),
+    fetchCertificateImage: vi.fn(async () => ({ status: 'not-modified' as const })),
     attach: vi.fn(
       async (..._args: unknown[]): Promise<HostedAttachment> => ({ attachmentId: 'att_1', status: 'pending' as const }),
     ),

@@ -51,7 +51,38 @@ describe('The cloud gateway', () => {
 
     fake.grant(instanceId)
     const { license } = await cloud.sync(key, INPUT)
-    expect(license).toMatchObject({ edition: 'pro', entitlements: ['pro'], certificate: expect.any(String) })
+    expect(license).toMatchObject({
+      edition: 'pro',
+      entitlements: ['pro'],
+      certificate: expect.any(String),
+      certificateImage: {
+        url: expect.stringMatching(/^https:\/\/cloud\.test\/v1\/licenses\/.+\/certificate-image$/u),
+        sha256: expect.stringMatching(/^[0-9a-f]{64}$/u),
+      },
+    })
+    const certUrl = license?.certificateImage?.url ?? ''
+    const certSha = license?.certificateImage?.sha256 ?? ''
+    const fetched = await cloud.fetchCertificateImage(key, certUrl)
+    expect(fetched).toEqual({
+      status: 'ok',
+      svg: expect.stringContaining('<svg'),
+      sha256: certSha,
+    })
+    expect(await cloud.fetchCertificateImage(key, certUrl, certSha)).toEqual({ status: 'not-modified' })
+
+    const unreachable = createCloud(ORIGIN, async () => {
+      throw new TypeError('offline')
+    })
+    await expect(unreachable.fetchCertificateImage(key, certUrl)).rejects.toBeInstanceOf(CloudUnavailableError)
+
+    const unauthorized = createCloud(ORIGIN, async () => new Response(null, { status: 401 }))
+    await expect(unauthorized.fetchCertificateImage(key, certUrl)).rejects.toBeInstanceOf(CloudUnauthorizedError)
+
+    const serverError = createCloud(
+      ORIGIN,
+      async () => new Response('boom', { status: 503, statusText: 'Unavailable' }),
+    )
+    await expect(serverError.fetchCertificateImage(key, certUrl)).rejects.toBeInstanceOf(CloudUnavailableError)
 
     const attachment = await cloud.attach(key, `${fake.serviceEndpoint}/`, {
       ...INPUT,

@@ -147,15 +147,24 @@ export function createFakeCloud({ origin, clock = Date.now, schedulingDelayMs = 
     return limits ? [{ key: HOSTED_DOWNLOAD, endpoint: serviceEndpoint, limits }] : []
   }
 
+  async function certificateImageOf(license: FakeLicense) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="500" viewBox="0 0 360 500"><rect width="360" height="500" rx="14" fill="#ffffff"/><text x="180" y="250" text-anchor="middle" font-size="16" fill="#1c1917">${license.edition.toUpperCase()} ${license.id}</text></svg>`
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(svg))
+    const sha256 = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+    return { svg, sha256, url: `${origin}/v1/licenses/${encodeURIComponent(license.id)}/certificate-image` }
+  }
+
   async function licenseOf(instance: Instance) {
     if (!instance.license) return null
     const { privateKey } = await signingKey
+    const image = await certificateImageOf(instance.license)
     const certificate = await new SignJWT({
       license_id: instance.license.id,
       product_line: instance.productLine,
       instance_url: instance.instanceUrl,
       edition: instance.license.edition,
       entitlements: instance.license.entitlements,
+      certificate_image_sha256: image.sha256,
       cnf: { jkt: instance.keyThumbprint },
     })
       .setProtectedHeader({ typ: 'license+jwt', alg: 'EdDSA', kid: 'fake-cloud-1' })
@@ -172,6 +181,7 @@ export function createFakeCloud({ origin, clock = Date.now, schedulingDelayMs = 
       limits: instance.license.limits ?? {},
       refreshAfter: new Date(clock() + 6 * 3600_000).toISOString(),
       certificate,
+      certificateImage: { url: image.url, sha256: image.sha256 },
     }
   }
 
@@ -440,6 +450,32 @@ export function createFakeCloud({ origin, clock = Date.now, schedulingDelayMs = 
       if (typeof body.instanceUrl === 'string') instance.instanceUrl = body.instanceUrl
       if (typeof body.version === 'string') instance.version = body.version
       return json(await synced(instance))
+    }
+
+    const certImageRoute =
+      request.method === 'GET' ? url.pathname.match(/^\/v1\/licenses\/([^/]+)\/certificate-image$/u) : null
+    if (certImageRoute) {
+      const thumbprint = await verifyProof(request)
+      if (thumbprint instanceof Response) return thumbprint
+      const instance = byThumbprint(thumbprint)
+      if (!instance) return problem(401, 'unregistered-instance', 'The instance key is not registered.')
+      const licenseId = decodeURIComponent(certImageRoute[1] ?? '')
+      if (!instance.license || instance.license.id !== licenseId) {
+        return problem(404, 'not-found', 'License certificate image not found.')
+      }
+      const { svg, sha256 } = await certificateImageOf(instance.license)
+      const etag = `"${sha256}"`
+      if (request.headers.get('If-None-Match') === etag) {
+        return new Response(null, { status: 304, headers: { ETag: etag } })
+      }
+      return new Response(svg, {
+        status: 200,
+        headers: {
+          'Content-Type': 'image/svg+xml',
+          ETag: etag,
+          'Cache-Control': 'private, no-cache, no-transform',
+        },
+      })
     }
 
     if (route === 'POST /v1/hosted-download/attachments') {

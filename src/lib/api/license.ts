@@ -25,3 +25,7 @@ export async function startLicenseClaim() {
     method: 'POST',
   })
 }
+
+export function licenseCertificateImageUrl(sha256: string): string {
+  return `/api/license/certificate-image?v=${encodeURIComponent(sha256)}`
+}

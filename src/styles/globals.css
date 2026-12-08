@@ -484,4 +484,183 @@ a:focus-visible {
       radial-gradient(420px 160px at 0% 100%, color-mix(in srgb, var(--pro) 9%, transparent), transparent 70%),
       color-mix(in srgb, var(--pro) 3%, transparent);
   }
+  .site-cert-trigger {
+    border-color: color-mix(in srgb, var(--pro) 40%, transparent);
+    background: color-mix(in srgb, var(--pro) 12%, transparent);
+    color: var(--pro);
+  }
+  .site-cert-trigger:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--pro) 62%, transparent);
+    background: color-mix(in srgb, var(--pro) 20%, transparent);
+    color: var(--pro);
+  }
+
+  /* License certificate 3D spinning fly-out card. */
+  .cert-backdrop {
+    background:
+      radial-gradient(560px 560px at 50% 46%, color-mix(in srgb, var(--pro) 18%, transparent), transparent 68%),
+      rgba(8, 7, 6, 0.78);
+    backdrop-filter: blur(12px);
+    animation: certBackdropIn 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+  .cert-backdrop[data-closing='true'] {
+    animation: certBackdropOut 260ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  }
+  .cert-stage {
+    perspective: 1400px;
+  }
+  .cert-flyout {
+    transform-style: preserve-3d;
+    will-change: transform, opacity;
+    animation: certFlyIn 920ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+  .cert-flyout[data-closing='true'] {
+    animation: certFlyOut 280ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  }
+  .cert-card-body {
+    transform-style: preserve-3d;
+    transform: rotateX(var(--tilt-x, 0deg)) rotateY(calc(var(--tilt-y, 0deg) + var(--flip-y, 0deg)));
+    transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform;
+  }
+  .cert-card-body[data-tilting='true'] {
+    transition: transform 90ms linear;
+  }
+  .cert-card-face {
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    border-radius: 20px;
+    padding: 3px;
+    background: linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--pro) 78%, #ffffff 22%) 0%,
+      color-mix(in srgb, var(--pro) 34%, transparent) 38%,
+      rgba(255, 255, 255, 0.14) 68%,
+      color-mix(in srgb, var(--pro) 64%, #ffffff 12%) 100%
+    );
+    box-shadow:
+      0 32px 72px -18px rgba(0, 0, 0, 0.78),
+      0 0 0 1px color-mix(in srgb, var(--pro) 22%, transparent),
+      0 0 48px -12px color-mix(in srgb, var(--pro) 34%, transparent);
+  }
+  .cert-card-back {
+    transform: rotateY(180deg);
+  }
+  .cert-card-glare {
+    background: radial-gradient(
+      circle 260px at var(--glare-x, 50%) var(--glare-y, 20%),
+      rgba(255, 255, 255, 0.34) 0%,
+      rgba(255, 248, 224, 0.1) 34%,
+      transparent 70%
+    );
+    mix-blend-mode: overlay;
+    transition: opacity 220ms ease;
+  }
+  .cert-card-sheen {
+    background: linear-gradient(
+      115deg,
+      transparent 28%,
+      rgba(255, 255, 255, 0.28) 46%,
+      rgba(255, 245, 214, 0.12) 54%,
+      transparent 68%
+    );
+    animation: certSheenSweep 1150ms cubic-bezier(0.22, 1, 0.36, 1) 420ms both;
+  }
+  .cert-controls {
+    animation: certControlsIn 340ms cubic-bezier(0.22, 1, 0.36, 1) 280ms both;
+  }
+  .cert-controls[data-closing='true'] {
+    animation: certBackdropOut 180ms ease forwards;
+  }
+
+  @keyframes certBackdropIn {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes certBackdropOut {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes certFlyIn {
+    0% {
+      opacity: 0;
+      transform: translate3d(0, 120px, -420px) scale(0.32) rotateY(-540deg) rotateX(22deg) rotateZ(-14deg);
+    }
+    55% {
+      opacity: 1;
+    }
+    76% {
+      transform: translate3d(0, -10px, 28px) scale(1.035) rotateY(16deg) rotateX(-4deg) rotateZ(1.5deg);
+    }
+    90% {
+      transform: translate3d(0, 3px, 0) scale(0.995) rotateY(-4deg) rotateX(1deg) rotateZ(-0.4deg);
+    }
+    100% {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1) rotateY(0deg) rotateX(0deg) rotateZ(0deg);
+    }
+  }
+  @keyframes certFlyOut {
+    0% {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1) rotateY(0deg) rotateX(0deg);
+    }
+    100% {
+      opacity: 0;
+      transform: translate3d(0, 72px, -280px) scale(0.55) rotateY(180deg) rotateX(14deg);
+    }
+  }
+  @keyframes certSheenSweep {
+    0% {
+      opacity: 0;
+      transform: translateX(-110%);
+    }
+    25% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+      transform: translateX(115%);
+    }
+  }
+  @keyframes certControlsIn {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cert-flyout {
+      animation: certReducedIn 200ms ease-out forwards;
+    }
+    .cert-flyout[data-closing='true'] {
+      animation: certBackdropOut 150ms ease-in forwards;
+    }
+    .cert-card-sheen {
+      animation: none;
+      opacity: 0;
+    }
+    @keyframes certReducedIn {
+      from {
+        opacity: 0;
+        transform: scale(0.96);
+      }
+      to {
+        opacity: 1;
+        transform: scale(1);
+      }
+    }
+  }
 }

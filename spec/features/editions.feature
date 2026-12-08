@@ -41,3 +41,10 @@ Feature: Editions
     Given a Community instance with three members
     When an administrator opens Users
     Then the count reads "3 / 5", and on Pro it reads only the number
+
+  @editions/license-certificate-card @web
+  Scenario: Admin › Site opens the synced license certificate as a flippable card
+    Given a Pro instance whose license sync carried a certificate image
+    When an administrator opens Admin › Site and chooses View certificate
+    Then the synced certificate image opens in a modal card that can be flipped and closed
+    And when no certificate image is synced, the View certificate button is not shown
