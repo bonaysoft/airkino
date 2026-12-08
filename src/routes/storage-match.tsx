@@ -237,7 +237,7 @@ function VideoMatchPanel({ file, onResolved }: { file: StorageScanFile; onResolv
           placeholder={t('matchSearchPlaceholder')}
           aria-label={t('matchSearchPlaceholder')}
           enterKeyHint="search"
-          className="h-9 min-w-[200px] flex-1 rounded-[9px] border border-line bg-ground/50 px-3 font-medium text-[14px] text-ink outline-none placeholder:text-ink-3 focus-visible:border-ink/35"
+          className="h-9 min-w-[200px] flex-1 rounded-[9px] border border-line bg-ground/50 px-3 font-medium text-base mouse:text-[14px] text-ink outline-none placeholder:text-ink-3 focus-visible:border-ink/35"
         />
       </form>
       {kind === 'tv' ? (
@@ -447,7 +447,7 @@ function CatalogMatchPanel({
           placeholder={t(`matchSearchPlaceholder_${kind}`)}
           aria-label={t(`matchSearchPlaceholder_${kind}`)}
           enterKeyHint="search"
-          className="h-9 min-w-[200px] flex-1 rounded-[9px] border border-line bg-ground/50 px-3 font-medium text-[14px] text-ink outline-none placeholder:text-ink-3 focus-visible:border-ink/35"
+          className="h-9 min-w-[200px] flex-1 rounded-[9px] border border-line bg-ground/50 px-3 font-medium text-base mouse:text-[14px] text-ink outline-none placeholder:text-ink-3 focus-visible:border-ink/35"
         />
       </form>
       {kind === 'album' || AUDIOBOOK_PART.test(file.name) ? (

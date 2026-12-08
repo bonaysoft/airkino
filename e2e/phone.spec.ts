@@ -44,5 +44,10 @@ for (const screen of SCREENS) {
     await page.getByRole('button', { name: 'Telegram', exact: true }).click()
     await expect(page.getByRole('textbox', { name: 'Name' })).toBeVisible()
     expect(await smallFields(page), "fields in a channel's form").toEqual([])
+
+    await page.context().clearCookies()
+    await page.goto('/login')
+    await expect(page.getByRole('textbox', { name: 'Email' })).toBeVisible()
+    expect(await smallFields(page), 'fields on the sign-in page').toEqual([])
   })
 }

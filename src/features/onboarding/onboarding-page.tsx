@@ -526,7 +526,7 @@ function IndexerStep({ status, onNext }: { status: OnboardingStatus; onNext: () 
               type="url"
               value={endpoint}
               onChange={(event) => setEndpoint(event.target.value)}
-              className="font-mono text-[13px]"
+              className="font-mono text-base mouse:text-[13px]"
               autoComplete="off"
               spellCheck={false}
             />
@@ -542,7 +542,7 @@ function IndexerStep({ status, onNext }: { status: OnboardingStatus; onNext: () 
                 type="password"
                 value={apiKey}
                 onChange={(event) => setApiKey(event.target.value)}
-                className="font-mono text-[13px]"
+                className="font-mono text-base mouse:text-[13px]"
                 autoComplete="off"
                 spellCheck={false}
               />

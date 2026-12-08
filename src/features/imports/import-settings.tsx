@@ -205,7 +205,7 @@ function PolicySelect({
         value={value}
         disabled={disabled}
         onChange={(event) => onChange(event.target.value as ImportPolicy)}
-        className="h-[38px] cursor-pointer appearance-none rounded-[10px] border border-line bg-ground/50 pr-9 pl-3.5 font-medium text-[14px] text-ink-2 outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-40"
+        className="h-[38px] cursor-pointer appearance-none rounded-[10px] border border-line bg-ground/50 pr-9 pl-3.5 font-medium text-base mouse:text-[14px] text-ink-2 outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-40"
       >
         {POLICIES.map((policy) => (
           <option key={policy} value={policy}>
