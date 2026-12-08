@@ -10,6 +10,7 @@ import { registerMediaRoutes } from './media'
 import { registerMemberRoutes } from './members'
 import { registerMusicRoutes } from './music'
 import { registerNodeTaskRoutes } from './node-tasks'
+import { registerOnboardingRoutes } from './onboarding'
 import { registerSearchRoutes } from './search'
 import { registerStremioAddonRoutes, registerStremioSettingsRoutes } from './stremio'
 
@@ -35,5 +36,6 @@ export const availabilityRoutes = routesOf(registerAvailabilityRoutes)
 export const nodeTaskRoutes = routesOf(registerNodeTaskRoutes)
 export const memberRoutes = routesOf(registerMemberRoutes)
 export const editionRoutes = routesOf(registerEditionRoutes)
+export const onboardingRoutes = routesOf(registerOnboardingRoutes)
 export const stremioSettingsRoutes = routesOf(registerStremioSettingsRoutes)
 export const stremioAddonRoutes = routesOf(registerStremioAddonRoutes)

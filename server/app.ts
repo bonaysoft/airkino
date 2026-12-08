@@ -81,6 +81,7 @@ import {
   memberRoutes,
   musicPageRoutes,
   nodeTaskRoutes,
+  onboardingRoutes,
   searchRoutes,
   signInBackdropRoutes,
   stremioAddonRoutes,
@@ -181,6 +182,7 @@ routes.route('/', notificationRoutes)
 routes.route('/', downloaderRoutes)
 routes.route('/', licenseRoutes)
 routes.route('/', editionRoutes)
+routes.route('/', onboardingRoutes)
 routes.route('/', instanceSettingsRoutes)
 routes.route('/', storageRoutes)
 routes.route('/', requestDownloadRoutes)

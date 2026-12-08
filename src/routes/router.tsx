@@ -28,6 +28,7 @@ import { MediaSourcesPage } from '@/routes/media-sources'
 import { MusicLibraryPage, MusicSavedPage } from '@/routes/music'
 import { MusicAlbumAddress, MusicArtistAddress, MusicEditionAddress, MusicSongAddress } from '@/routes/music-addresses'
 import { MusicDiscoverPage } from '@/routes/music-discover'
+import { OnboardingPage } from '@/routes/onboarding'
 import { PersonCreditsPage } from '@/routes/person-credits'
 import { PlaylistPage } from '@/routes/playlist-page'
 import { PlaylistsPage } from '@/routes/playlists'
@@ -47,6 +48,14 @@ export const appRoutes: RouteObject[] = [
       { path: 'login', element: null },
       { path: 'forgot-password', element: null },
       { path: 'reset-password', element: null },
+      {
+        path: 'onboarding',
+        element: (
+          <AdminRoute>
+            <OnboardingPage />
+          </AdminRoute>
+        ),
+      },
       {
         path: 'watch/movie/:id',
         element: <WatchMoviePage />,

@@ -84,13 +84,9 @@ No secret is required: the instance secret is generated on first use and kept in
 
 ### 2. Set up the instance
 
-Open the Worker's address as soon as it is deployed, because whoever visits first creates the administrator account. That visit's address becomes the site's, which Admin › Instance can change. Then, in Admin:
+Open the Worker's address as soon as it is deployed, because whoever visits first creates the administrator account. That visit's address becomes the site's, which Admin › Instance can change.
 
-1. **Metadata**: use the AirMeta proxy, or connect a provider directly with your own key.
-2. **Storages**: add an S3-compatible bucket, a ZPan workspace, a Google Drive or a OneDrive, and check that its health check passes.
-3. **Indexing**: add an indexer. None is enabled by default.
-4. **License**: choose **Connect account** and approve the code in your cloud account. The instance then gets hosted download, switched on, with nothing more to set up.
-5. **Users**: add family and friends.
+After creating the administrator, follow the onboarding page: connect a cloud account to switch on the official hosted downloader (or join a self-hosted download node) and add an indexer, then finish setting up storage, metadata sources, and members.
 
 Password-reset and notification mail goes out through [Cloudflare Email Service](https://developers.cloudflare.com/email-service/): onboard your sending domain, then set the sender address in Admin › Instance. [Accounts](docs/accounts.md) covers account settings and upgrading an instance from external OIDC.
 

@@ -13,7 +13,7 @@ Feature: Authentication & access
   Scenario: A fresh instance opens on creating its administrator
     Given an instance without any account
     When a visitor opens it and creates the administrator account
-    Then they are signed in as the administrator and land on the admin overview
+    Then they are signed in as the administrator and land on the onboarding page
 
   @auth/setup-once @api
   Scenario: The administrator can be created only once

@@ -3,7 +3,6 @@ import { KeyRound } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { ADMIN_OVERVIEW_PATH } from '@/components/app-shell/navigation'
 import { authClient } from '@/lib/auth-client'
 import { AuthRequestError, chooseOwnPassword, sessionQueryKey, setUpAdministrator } from '@/lib/identity'
 import { AuthField, AuthFoot, AuthForm, AuthLayout, AuthNotice, PasswordMeter, SubmitButton } from './auth-layout'
@@ -293,7 +292,7 @@ export function SetupPage() {
     setPending(true)
     try {
       await setUpAdministrator(account)
-      navigate(ADMIN_OVERVIEW_PATH, { replace: true })
+      navigate('/onboarding', { replace: true })
       await refreshSession()
     } catch (failure) {
       if (failure instanceof AuthRequestError && failure.status === 409) await refreshSession()

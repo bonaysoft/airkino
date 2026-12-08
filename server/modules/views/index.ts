@@ -9,6 +9,7 @@ export {
   memberRoutes,
   musicPageRoutes,
   nodeTaskRoutes,
+  onboardingRoutes,
   searchRoutes,
   stremioAddonRoutes,
   stremioSettingsRoutes,

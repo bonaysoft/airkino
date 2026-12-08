@@ -14,7 +14,7 @@ export function useLicenseRefresh() {
   const queryClient = useQueryClient()
   return useCallback(async () => {
     await Promise.all(
-      [queryKeys.edition, queryKeys.license, queryKeys.downloaders].map((queryKey) =>
+      [queryKeys.edition, queryKeys.license, queryKeys.downloaders, queryKeys.onboarding].map((queryKey) =>
         queryClient.invalidateQueries({ queryKey }),
       ),
     )

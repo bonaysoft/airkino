@@ -39,6 +39,7 @@ export const queryKeys = {
   license: ['license'] as const,
   licenseClaim: (userCode: string) => ['license-claim', userCode] as const,
   edition: ['edition'] as const,
+  onboarding: ['onboarding'] as const,
   instanceSettings: ['instance-settings'] as const,
   storages: ['storages'] as const,
   storageScans: ['storage-scans'] as const,

@@ -1,6 +1,7 @@
 import type { BrowserContext, Page } from '@playwright/test'
+import { fakeCloudListeners } from '../scripts/fake-cloud/server'
 import { E2E_ADMIN } from './support/auth'
-import { expect, test } from './support/test'
+import { completeOnboarding, expect, test } from './support/test'
 
 test.use({ freshInstance: true })
 
@@ -48,9 +49,10 @@ async function addAuthenticator(page: Page, context: BrowserContext) {
   })
 }
 
-test('a fresh instance opens on creating its administrator, whose session outlives a reload [spec: auth/first-run-setup, auth/session-persists]', async ({
+test('a fresh instance opens on creating its administrator, stays in onboarding until downloader and indexer are set, and outlives a reload [spec: auth/first-run-setup, auth/session-persists, instance/onboarding-required-until-ready]', async ({
   page,
   context,
+  stack,
 }) => {
   await page.goto('/library')
   await expect(page.getByRole('heading', { name: 'Create the administrator account' })).toBeVisible()
@@ -58,15 +60,41 @@ test('a fresh instance opens on creating its administrator, whose session outliv
   await page.getByLabel('Email').fill(E2E_ADMIN.email)
   await page.getByLabel('Password', { exact: true }).fill(E2E_ADMIN.password)
   await page.getByRole('button', { name: 'Create and continue' }).click()
-  await expect(page).toHaveURL((url) => url.pathname === '/admin')
-  const architecture = page.getByRole('figure', { name: 'System architecture' }).getByRole('link', { name: /Users/ })
-  await expect(architecture).toBeVisible()
+  await expect(page).toHaveURL((url) => url.pathname === '/onboarding')
+  await expect(page.getByRole('heading', { name: 'Set up Airtrove' })).toBeVisible()
   const sessionCookie = (await context.cookies()).find((cookie) => cookie.name === '__Secure-app.session_token')
   expect(sessionCookie).toMatchObject({ httpOnly: true, secure: true, sameSite: 'Lax', path: '/' })
 
   await page.reload()
+  await expect(page).toHaveURL((url) => url.pathname === '/onboarding')
+
+  await page.goto('/films/discover')
+  await expect(page).toHaveURL((url) => url.pathname === '/onboarding')
+
+  const fake = fakeCloudListeners(`http://localhost:${stack.cloud.port}`)
+  const release = stack.cloud.lend(fake.request, fake.upgrade)
+  try {
+    await page.getByRole('button', { name: 'Connect cloud account' }).click()
+    const userCode = await page.locator('output').first().textContent()
+    expect(userCode).toBeTruthy()
+    fake.cloud.approveClaim((userCode ?? '').trim(), { id: 'e2e_account', name: 'E2E Account' })
+    await expect(page.getByText('Official hosted downloader is active.')).toBeVisible({ timeout: 15_000 })
+  } finally {
+    fake.close()
+    await release()
+  }
+
+  await page.goto('/admin')
+  await expect(page).toHaveURL((url) => url.pathname === '/onboarding')
+
+  await page.getByRole('button', { name: 'Add indexer' }).click()
+  await expect(page.getByText('Your instance is ready')).toBeVisible()
+
+  await page.getByRole('link', { name: 'Overview' }).first().click()
   await expect(page).toHaveURL((url) => url.pathname === '/admin')
-  await expect(architecture).toBeVisible()
+  await expect(
+    page.getByRole('figure', { name: 'System architecture' }).getByRole('link', { name: /Users/ }),
+  ).toBeVisible()
 })
 
 test('an administrator adds a passkey, signs out, is sent to sign in, and signs in with it [spec: auth/sign-in-passkey, auth/sign-out, auth/login-redirect]', async ({
@@ -76,6 +104,7 @@ test('an administrator adds a passkey, signs out, is sent to sign in, and signs 
 }) => {
   await addAuthenticator(page, context)
   await signInAsAdmin(page, stack.origin)
+  await completeOnboarding(page.request, stack.cloud)
   await page.goto('/settings')
   await page.getByRole('button', { name: 'Add', exact: true }).click()
   await expect(page.getByText('Passkey added')).toBeVisible()
@@ -96,6 +125,7 @@ test('an administrator adds a member, who replaces the initial password at first
   stack,
 }) => {
   await signInAsAdmin(page, stack.origin)
+  await completeOnboarding(page.request, stack.cloud)
   await page.goto('/admin/users')
   await page.getByRole('button', { name: 'Add member' }).click()
   const dialog = page.getByRole('dialog')
