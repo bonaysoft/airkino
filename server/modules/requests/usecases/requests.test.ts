@@ -334,8 +334,8 @@ describe('requests', () => {
     expect(deps.events.publish).toHaveBeenCalledWith({ name: 'request.withdrawn', payload: { requestId: gone.id } })
   })
 
-  it('an administrator fulfils only an approved request, with a release for its item [spec: requests/fulfil]', async () => {
-    const { deps } = createDeps()
+  it('an administrator fulfils only an approved request that is not already downloading, with a release for its item [spec: requests/fulfil]', async () => {
+    const { deps, requestsRepo } = createDeps()
     const request = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:1' })
     const release = { mediaKey: 'tmdb:movie:1', title: 'Film.2024.1080p' }
 
@@ -352,6 +352,9 @@ describe('requests', () => {
     await expect(assertRequestFulfillable(deps, admin, crypto.randomUUID(), release)).rejects.toBeInstanceOf(
       ResourceNotFoundError,
     )
+    requestsRepo.store.addDownload(request.id, { id: 'download-1', status: 'running' })
+    await expect(assertRequestFulfillable(deps, admin, request.id, release)).rejects.toThrow('already downloading')
+    requestsRepo.store.addDownload(request.id, { id: 'download-2', status: 'failed' })
     await assertRequestFulfillable(deps, admin, request.id, release)
   })
 
