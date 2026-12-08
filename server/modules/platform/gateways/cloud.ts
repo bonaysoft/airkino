@@ -23,6 +23,7 @@ const licenseSchema = z.object({
   limits: z.record(z.string(), z.number()).default({}),
   refreshAfter: z.string().optional(),
   certificate: z.string().optional(),
+  certificateImage: z.object({ url: z.string().url(), sha256: z.string().min(1) }).optional(),
 })
 
 const registrationSchema = z.object({ instanceId: z.string().min(1) })
@@ -139,6 +140,31 @@ export function createCloud(origin: string, fetchImpl: typeof fetch = (input, in
 
     async sync(key, input) {
       return parse(syncSchema, await send(key, 'POST', `${origin}/v1/license/sync`, input), 'license sync')
+    },
+
+    async fetchCertificateImage(key, url, etag) {
+      const headers = new Headers({
+        Accept: 'image/svg+xml',
+        DPoP: await signInstanceProof(key.privateJwk, 'GET', url),
+      })
+      if (etag) headers.set('If-None-Match', `"${etag}"`)
+      let response: Response
+      try {
+        response = await fetchImpl(url, { method: 'GET', headers })
+      } catch (cause) {
+        throw new CloudUnavailableError(`The cloud could not be reached at ${url}.`, { cause })
+      }
+      if (response.status === 304) return { status: 'not-modified' }
+      if (response.status === 401) {
+        throw new CloudUnauthorizedError('The cloud rejected the instance key for the certificate image.')
+      }
+      if (!response.ok) {
+        throw new CloudUnavailableError(`The cloud answered ${response.status} at ${url}: ${response.statusText}`)
+      }
+      const svg = await response.text()
+      const rawEtag = response.headers.get('ETag')
+      const sha256 = rawEtag ? rawEtag.replace(/^W\//u, '').replace(/^"|"$/gu, '') || null : null
+      return { status: 'ok', svg, sha256 }
     },
 
     async attach(key, serviceEndpoint, input) {

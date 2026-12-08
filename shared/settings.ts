@@ -49,6 +49,16 @@ export interface CloudService {
   limits: Record<string, number>
 }
 
+export interface CloudCertificateImageRef {
+  url: string
+  sha256: string
+}
+
+export interface LicenseCertificateImage {
+  sha256: string
+  svg: string
+}
+
 export interface CloudLicense {
   id: string
   edition: string
@@ -57,6 +67,7 @@ export interface CloudLicense {
   limits: Record<string, number>
   refreshAfter?: string
   certificate?: string
+  certificateImage?: CloudCertificateImageRef
 }
 
 export interface CloudRegistration {
@@ -93,6 +104,7 @@ export interface SiteSettingValues {
   notification_routes: NotificationRoute[]
   cloud_registration: CloudRegistration
   cloud_registration_key: CloudRegistrationKey
+  license_certificate_image: LicenseCertificateImage
 }
 
 export type SiteSettingKey = keyof SiteSettingValues
@@ -155,6 +167,7 @@ export const siteSettingSchemas: { [K in SiteSettingKey]: z.ZodType<SiteSettingV
         limits: stringRecord(z.number()),
         refreshAfter: z.string().optional(),
         certificate: z.string().optional(),
+        certificateImage: z.object({ url: z.string().url(), sha256: z.string().min(1) }).optional(),
       })
       .nullable(),
     account: z.object({ id: z.string(), name: z.string() }).nullable(),
@@ -172,6 +185,10 @@ export const siteSettingSchemas: { [K in SiteSettingKey]: z.ZodType<SiteSettingV
   cloud_registration_key: z.object({
     privateJwk: z.custom<JsonWebKey>((value) => typeof value === 'object' && value !== null),
     thumbprint: z.string().min(1),
+  }),
+  license_certificate_image: z.object({
+    sha256: z.string().min(1),
+    svg: z.string().min(1),
   }),
 }
 

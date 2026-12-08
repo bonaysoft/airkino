@@ -3,7 +3,7 @@ import type { InstanceSettings, InstanceSettingsPatch, InstanceVersion } from '@
 import { SYNC_FORK_DOCS_URL } from '@shared/version'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
-import { ArrowDown, ArrowUp, ArrowUpRight, Minus, Plus, Star } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpRight, Award, Minus, Plus, Star } from 'lucide-react'
 import { type FormEvent, type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -14,6 +14,7 @@ import { BrandMark } from '@/components/app-shell/app-sidebar'
 import { dateLocale } from '@/components/requests/request-status'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
+import { CertificateCardModal } from '@/features/license/certificate-card-modal'
 import { PendingClaim, useCloudClaim, useLicenseSync } from '@/features/license/cloud-account'
 import { useEdition } from '@/features/license/pro-gate'
 import { useInstanceVersion } from '@/hooks/use-instance-version'
@@ -113,8 +114,10 @@ function ProCrest() {
 function EditionCard({ summary, version }: { summary: EditionSummary; version?: InstanceVersion }) {
   const { t, i18n } = useTranslation()
   const sync = useLicenseSync()
+  const [certificateOpen, setCertificateOpen] = useState(false)
   const account = summary.account
   const isPro = summary.edition === 'pro'
+  const certificateSha = summary.license?.certificateImageSha256 ?? null
   const { claim, clearClaim, start } = useCloudClaim(Boolean(account))
   const full = summary.usage.filter((item) => item.max !== null && item.used >= item.max).length
   const synced = summary.license?.syncedAt
@@ -173,6 +176,16 @@ function EditionCard({ summary, version }: { summary: EditionSummary; version?: 
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {certificateSha && summary.license ? (
+            <button
+              type="button"
+              className={cn(adminButtonClass, 'site-cert-trigger')}
+              onClick={() => setCertificateOpen(true)}
+            >
+              <Award aria-hidden="true" />
+              {t('siteViewCertificate')}
+            </button>
+          ) : null}
           {account ? (
             <>
               <button
@@ -217,6 +230,17 @@ function EditionCard({ summary, version }: { summary: EditionSummary; version?: 
       </ul>
 
       {isPro ? null : <ProOffer summary={summary} />}
+
+      {certificateSha && summary.license ? (
+        <CertificateCardModal
+          open={certificateOpen}
+          onOpenChange={setCertificateOpen}
+          edition={summary.license.edition}
+          licenseId={summary.license.id}
+          certificateImageSha256={certificateSha}
+          accountName={account?.name}
+        />
+      ) : null}
     </section>
   )
 }

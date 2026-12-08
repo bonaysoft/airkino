@@ -55,6 +55,7 @@ async function edition(testEnv: Cloudflare.Env, cookie: string) {
   expect(response.status).toBe(200)
   return (await response.json()) as {
     edition: string
+    license: { id: string; edition: string; syncedAt: string | null; certificateImageSha256?: string | null } | null
     usage: Array<{ limit: string; used: number; max: number | null }>
     hostedDownload: { usedBytes: number; downloadedBytes: number; uploadedBytes: number; allowanceBytes: number | null }
   }
@@ -261,5 +262,31 @@ describe('editions (ADR 0011)', () => {
     const { cookie } = await createUser('user')
     expect((await apiFetch(env, '/api/edition', { cookie })).status).toBe(403)
     expect((await apiFetch(env, '/api/license/claims', { method: 'POST', cookie })).status).toBe(403)
+    expect((await apiFetch(env, '/api/license/certificate-image', { cookie })).status).toBe(403)
+  })
+
+  it('syncs and serves the license certificate SVG with ETag caching', async () => {
+    const h = withCloud()
+    const { cookie } = await createUser('admin')
+    const { instanceId } = await sync(h.env, cookie)
+    expect((await apiFetch(h.env, '/api/license/certificate-image', { cookie })).status).toBe(404)
+
+    h.cloud.grant(instanceId, ['pro'])
+    await sync(h.env, cookie)
+    const pro = await edition(h.env, cookie)
+    expect(pro.license?.certificateImageSha256).toMatch(/^[0-9a-f]{64}$/u)
+
+    const image = await apiFetch(h.env, '/api/license/certificate-image', { cookie })
+    expect(image.status).toBe(200)
+    expect(image.headers.get('content-type')).toContain('image/svg+xml')
+    const etag = image.headers.get('etag')
+    expect(etag).toBe(`"${pro.license?.certificateImageSha256}"`)
+    expect(await image.text()).toContain('<svg')
+
+    const unchanged = await apiFetch(h.env, '/api/license/certificate-image', {
+      cookie,
+      headers: { 'If-None-Match': etag as string },
+    })
+    expect(unchanged.status).toBe(304)
   })
 })

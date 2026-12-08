@@ -51,7 +51,24 @@ describe('The cloud gateway', () => {
 
     fake.grant(instanceId)
     const { license } = await cloud.sync(key, INPUT)
-    expect(license).toMatchObject({ edition: 'pro', entitlements: ['pro'], certificate: expect.any(String) })
+    expect(license).toMatchObject({
+      edition: 'pro',
+      entitlements: ['pro'],
+      certificate: expect.any(String),
+      certificateImage: {
+        url: expect.stringMatching(/^https:\/\/cloud\.test\/v1\/licenses\/.+\/certificate-image$/u),
+        sha256: expect.stringMatching(/^[0-9a-f]{64}$/u),
+      },
+    })
+    const certUrl = license?.certificateImage?.url ?? ''
+    const certSha = license?.certificateImage?.sha256 ?? ''
+    const fetched = await cloud.fetchCertificateImage(key, certUrl)
+    expect(fetched).toEqual({
+      status: 'ok',
+      svg: expect.stringContaining('<svg'),
+      sha256: certSha,
+    })
+    expect(await cloud.fetchCertificateImage(key, certUrl, certSha)).toEqual({ status: 'not-modified' })
 
     const attachment = await cloud.attach(key, `${fake.serviceEndpoint}/`, {
       ...INPUT,

@@ -1,13 +1,36 @@
 import { problem, requireAdminMiddleware } from '@server/kernel/http'
 import type { Context, Hono } from 'hono'
 import { CloudRefusedError, CloudUnauthorizedError, CloudUnavailableError } from '../ports'
-import { createLicenseSync, getClaim, getLicense, getLicenseSync, startClaim } from '../usecases/license'
+import {
+  createLicenseSync,
+  getClaim,
+  getLicense,
+  getLicenseCertificateImage,
+  getLicenseSync,
+  startClaim,
+} from '../usecases/license'
 import type { PlatformEnv } from './env'
 
 export function registerLicenseRoutes(routes: Hono<PlatformEnv>) {
   routes.get('/license', requireAdminMiddleware, async (c) => {
     c.header('Cache-Control', 'private, no-store')
     return c.json(await getLicense(c.get('deps')))
+  })
+
+  routes.get('/license/certificate-image', requireAdminMiddleware, async (c) => {
+    try {
+      const image = await getLicenseCertificateImage(c.get('deps'))
+      if (!image) return problem(c, 404, 'not-found', 'License certificate image not found')
+      const etag = `"${image.sha256}"`
+      c.header('ETag', etag)
+      c.header('Cache-Control', 'private, no-cache, no-transform')
+      c.header('X-Content-Type-Options', 'nosniff')
+      c.header('Content-Security-Policy', "default-src 'none'; img-src data:; style-src 'unsafe-inline'")
+      if (matchesEtag(c.req.header('If-None-Match'), etag)) return c.body(null, 304)
+      return c.body(image.svg, 200, { 'Content-Type': 'image/svg+xml' })
+    } catch (error) {
+      return cloudProblem(c, error)
+    }
   })
 
   routes.post('/license/syncs', requireAdminMiddleware, async (c) => {
@@ -48,6 +71,10 @@ export function registerLicenseRoutes(routes: Hono<PlatformEnv>) {
       return cloudProblem(c, error)
     }
   })
+}
+
+function matchesEtag(header: string | undefined, etag: string): boolean {
+  return Boolean(header?.split(',').some((value) => value.trim() === etag || value.trim() === '*'))
 }
 
 function cloudProblem(c: Context<PlatformEnv>, error: unknown) {

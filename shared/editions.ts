@@ -67,6 +67,7 @@ export interface EditionSummary {
     id: string
     edition: string
     syncedAt: string | null
+    certificateImageSha256?: string | null
   } | null
   hostedDownload: HostedDownloadUsage
 }

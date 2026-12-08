@@ -1,5 +1,10 @@
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
-import type { CloudRegistration, CloudRegistrationKey } from '@shared/settings'
+import type {
+  CloudCertificateImageRef,
+  CloudRegistration,
+  CloudRegistrationKey,
+  LicenseCertificateImage,
+} from '@shared/settings'
 import {
   HOSTED_DOWNLOAD_SERVICE,
   type HostedFailure,
@@ -36,6 +41,45 @@ export async function getLicense(deps: Pick<LicenseDeps, 'siteSettings'>): Promi
   return toInstanceLicense(await deps.siteSettings.get('cloud_registration'))
 }
 
+export async function getLicenseCertificateImage(
+  deps: Pick<LicenseDeps, 'siteSettings' | 'licensing'>,
+  now = Date.now(),
+): Promise<LicenseCertificateImage | null> {
+  const stored = await deps.siteSettings.getMany([
+    'cloud_registration',
+    'cloud_registration_key',
+    'license_certificate_image',
+  ])
+  const ref = stored.cloud_registration?.license?.certificateImage
+  if (!ref) return null
+  const cached = stored.license_certificate_image ?? null
+  if (cached && cached.sha256 === ref.sha256) return cached
+  const key = stored.cloud_registration_key
+  if (!key) return cached
+  try {
+    return (await refreshCertificateImage(deps, key, ref, now, cached)) ?? cached
+  } catch (error) {
+    if (cached) return cached
+    throw error
+  }
+}
+
+async function refreshCertificateImage(
+  deps: Pick<LicenseDeps, 'siteSettings' | 'licensing'>,
+  key: CloudRegistrationKey,
+  ref: CloudCertificateImageRef,
+  now: number,
+  cached?: LicenseCertificateImage | null,
+): Promise<LicenseCertificateImage | null> {
+  const existing = cached === undefined ? await deps.siteSettings.get('license_certificate_image') : cached
+  if (existing && existing.sha256 === ref.sha256) return existing
+  const result = await deps.licensing.cloud.fetchCertificateImage(key, ref.url, existing?.sha256)
+  if (result.status === 'not-modified') return existing ?? null
+  const next: LicenseCertificateImage = { sha256: result.sha256 ?? ref.sha256, svg: result.svg }
+  await deps.siteSettings.set('license_certificate_image', next, now)
+  return next
+}
+
 export async function syncLicense(deps: LicenseDeps, now = Date.now()): Promise<InstanceLicense> {
   const { licensing } = deps
   const { registration, key } = await registeredKey(deps, licensing.cloud, now)
@@ -43,6 +87,19 @@ export async function syncLicense(deps: LicenseDeps, now = Date.now()): Promise<
     licensing.cloud.sync(key, { instanceUrl: licensing.instanceUrl, version: licensing.version }),
   )
   await saveRegistration(deps, { ...synced, syncedAt: now }, now)
+  if (synced.license?.certificateImage) {
+    await refreshCertificateImage(deps, key, synced.license.certificateImage, now).catch((error) => {
+      console.warn(
+        JSON.stringify({
+          event: 'license.certificate_image.sync_failed',
+          errorClass: error instanceof Error ? error.name : 'UnknownError',
+          message: error instanceof Error ? error.message : String(error),
+        }),
+      )
+    })
+  } else {
+    await deps.siteSettings.delete(['license_certificate_image'], now)
+  }
   const service = synced.services.find((item) => item.key === HOSTED_DOWNLOAD_SERVICE)
   await deps.events.publish(licenseSynced({ hostedDownloadEndpoint: service?.endpoint ?? null }))
   const failure = (await deps.siteSettings.get('cloud_registration'))?.hostedFailure

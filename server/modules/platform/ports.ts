@@ -129,11 +129,16 @@ export interface CloudClaim {
 
 export type InstanceKey = CloudRegistrationKey
 
+export type CloudCertificateImageResult =
+  | { status: 'ok'; svg: string; sha256: string | null }
+  | { status: 'not-modified' }
+
 export interface Cloud {
   generateKey(): Promise<InstanceKey>
   register(key: InstanceKey, input: { instanceUrl: string; version: string }): Promise<{ instanceId: string }>
   claim(key: InstanceKey): Promise<CloudClaim>
   sync(key: InstanceKey, input: { instanceUrl: string; version: string }): Promise<CloudSync>
+  fetchCertificateImage(key: InstanceKey, url: string, etag?: string): Promise<CloudCertificateImageResult>
   attach(
     key: InstanceKey,
     serviceEndpoint: string,

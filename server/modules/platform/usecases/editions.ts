@@ -77,6 +77,7 @@ export async function getEditionSummary(
             id: license.id,
             edition: license.edition,
             syncedAt: registration?.syncedAt ? new Date(registration.syncedAt).toISOString() : null,
+            certificateImageSha256: license.certificateImage?.sha256 ?? null,
           }
         : null,
     hostedDownload: await getHostedDownloadUsage(deps, metered, now),

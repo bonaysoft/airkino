@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Cloud, CloudSync, Events, JobsRepo } from '../ports'
 import { createMemoryJobsRepo, createMemorySiteSettings } from '../testing'
-import { createLicenseSync, getLicenseSync } from './license'
+import { createLicenseSync, getLicenseCertificateImage, getLicenseSync } from './license'
 
 const NOW = Date.UTC(2026, 11, 7, 8)
 
@@ -24,6 +24,11 @@ function fixture(jobsRepo: JobsRepo = createMemoryJobsRepo()) {
     generateKey: vi.fn(async () => ({ privateJwk: { kty: 'OKP' }, thumbprint: 'thumb' })),
     register: vi.fn(async () => ({ instanceId: 'ins_1' })),
     sync: vi.fn(async () => synced),
+    fetchCertificateImage: vi.fn(async () => ({
+      status: 'ok' as const,
+      svg: '<svg xmlns="http://www.w3.org/2000/svg"/>',
+      sha256: 'sha_cert_1',
+    })),
   } as unknown as Cloud
   const events: Events = { publish: vi.fn(async () => undefined) } as unknown as Events
   const deps = {
@@ -93,5 +98,31 @@ describe('license syncs', () => {
 
     await expect(createLicenseSync(deps, NOW)).rejects.toThrow('cloud down')
     expect(jobsRepo.rows.size).toBe(0)
+  })
+
+  it('fetches and caches the certificate image on sync, skips unchanged hashes, and clears it when removed', async () => {
+    const { deps, cloud } = fixture()
+    const withImage: CloudSync = {
+      ...synced,
+      license: {
+        ...(synced.license as NonNullable<CloudSync['license']>),
+        certificateImage: { url: 'https://cloud.test/v1/licenses/lic_1/certificate-image', sha256: 'sha_cert_1' },
+      },
+    }
+    vi.mocked(cloud.sync).mockResolvedValue(withImage)
+
+    await createLicenseSync(deps, NOW)
+    expect(cloud.fetchCertificateImage).toHaveBeenCalledTimes(1)
+    await expect(getLicenseCertificateImage(deps, NOW)).resolves.toEqual({
+      sha256: 'sha_cert_1',
+      svg: '<svg xmlns="http://www.w3.org/2000/svg"/>',
+    })
+
+    await createLicenseSync(deps, NOW + 1_000)
+    expect(cloud.fetchCertificateImage).toHaveBeenCalledTimes(1)
+
+    vi.mocked(cloud.sync).mockResolvedValueOnce({ ...synced, license: null })
+    await createLicenseSync(deps, NOW + 2_000)
+    await expect(getLicenseCertificateImage(deps, NOW + 2_000)).resolves.toBeNull()
   })
 })

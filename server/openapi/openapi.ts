@@ -374,6 +374,7 @@ export function openapiDocument(config: { resourceUrl: string }) {
       '/downloaders/{downloaderId}/nodes/{keyThumbprint}': downloaderNodePath(),
       '/downloaders/joins': downloaderJoinsPath(),
       '/license': licensePath(),
+      '/license/certificate-image': licenseCertificateImagePath(),
       '/license/syncs': licenseSyncsPath(),
       '/license/syncs/{syncId}': licenseSyncPath(),
       '/license/claims': licenseClaimsPath(),
@@ -4713,6 +4714,10 @@ function schemas() {
             id: { type: 'string' },
             edition: { type: 'string' },
             syncedAt: { type: ['string', 'null'], format: 'date-time' },
+            certificateImageSha256: {
+              type: ['string', 'null'],
+              description: 'SHA-256 of the synced license certificate image; null when none was supplied.',
+            },
           },
         },
         hostedDownload: {
@@ -8268,6 +8273,35 @@ function licensePath() {
       'x-local-role': 'admin',
       parameters,
       responses: { '200': success('#/components/schemas/License'), ...errors },
+    },
+  }
+}
+
+function licenseCertificateImagePath() {
+  return {
+    get: {
+      operationId: 'getLicenseCertificateImage',
+      summary: 'Read this instance’s synced license certificate image',
+      description:
+        'Returns the self-contained SVG certificate image issued by the cloud for the active license, cached locally and keyed by its SHA-256 ETag.',
+      tags: ['configuration'],
+      security: sessionSecurity,
+      'x-local-role': 'admin',
+      parameters,
+      responses: {
+        '200': {
+          description: 'License certificate SVG image',
+          headers: { ...headers(), ETag: { schema: { type: 'string' } } },
+          content: { 'image/svg+xml': { schema: { type: 'string' } } },
+        },
+        '304': {
+          description: 'Certificate image unchanged',
+          headers: { ...headers(), ETag: { schema: { type: 'string' } } },
+        },
+        ...errors,
+        '404': problemResponse('not-found: the instance has no synced license certificate image'),
+        '502': problemResponse('license-sync-failed: the cloud could not be reached or refused the request'),
+      },
     },
   }
 }

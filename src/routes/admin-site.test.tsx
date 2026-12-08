@@ -342,4 +342,46 @@ describe('Admin › Site', () => {
     )
     expect(screen.getByText('v1.0.0 · abc1234')).toBeVisible()
   })
+
+  it('opens the synced license certificate card from the edition header and hides the trigger without one [spec: editions/license-certificate-card]', async () => {
+    serveSettings(defaults)
+    serveEdition(
+      editionSummary({
+        edition: 'pro',
+        used: full,
+        account: ACCOUNT,
+        license: {
+          id: 'lic_pro',
+          edition: 'pro',
+          syncedAt: new Date().toISOString(),
+          certificateImageSha256: 'abc123sha',
+        },
+      }),
+    )
+
+    renderApp('/admin/site')
+
+    const trigger = await screen.findByRole('button', { name: 'View certificate' })
+    fireEvent.click(trigger)
+
+    const dialog = await screen.findByRole('dialog', { name: 'License certificate' })
+    const image = within(dialog).getByRole('img', { name: 'Airtrove PRO license certificate' })
+    expect(image).toHaveAttribute('src', '/api/license/certificate-image?v=abc123sha')
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Flip card' }))
+    expect(within(dialog).getByText('lic_pro')).toBeInTheDocument()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close certificate' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'License certificate' })).not.toBeInTheDocument())
+  })
+
+  it('does not show the certificate button when no certificate image is synced', async () => {
+    serveSettings(defaults)
+    serveEdition(pro)
+
+    renderApp('/admin/site')
+
+    await screen.findByRole('button', { name: 'Sync now' })
+    expect(screen.queryByRole('button', { name: 'View certificate' })).not.toBeInTheDocument()
+  })
 })
