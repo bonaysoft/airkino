@@ -215,7 +215,7 @@ export function OnboardingPage() {
                     className={cn(
                       'grid size-7 shrink-0 place-items-center rounded-full font-semibold text-[12px]',
                       meta.done
-                        ? 'bg-emerald-500/15 text-emerald-500'
+                        ? 'bg-ready/15 text-ready'
                         : active
                           ? 'bg-ink text-ground'
                           : 'bg-glass-hover text-ink-3',
