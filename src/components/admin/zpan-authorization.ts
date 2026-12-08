@@ -1,65 +1,21 @@
+import { authorizationPopup } from './oauth-popup'
+
 export type ZpanAuthorizationResult = { endpoint: string; authorization: string }
 
-interface ZpanAuthorizationMessage {
-  type: 'zpan-authorization'
-  endpoint?: string
-  authorization?: string
-  error?: string
-}
+const FAILED_MESSAGE = 'The ZPan authorization could not be completed.'
 
-const ZPAN_AUTHORIZATION_CHANNEL = 'zpan-authorization'
-
-export class ZpanAuthorizationCancelled extends Error {
-  constructor() {
-    super('The ZPan authorization window was closed.')
-    this.name = 'ZpanAuthorizationCancelled'
-  }
-}
-
-export function authorizeZpan(endpoint: string): Promise<ZpanAuthorizationResult> {
-  const url = `/api/storages/zpan/authorize?${new URLSearchParams({ endpoint }).toString()}`
-  const popup = window.open(url, 'zpan-authorization', 'popup,width=520,height=720')
-  if (!popup) return Promise.reject(new Error('The browser blocked the ZPan authorization window.'))
-
-  return new Promise((resolve, reject) => {
-    let settled = false
-    const closedPoll = window.setInterval(() => {
-      if (!popup.closed) return
-      window.clearInterval(closedPoll)
-      window.setTimeout(() => {
-        if (settled) return
-        cleanup()
-        reject(new ZpanAuthorizationCancelled())
-      }, 1500)
-    }, 500)
-
-    const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(ZPAN_AUTHORIZATION_CHANNEL)
-    channel?.addEventListener('message', (event) => settle(event.data))
-
-    function onMessage(event: MessageEvent) {
-      if (event.origin !== window.location.origin || event.source !== popup) return
-      settle(event.data)
-    }
-
-    function settle(data: unknown) {
-      const message = data as ZpanAuthorizationMessage | null
-      if (settled || message?.type !== 'zpan-authorization') return
-      settled = true
-      cleanup()
-      if (message.authorization && message.endpoint) {
-        resolve({ endpoint: message.endpoint, authorization: message.authorization })
-      } else {
-        reject(new Error(message.error || 'The ZPan authorization could not be completed.'))
-      }
-    }
-
-    function cleanup() {
-      settled = true
-      window.clearInterval(closedPoll)
-      window.removeEventListener('message', onMessage)
-      channel?.close()
-    }
-
-    window.addEventListener('message', onMessage)
+export async function authorizeZpan(endpoint: string): Promise<ZpanAuthorizationResult> {
+  const message = await authorizationPopup({
+    windowName: 'zpan-authorization',
+    channelName: 'zpan-authorization',
+    messageType: 'zpan-authorization',
+    open: () => `/api/storages/zpan/authorize?${new URLSearchParams({ endpoint }).toString()}`,
+    providerOrigins: [],
+    blockedMessage: 'The browser blocked the ZPan authorization window.',
+    cancelledMessage: 'The ZPan authorization window was closed.',
   })
+  if (typeof message.endpoint !== 'string' || typeof message.authorization !== 'string') {
+    throw new Error(FAILED_MESSAGE)
+  }
+  return { endpoint: message.endpoint, authorization: message.authorization }
 }

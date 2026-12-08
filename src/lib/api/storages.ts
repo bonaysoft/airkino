@@ -47,6 +47,14 @@ export async function checkStorageHealth(storageId: string) {
   })
 }
 
+export async function startGoogleDriveAuthorization(input: { clientId: string; clientSecret: string }) {
+  return apiRequest<{ authorizationUrl: string }>(
+    '/api/storages/google-drive/authorizations',
+    'Failed to start the Google authorization.',
+    jsonBody(input),
+  )
+}
+
 async function requestWithEtag<T>(
   path: string,
   fallbackMessage: string,

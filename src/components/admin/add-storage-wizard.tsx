@@ -20,6 +20,8 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { AdminGlyph, GlyphTile } from '@/components/admin/admin-glyphs'
 import { adminButtonClass, adminButtonLightClass, DotLabel } from '@/components/admin/admin-ui'
+import { authorizeGoogleDrive } from '@/components/admin/google-drive-authorization'
+import { AuthorizationCancelled } from '@/components/admin/oauth-popup'
 import {
   buildWizardStorageInput,
   type CapacityUnit,
@@ -36,7 +38,7 @@ import {
   type StoragePresetId,
   type WizardFormState,
 } from '@/components/admin/storage-presets'
-import { authorizeZpan, ZpanAuthorizationCancelled } from '@/components/admin/zpan-authorization'
+import { authorizeZpan } from '@/components/admin/zpan-authorization'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
@@ -91,6 +93,9 @@ export function AddStorageWizard({
   const [showSecret, setShowSecret] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [oauthHint, setOauthHint] = useState<string | null>(null)
+  const [googleDriveAuthorizing, setGoogleDriveAuthorizing] = useState(false)
+  const [googleDriveError, setGoogleDriveError] = useState<string | null>(null)
+  const [authorizedAccount, setAuthorizedAccount] = useState<string | null>(null)
   const [zpanAuthorizing, setZpanAuthorizing] = useState(false)
   const [zpanError, setZpanError] = useState<string | null>(null)
   const [testStatus, setTestStatus] = useState<TestStatus>({ state: 'idle' })
@@ -115,6 +120,9 @@ export function AddStorageWizard({
       setShowSecret(false)
       setFieldErrors({})
       setOauthHint(null)
+      setGoogleDriveAuthorizing(false)
+      setGoogleDriveError(null)
+      setAuthorizedAccount(null)
       setZpanAuthorizing(false)
       setZpanError(null)
       setTestStatus({ state: 'idle' })
@@ -134,6 +142,8 @@ export function AddStorageWizard({
     setForm(createWizardForm(presetId, isFirstStorage))
     setFieldErrors({})
     setOauthHint(null)
+    setGoogleDriveError(null)
+    setAuthorizedAccount(null)
     setZpanError(null)
     setTestStatus({ state: 'idle' })
     setAdvancedOpen(false)
@@ -239,7 +249,24 @@ export function AddStorageWizard({
     }
     setFieldErrors(errors)
     if (Object.keys(errors).length > 0) return
-    setOauthHint(t('storageWizardOAuthBackendHint'))
+    if (preset.kind !== 'google_drive') {
+      setOauthHint(t('storageWizardOAuthAwaitingProvider'))
+      return
+    }
+    setGoogleDriveError(null)
+    setGoogleDriveAuthorizing(true)
+    authorizeGoogleDrive({ clientId: form.clientId.trim(), clientSecret: form.clientSecret.trim() })
+      .then((granted) => {
+        clearFieldError('refreshToken')
+        setAuthorizedAccount(granted.account)
+        updateForm({ refreshToken: granted.refreshToken })
+      })
+      .catch((error: unknown) => {
+        if (!(error instanceof AuthorizationCancelled)) {
+          setGoogleDriveError(error instanceof Error ? error.message : t('storageHealthCheckFailed'))
+        }
+      })
+      .finally(() => setGoogleDriveAuthorizing(false))
   }
 
   async function handleZpanAuthorize() {
@@ -256,7 +283,7 @@ export function AddStorageWizard({
       clearFieldError('zpanAuthorization')
       updateForm({ zpanAuthorization: result.authorization })
     } catch (error) {
-      if (!(error instanceof ZpanAuthorizationCancelled)) {
+      if (!(error instanceof AuthorizationCancelled)) {
         setZpanError(error instanceof Error ? error.message : t('storageHealthCheckFailed'))
       }
     } finally {
@@ -326,8 +353,8 @@ export function AddStorageWizard({
   const resolvedPrefix = resolveWizardPrefix(form)
   const oauthCallbackUrl =
     typeof window !== 'undefined'
-      ? `${window.location.origin}/api/storages/oauth/callback`
-      : '/api/storages/oauth/callback'
+      ? `${window.location.origin}/api/storages/${preset.kind === 'google_drive' ? 'google-drive' : 'onedrive'}/callback`
+      : '/api/storages/google-drive/callback'
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -698,7 +725,8 @@ export function AddStorageWizard({
                         value={form.clientId}
                         onChange={(event) => {
                           clearFieldError('clientId')
-                          updateForm({ clientId: event.target.value })
+                          setAuthorizedAccount(null)
+                          updateForm({ clientId: event.target.value, refreshToken: '' })
                         }}
                         placeholder="OAuth Client ID"
                       />
@@ -714,7 +742,8 @@ export function AddStorageWizard({
                         onToggle={() => setShowSecret((current) => !current)}
                         onChange={(value) => {
                           clearFieldError('clientSecret')
-                          updateForm({ clientSecret: value })
+                          setAuthorizedAccount(null)
+                          updateForm({ clientSecret: value, refreshToken: '' })
                         }}
                         placeholder="••••••••"
                       />
@@ -724,8 +753,17 @@ export function AddStorageWizard({
                   <div className="flex flex-col gap-2.5 rounded-xl border border-line bg-glass p-3.5">
                     {form.refreshToken.trim() ? (
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <DotLabel tone="ok">{t('storageWizardAuthorized')}</DotLabel>
-                        <button type="button" onClick={handleOAuthAuthorize} className={adminButtonClass}>
+                        <DotLabel tone="ok">
+                          {authorizedAccount
+                            ? t('storageWizardAuthorizedAs', { account: authorizedAccount })
+                            : t('storageWizardAuthorized')}
+                        </DotLabel>
+                        <button
+                          type="button"
+                          onClick={handleOAuthAuthorize}
+                          disabled={googleDriveAuthorizing}
+                          className={adminButtonClass}
+                        >
                           <ExternalLink className="size-3.5" aria-hidden="true" />
                           {t('storageWizardReauthorize')}
                         </button>
@@ -740,9 +778,18 @@ export function AddStorageWizard({
                           </span>
                           <span className="block text-[12px] text-ink-3">{t('storageWizardAuthorizeDesc')}</span>
                         </div>
-                        <button type="button" onClick={handleOAuthAuthorize} className={adminButtonLightClass}>
-                          <ExternalLink className="size-3.5" aria-hidden="true" />
-                          {t('storageWizardAuthorizeAction')}
+                        <button
+                          type="button"
+                          onClick={handleOAuthAuthorize}
+                          disabled={googleDriveAuthorizing}
+                          className={adminButtonLightClass}
+                        >
+                          {googleDriveAuthorizing ? (
+                            <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />
+                          ) : (
+                            <ExternalLink className="size-3.5" aria-hidden="true" />
+                          )}
+                          {googleDriveAuthorizing ? t('storageWizardAuthorizing') : t('storageWizardAuthorizeAction')}
                         </button>
                       </div>
                     )}
@@ -752,6 +799,7 @@ export function AddStorageWizard({
                     {oauthHint ? (
                       <p className="rounded-lg bg-ground px-3 py-2 text-[12px] text-ink-2">{oauthHint}</p>
                     ) : null}
+                    {googleDriveError ? <p className="text-[12px] text-danger">{googleDriveError}</p> : null}
                   </div>
                 </div>
               ) : null}

@@ -66,6 +66,29 @@ export class ZpanGrantError extends ZpanOAuthError {
   }
 }
 
+export interface GoogleDriveGrant {
+  refreshToken: string
+  account: string | null
+}
+
+export interface GoogleDriveOAuth {
+  authorizationUrl(input: { clientId: string; redirectUri: string; state: string; codeChallenge: string }): string
+  redeemCode(input: {
+    clientId: string
+    clientSecret: string
+    code: string
+    redirectUri: string
+    codeVerifier: string
+  }): Promise<GoogleDriveGrant>
+}
+
+export class GoogleDriveOAuthError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
+    this.name = 'GoogleDriveOAuthError'
+  }
+}
+
 export interface StorageRecord {
   id: string
   name: string
@@ -217,6 +240,7 @@ export interface StorageDeps {
   storageGateways?: Partial<Record<StorageKind, StorageGateway>>
   storedFileAccessCache?: StoredFileAccessCache
   zpanOAuth?: ZpanOAuth
+  googleDriveOAuth?: GoogleDriveOAuth
   leases: Leases
   siteSettings: SiteSettings
 }

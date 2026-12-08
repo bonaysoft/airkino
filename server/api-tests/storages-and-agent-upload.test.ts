@@ -2,6 +2,7 @@ import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { issueTorrentResourceRef } from '@server/modules/acquisition/usecases/download-resource-ref'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createMockGoogleDrive, GOOGLE_CLIENT } from './google-drive-oauth'
 import { connectNode } from './node-session'
 import { sessionCookie, sessionInsert } from './sessions'
 import { authorizeZpanStorage, createMockZpanOAuth } from './zpan-oauth'
@@ -1094,6 +1095,70 @@ describe('storages and agent upload end-to-end slice', () => {
     expect(await finalDl2.json()).toMatchObject({ status: 'completed' })
 
     ws.close(1000, 'done')
+  })
+
+  it('[spec: storages/google-drive-authorized] authorizes a Google Drive storage with Google OAuth and keeps the granted refresh token sealed', async () => {
+    const { cookie } = await createAuthedUser('gdrive-oauth', 'admin')
+    const google = createMockGoogleDrive()
+    const originalFetch = globalThis.fetch
+
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = input instanceof Request ? input : new Request(input, init)
+      const handled = await google.handle(request)
+      if (handled) return handled
+      return originalFetch(input, init)
+    })
+
+    const start = await apiFetch('/api/storages/google-drive/authorizations', {
+      method: 'POST',
+      cookie,
+      body: JSON.stringify(GOOGLE_CLIENT),
+    })
+    expect(start.status).toBe(201)
+    const { authorizationUrl } = (await start.json()) as { authorizationUrl: string }
+    expect(start.headers.get('Location')).toBe(authorizationUrl)
+    const transactionCookie = (start.headers.get('set-cookie') ?? '').split(';', 1)[0]
+    expect(transactionCookie).toMatch(/^google_drive_authorization=/u)
+
+    const callback = await apiFetch(google.approve(authorizationUrl), { cookie: `${cookie}; ${transactionCookie}` })
+    const page = await callback.text()
+    expect(callback.status, page).toBe(200)
+    const granted = JSON.parse(page.match(/var m=(\{.*?\});/u)?.[1] ?? 'null') as Record<string, unknown>
+    expect(granted).toEqual({
+      type: 'google-drive-authorization',
+      refreshToken: 'google-refresh-1',
+      account: 'owner@example.test',
+    })
+
+    const created = await apiFetch('/api/storages', {
+      method: 'POST',
+      cookie,
+      body: JSON.stringify({
+        name: 'Google Drive',
+        kind: 'google_drive',
+        endpoint: 'https://www.googleapis.com',
+        bucket: 'root',
+        credentials: { ...GOOGLE_CLIENT, refreshToken: granted.refreshToken },
+      }),
+    })
+    expect(created.status).toBe(201)
+    const storage = (await created.json()) as { id: string; credentialsConfigured: boolean }
+    expect(storage.credentialsConfigured).toBe(true)
+
+    const read = await apiFetch(`/api/storages/${storage.id}`, { cookie })
+    const persisted = JSON.stringify(await read.json())
+    expect(persisted).not.toContain('google-refresh-1')
+    expect(persisted).not.toContain(GOOGLE_CLIENT.clientSecret)
+
+    const health = await apiFetch(`/api/storages/${storage.id}/health`, { cookie })
+    expect(await health.json()).toMatchObject({ status: 'online' })
+
+    google.revokeAll()
+    const revoked = await apiFetch(`/api/storages/${storage.id}/health`, { cookie })
+    expect(await revoked.json()).toMatchObject({ status: 'offline' })
+
+    const reused = await apiFetch(google.approve(authorizationUrl), { cookie })
+    expect(await reused.text()).toContain('The Google authorization expired or was started elsewhere; start it again.')
   })
 
   it('[spec: storages/credentials-never-shown, storages/health-probed, storages/node-uploads-directly] configures Google Drive storage, probes health, and completes resumable upload without exposing refresh token', async () => {

@@ -20,6 +20,12 @@ Feature: Storages
     When they authorize Airtrove in ZPan for one workspace
     Then the storage is saved for that workspace and keeps working as ZPan renews its sign-in
 
+  @storages/google-drive-authorized @api
+  Scenario: Google Drive is connected by authorizing Airtrove with a Google account
+    Given an administrator who adds a Google Drive storage with an OAuth client of their own
+    When they authorize Airtrove to use that Google account in the browser
+    Then the account's refresh token is kept sealed with the storage, which then works like any other drive
+
   @storages/node-uploads-directly @api
   Scenario: A node uploads a download straight to the storage
     Given a storage of any kind and a download node that finished a download

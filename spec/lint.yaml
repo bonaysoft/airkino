@@ -50,6 +50,9 @@ waivers:
     reason: storage_unidentified_files has two parents, the storage and the scan job that found the file, and is named for the storage, its capability's root entity
   - rule: testing/no-coverage-target
     reason: the project declares 55% statement coverage of server/ and shared/, and 90% of each unit module's changed lines (CONTRIBUTING.md, Gates)
+  - rule: testing/mutant-survives
+    paths: ["server/modules/storage/usecases/authorization-transaction.ts"]
+    reason: the two survivors there are equivalent mutants — a base64 payload only ever pads at its end, so stripping one run of "=" and stripping the trailing run keep the same string, and a decrypt that throws ends at the same null the catch returns
 openapi: docs/openapi.json
 openapi_prefix: [api]
 schema:
