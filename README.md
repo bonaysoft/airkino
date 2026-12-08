@@ -5,15 +5,15 @@
   <img alt="Airtrove" src="docs/brand/airtrove-wordmark-on-light.svg" height="64">
 </picture>
 
-**A private media library in the cloud. No NAS: a large cloud drive is enough.**
+### A private media library in the cloud. No NAS: a large cloud drive is enough.
 
-Ask for a film, series, album or book. Airtrove fetches it into your own cloud drive, files it, and serves it to the browser, every Jellyfin-compatible player, and Stremio.
+Ask for a film, series, album or book. Airtrove fetches it into your own cloud drive,<br>files it, and plays it in the browser, in any Jellyfin-compatible player, and in Stremio.
 
 [![CI](https://github.com/bonaysoft/airtrove/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/bonaysoft/airtrove/actions/workflows/ci.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 [![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-F38020?logo=cloudflare&logoColor=white)](https://workers.cloudflare.com)
 
-[Features](#features) · [How it works](#how-it-works) · [Self-hosting](#self-hosting) · [Contributing](#contributing)
+[Why](#why-airtrove) · [Compared](#compared-with-the-arr-stack-and-holyarrs) · [Features](#features) · [Self-hosting](#self-hosting) · [How it works](#how-it-works) · [Contributing](#contributing)
 
 ![Discover](docs/screenshots/discover.jpg)
 
@@ -21,53 +21,43 @@ Ask for a film, series, album or book. Airtrove fetches it into your own cloud d
 
 ## Why Airtrove
 
-Airtrove is for a self-hoster who shares a library with a small circle of family and friends. The usual stack for that, a request app, the *arr apps, a download client, and Plex or Jellyfin, assumes a NAS or an always-on server with local disks, and leaves you to wire the pieces together. Airtrove is one product instead, and it keeps the library in cloud storage.
+Sharing a media library with family and friends usually means a request app, Sonarr, Radarr and Lidarr, a download client, and Plex or Jellyfin, wired together on a NAS or an always-on server with local disks. Airtrove is one app that does all of it, and it needs no hardware of yours: it runs on Cloudflare Workers, downloads on hosted download nodes, and keeps the library in a cloud drive you already pay for.
 
-| You would usually run | Airtrove gives you |
-| --- | --- |
-| Overseerr or Jellyseerr for requests | Requests with per-member approval policies and quotas |
-| Sonarr, Radarr and Lidarr to find, fetch and rename | Automatic fulfilment that picks a release by your rules and files it in a media-server layout |
-| qBittorrent or Transmission on a home server | Hosted download: download nodes run by Airtrove, with a free monthly allowance once you connect a cloud account |
-| Disks in a NAS | S3, R2, MinIO, ZPan, Google Drive or OneDrive |
-| Jellyfin, Plex or Emby to serve players | A built-in Jellyfin-compatible server, a Stremio addon, and a web player |
+| 1. Ask | 2. It arrives | 3. Play it anywhere |
+| :---: | :---: | :---: |
+| [![Title page](docs/screenshots/media-detail.jpg)](docs/screenshots/media-detail.jpg) | [![Downloads](docs/screenshots/downloads.jpg)](docs/screenshots/downloads.jpg) | [![Library](docs/screenshots/library.jpg)](docs/screenshots/library.jpg) |
+| A member requests a title; their approval policy decides whether it goes straight through. | A download node picks a release by your rules and uploads it into your drive, filed for media servers. | The browser, Infuse, Swiftfin, any Jellyfin client and Stremio play the same library. |
+
+## Compared with the *arr stack and HolyArrs
+
+[HolyArrs](https://github.com/HolyArrs/HolyArrs) also replaces the *arr stack with one app. The difference is where everything lives: HolyArrs is a Docker container next to your downloader and media server on your own machine, and Airtrove replaces those too and keeps nothing on your machine.
+
+| | The usual stack | HolyArrs | Airtrove |
+| --- | --- | --- | --- |
+| Apps to run | Seerr, Sonarr, Radarr, Lidarr, Prowlarr, Bazarr, a download client, a media server | HolyArrs, a download client, a media server | Airtrove |
+| Runs on | Your server | Your server, as one Docker container | Your Cloudflare account |
+| Library lives on | Local disks or a NAS | Local disks or a NAS | S3, R2, MinIO, ZPan, Google Drive or OneDrive |
+| Downloads with | qBittorrent, SABnzbd and the like | Your qBittorrent, Transmission, Deluge, rTorrent, aria2, SABnzbd or NZBGet | Hosted download nodes, or a [download node](downloader/README.md) you run with no inbound ports |
+| Serves players through | Plex, Jellyfin or Emby | Plex, Jellyfin or Emby, which it notifies | Its own Jellyfin-compatible server, a Stremio addon per member, and a web player |
+| Plays while downloading | No | No | Yes, in the browser |
+| Media kinds | Films, series, music | Films, series, music | Films, series, music, books |
+| Price | Free | Free | Free |
+
+<sub>HolyArrs as its README describes version 1.3.29, December 2026.</sub>
+
+If you already run a NAS with Plex or Jellyfin and want to keep it, HolyArrs fits into that setup. If you would rather run no machine at all, Airtrove is the whole setup.
 
 ## Features
 
-**Discover and request.** Films, series and anime come from TMDB, music from MusicBrainz and ListenBrainz, and books from Open Library, with charts, genres, people and artist pages. A member requests what they want; a request the member's policy approves is fulfilled without anyone touching it. Following an artist, author or series tells you of new works, or requests them.
+**Discover and request.** Films, series and anime come from TMDB, music from MusicBrainz and ListenBrainz, and books from Open Library, with charts, genres, people, artist pages and a calendar of what airs next. A request the member's policy approves is fulfilled without anyone touching it. Following an artist, author or series tells you of new works, or requests them.
 
-**Get it into your drive.** Downloads run on hosted download nodes, so you keep no download machine running. A node uploads each file straight into your storage with short-lived grants and never holds storage credentials. If you would rather run your own, the [download node](downloader/README.md) is a Docker container that needs no inbound ports. Torrent search is opt-in: a new instance has no indexer, and the administrator adds Knaben, YTS, TorrentsCSV, SubsPlease, Prowlarr or any Torznab feed. Albums that no indexer has can be fetched song by song from a music service the administrator signs in.
+**Get it into your drive.** Hosted download nodes fetch each file and upload it straight into your storage with short-lived grants, never holding storage credentials. Torrent search is opt-in: a new instance has no indexer until the administrator adds one. Albums no indexer has can be fetched song by song from a music service the administrator signs in.
 
-**An organized library.** Everything arrives identified by the title it was requested as and laid out for media servers. Several versions of a title (4K, 1080p) are kept as versions, and identical copies in different storages are one version with several locations. Films get Simplified Chinese subtitles fetched and fitted to their version, and metadata is refreshed in the background.
+**An organized library.** Everything arrives identified by the title it was requested as and laid out for media servers. Several versions of a title (4K, 1080p) are kept as versions, and identical copies in different storages are one version with several locations. Films get subtitles fetched and fitted to their version, and metadata is refreshed in the background.
 
-**Play anywhere.** Infuse, Swiftfin, Jellyfin clients and other Jellyfin-compatible players sign in to the built-in server with an app password and see films, series, music and books. Each member installs their own Stremio addon. In the browser, video and music play and EPUB and PDF books open in place, and a torrent still downloading plays and seeks while the node fetches the pieces you are watching first.
+**Play anywhere.** Jellyfin-compatible players sign in to the built-in server with an app password and see films, series, music and books. Each member installs their own Stremio addon. In the browser, video and music play and EPUB and PDF books open in place, and a torrent still downloading plays and seeks while the node fetches the pieces you are watching first.
 
 **Private by default.** There is no self-registration: the first visitor creates the administrator, who adds everyone else. Members sign in with an email and password or a passkey. Storage and connector credentials are encrypted at rest. The interface is in English and Simplified Chinese.
-
-| Title | Library | Downloads |
-| :---: | :---: | :---: |
-| [![Title page](docs/screenshots/media-detail.jpg)](docs/screenshots/media-detail.jpg) | [![Library](docs/screenshots/library.jpg)](docs/screenshots/library.jpg) | [![Downloads](docs/screenshots/downloads.jpg)](docs/screenshots/downloads.jpg) |
-
-## How it works
-
-```mermaid
-flowchart LR
-  subgraph CF["Your Cloudflare account"]
-    W["Airtrove Worker<br/>API · web app · Jellyfin server · Stremio addon"]
-    D1[("D1")]
-    R2[("R2 stream buffer")]
-    W --- D1
-    W --- R2
-  end
-  P["Browser · Jellyfin players · Stremio"] --> W
-  N["Hosted download node"] -- "outbound WebSocket" --> W
-  N -- "direct upload" --> S[("Your cloud drive<br/>S3 · ZPan · Google Drive · OneDrive")]
-  P -- "short-lived link" --> S
-  W -- "metadata" --> M["AirMeta or TMDB, MusicBrainz, Open Library…"]
-```
-
-The control plane is a [Hono](https://hono.dev) app on [Cloudflare Workers](https://workers.cloudflare.com) that serves the React web app, keeps its state in [D1](https://developers.cloudflare.com/d1/), and talks to download nodes through a Durable Object. Archived media plays from a short-lived link to your storage, so its bytes never pass through the Worker. Only a file still downloading is streamed through the Worker, from verified pieces buffered in [R2](https://developers.cloudflare.com/r2/) ([ADR 0004](docs/adr/0004-one-downloader-and-an-r2-stream-buffer.md)).
-
-Public metadata comes through [AirMeta](https://airmeta.tftt.cc), which needs no API key, or straight from each provider with your own key. Every outside service an instance reads is listed, and can be switched, on Admin › Metadata ([ADR 0006](docs/adr/0006-metadata-sources-through-airmeta.md)).
 
 ## Self-hosting
 
@@ -77,8 +67,8 @@ You need a GitHub account, a Cloudflare account and a cloud drive Airtrove can w
 
 1. [Fork this repository](https://github.com/bonaysoft/airtrove/fork) into your GitHub account.
 2. In the Cloudflare dashboard, open [R2 Object Storage](https://dash.cloudflare.com/?to=/:account/r2/overview) and add the R2 subscription once. It costs nothing within R2's free monthly usage, and the deploy cannot create its bucket without it.
-3. Open [Create a Worker](https://dash.cloudflare.com/?to=/:account/workers-and-pages/create) in the Cloudflare dashboard, choose **Connect GitHub**, and pick your fork.
-4. Clear the **Build command**, set the **Deploy command** to `pnpm run deploy`, and deploy. The deploy builds the app, creates the D1 database, R2 bucket and queue on the first run, applies migrations, then deploys the Worker.
+3. Open [Create a Worker](https://dash.cloudflare.com/?to=/:account/workers-and-pages/create), choose **Connect GitHub**, and pick your fork.
+4. Clear the **Build command**, set the **Deploy command** to `pnpm run deploy`, and deploy. The first deploy creates the D1 database, R2 bucket and queue, applies migrations, and deploys the Worker.
 
 No secret is required: the instance secret is generated on first use and kept in D1. To keep it out of D1, add an `INSTANCE_SECRET` secret of at least 32 random characters to the Worker before its first visit.
 
@@ -92,15 +82,35 @@ Password-reset and notification mail goes out through [Cloudflare Email Service]
 
 ### Updating
 
-When a new version is out, open your fork on GitHub and choose **Sync fork**. Workers Builds deploys the synced code and applies its migrations.
+Open your fork on GitHub and choose **Sync fork**. Workers Builds deploys the synced code and applies its migrations.
 
 ### Editions
 
 The Community edition is free and limits scale: one storage, five members, one indexer and one notification channel. Pro, a license bought in the cloud and synced to the instance, lifts those limits and adds request quotas, automatic upgrades and machine-translated subtitles.
 
-## API
+## How it works
 
-Every instance serves its OpenAPI document at `/api/openapi.json` and a Scalar reference at `/api/docs`. The API accepts a signed-in account session ([ADR 0009](docs/adr/0009-own-accounts-on-better-auth.md)).
+```mermaid
+flowchart LR
+  subgraph CF["Your Cloudflare account"]
+    W["Airtrove Worker<br/>API · web app · Jellyfin server · Stremio addon"]
+    D1[("D1")]
+    R2[("R2 stream buffer")]
+    W --- D1
+    W --- R2
+  end
+  P["Browser · Jellyfin players · Stremio"] --> W
+  N["Download node"] -- "outbound WebSocket" --> W
+  N -- "direct upload" --> S[("Your cloud drive<br/>S3 · ZPan · Google Drive · OneDrive")]
+  P -- "short-lived link" --> S
+  W -- "metadata" --> M["AirMeta or TMDB, MusicBrainz, Open Library…"]
+```
+
+The control plane is a [Hono](https://hono.dev) app on [Cloudflare Workers](https://workers.cloudflare.com) that serves the React web app, keeps its state in [D1](https://developers.cloudflare.com/d1/), and talks to download nodes through a Durable Object. Archived media plays from a short-lived link to your storage, so its bytes never pass through the Worker. Only a file still downloading is streamed through the Worker, from verified pieces buffered in [R2](https://developers.cloudflare.com/r2/) ([ADR 0004](docs/adr/0004-one-downloader-and-an-r2-stream-buffer.md)).
+
+Public metadata comes through [AirMeta](https://airmeta.tftt.cc), which needs no API key, or straight from each provider with your own key. Every outside service an instance reads is listed, and can be switched, on Admin › Metadata ([ADR 0006](docs/adr/0006-metadata-sources-through-airmeta.md)).
+
+Every instance serves its OpenAPI document at `/api/openapi.json` and a Scalar reference at `/api/docs`, for a signed-in account session ([ADR 0009](docs/adr/0009-own-accounts-on-better-auth.md)).
 
 ## Contributing
 
