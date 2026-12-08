@@ -115,9 +115,12 @@ describe('composed books', () => {
     expect(new URL(String(fetcher.mock.calls[1][0])).searchParams.get('exclude')).toBe('douban')
   })
 
-  it('uses the held ISBN for an unmatched Douban work', async () => {
+  it('keeps the Douban address of a work Open Library does not know [spec: books/not-in-open-library]', async () => {
     const { deps, url } = fixture(bookWork({ work: null, requestedId: 'douban:123', isbns13: ['9780140328721'] }))
-    expect((await getBook(deps, 'doubanbook:book:123')).mediaKey).toBe('isbn:book:9780140328721')
+    expect(await getBook(deps, 'doubanbook:book:123')).toMatchObject({
+      mediaKey: 'doubanbook:book:123',
+      isbnCandidates: ['9780140328721'],
+    })
     expect(url().searchParams.has('exclude')).toBe(false)
   })
 

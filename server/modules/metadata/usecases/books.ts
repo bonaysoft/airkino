@@ -120,8 +120,7 @@ export async function getBook(
     { evenIfOff },
   )
   const work = book.work ? workKey(book.work) : null
-  const isbn = book.requestedId.startsWith('isbn:') ? book.requestedId.slice(5) : book.isbns13[0]
-  const canonical = work ?? (isbn ? isbnKey(isbn) : mediaKey)
+  const canonical = work ?? mediaKey
   const rating = book.rating && (book.rating.source !== 'doubanbook' || douban) ? book.rating : null
   const editions = book.editions.map(({ key, title, year, isbn13, language }) => ({
     mediaKey: buildMediaKey({ provider: 'openlibrary', resourceType: 'edition', id: key }),
