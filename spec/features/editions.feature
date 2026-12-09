@@ -11,7 +11,7 @@ Feature: Editions
     Then the action is refused as needing a higher edition
     And the existing storage, node, members, indexer and channel keep working and can still be changed
 
-  @editions/verified-rules @api
+  @editions/verified-rules @unit
   Scenario: The caps and the features come from the rules the cloud signs
     Given a connected instance
     When it syncs, licensed or not
