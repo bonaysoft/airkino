@@ -62,6 +62,11 @@ describe('rankScanCandidates', () => {
     expect(normalizeTitle('Spider-Man: No Way Home!')).toBe('spider man no way home')
     expect(normalizeTitle('千与千寻')).toBe('千与千寻')
   })
+
+  it('compares a title written in the other Chinese script as the same title', () => {
+    expect(normalizeTitle('心太软')).toBe(normalizeTitle('心太軟'))
+    expect(normalizeTitle('任贤齐')).toBe(normalizeTitle('任賢齊'))
+  })
 })
 
 const album = (mbid: string, title: string, artist: string, year: string | null) =>
@@ -98,6 +103,20 @@ describe('rankAlbumCandidates [spec: library/scan-music-and-books]', () => {
     ).toEqual([
       ['ok', 'title_and_creator', true],
       ['cover', 'title', false],
+    ])
+  })
+
+  it('takes an album whose title and artist are written in the other Chinese script', () => {
+    expect(
+      picked(
+        rankAlbumCandidates(guess('心太软', '任贤齐', 1996), [
+          album('soft', '心太軟.很受傷', '任賢齊', '1997'),
+          album('xintairuan', '心太軟', '任賢齊', '1996'),
+        ]),
+      ),
+    ).toEqual([
+      ['xintairuan', 'title_and_creator', true],
+      ['soft', 'search', false],
     ])
   })
 

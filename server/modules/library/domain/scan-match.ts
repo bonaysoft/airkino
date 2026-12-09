@@ -1,3 +1,4 @@
+import { foldHanScript } from '@shared/han-script'
 import type {
   StorageScanCandidateReason,
   StorageScanCollectionType,
@@ -52,7 +53,7 @@ function candidateReason(item: MediaSearchItem, title: string, year: number | nu
 }
 
 export function normalizeTitle(value: string): string {
-  return value
+  return foldHanScript(value)
     .normalize('NFKC')
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, ' ')

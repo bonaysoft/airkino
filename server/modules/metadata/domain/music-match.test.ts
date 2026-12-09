@@ -22,6 +22,10 @@ describe('matchSourceSong [spec: music/get/song-from-source]', () => {
     ).toBe('晴天')
   })
 
+  it('takes a song whose artist is credited in the other Chinese script', () => {
+    expect(matchSourceSong({ ...recording, artists: ['周杰倫'] }, [offered('晴天')])?.id).toBe('晴天')
+  })
+
   it('takes a live recording only from a live song, and finds nothing when none fits', () => {
     expect(
       matchSourceSong({ ...recording, disambiguation: 'live' }, [offered('晴天'), offered('晴天 (Live)')])?.id,

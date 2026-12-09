@@ -20,6 +20,7 @@
     "typecheck": "node node_modules/typescript-native/bin/tsc --noEmit -p server/tsconfig.json && node node_modules/typescript-native/bin/tsc --noEmit -p src/tsconfig.json && node node_modules/typescript-native/bin/tsc --noEmit -p e2e/tsconfig.json",
     "test": "vitest run",
     "music-tags:verify": "node scripts/verify-music-tags.mjs",
+    "han-script:build": "node scripts/build-han-script.mjs",
     "test:e2e": "vite build && playwright test",
     "lint": "biome check .",
     "openapi:write": "tsx scripts/write-openapi.ts",
