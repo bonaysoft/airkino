@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  bookFileNamesItsFolders,
   compareParts,
   isAudiobookFile,
   isEbookFile,
@@ -13,23 +14,52 @@ import {
 
 describe('book files', () => {
   it('keeps only ebook files for an ebook request and audio for an audiobook one [spec: books/two-formats]', () => {
-    expect(placeBookFile('Liu/The Three-Body Problem.EPUB', 'ebook')).toEqual({
+    expect(placeBookFile('Liu Cixin/The Three-Body Problem (2008)/The Three-Body Problem.EPUB', 'ebook')).toEqual({
       format: 'ebook',
       fileFormat: 'epub',
       partNumber: null,
       title: 'The Three-Body Problem',
     })
-    expect(placeBookFile('Liu/book.pdf', 'ebook')?.fileFormat).toBe('pdf')
-    expect(placeBookFile('Liu/book.fbz', 'ebook')?.fileFormat).toBe('fbz')
+    expect(placeBookFile('Liu Cixin/The Three-Body Problem (2008)/Three-Body.pdf', 'ebook')?.fileFormat).toBe('pdf')
+    expect(placeBookFile('Liu Cixin/The Three-Body Problem (2008)/Three-Body.fbz', 'ebook')?.fileFormat).toBe('fbz')
     expect(placeBookFile('Liu/01 - Chapter.mp3', 'ebook')).toBeNull()
     expect(placeBookFile('Liu/cover.jpg', 'audiobook')).toBeNull()
     expect(placeBookFile('Liu/book.epub', 'audiobook')).toBeNull()
-    expect(placeBookFile('Liu/The Three-Body Problem.m4b', 'audiobook')).toEqual({
+    expect(placeBookFile('Liu Cixin/The Three-Body Problem (2008)/The Three-Body Problem.m4b', 'audiobook')).toEqual({
       format: 'audiobook',
       fileFormat: 'm4b',
       partNumber: null,
       title: 'The Three-Body Problem',
     })
+  })
+
+  it('tells a downloaded file of the book from one that names another [spec: books/file-names-the-book]', () => {
+    const shelf = 'Audiobooks/Jane Austen/Pride and Prejudice (1853)'
+    expect(bookFileNamesItsFolders(`${shelf}/Austen, Jane -- Emma -- Disc 01 of 13.mp3`, 'audiobook')).toBe(false)
+    expect(
+      bookFileNamesItsFolders(`${shelf}/Austen, Jane -- Pride and Prejudice -- Disc 01 of 11.mp3`, 'audiobook'),
+    ).toBe(true)
+    expect(bookFileNamesItsFolders(`${shelf}/Disc 01 of 11.mp3`, 'audiobook')).toBe(true)
+    expect(bookFileNamesItsFolders(`${shelf}/第12章 红岸之一.mp3`, 'audiobook')).toBe(true)
+    expect(bookFileNamesItsFolders('Audiobooks/James Clear/Atomic Habits (2016)/Atomic Habits.mp3', 'audiobook')).toBe(
+      true,
+    )
+    expect(
+      bookFileNamesItsFolders(
+        'Audiobooks/Walter Isaacson/Steve Jobs (2011)/Walter Isaacson - Steve Jobs (Audiobook, Unabridged).mp3',
+        'audiobook',
+      ),
+    ).toBe(true)
+
+    const ebooks = 'Ebooks/余华/活着 (2012)'
+    expect(bookFileNamesItsFolders(`${ebooks}/Dungeon Crawler Carl by Matt Dinniman.epub`, 'ebook')).toBe(false)
+    expect(bookFileNamesItsFolders(`${ebooks}/活着.epub`, 'ebook')).toBe(true)
+    expect(
+      bookFileNamesItsFolders(
+        'Ebooks/James Clear/Atomic Habits (2016)/Atomic Habits_ An Easy and Proven Way to Build Good Habits.epub',
+        'ebook',
+      ),
+    ).toBe(true)
   })
 
   it('reads the order and chapter name of an audio part', () => {

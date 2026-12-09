@@ -2,7 +2,7 @@ import { isBookMediaKey } from '@shared/book-address'
 import { parseDownloadResourceType } from '@shared/download-metadata'
 import type { BookFormat } from '@shared/types/library'
 import type { BookDetails } from '@shared/types/metadata'
-import { placeBookFile, scannedBookFormat } from '../../domain/book-file'
+import { bookFileNamesItsFolders, placeBookFile, scannedBookFormat } from '../../domain/book-file'
 import { bookKey } from '../../domain/item-keys'
 import type { CatalogCard, CatalogNode, FilePlacement } from '../../ports'
 import { scanCandidates } from '../scan-candidates'
@@ -26,9 +26,11 @@ export function createBookLibraryKind(reads: Pick<LibraryKindReads, 'book'>): Bo
     mediaKey: string,
     format: BookFormat,
     path: string,
+    { fromRelease = false } = {},
   ): Promise<FilePlacement | null> => {
     const key = bookKey(mediaKey, format)
     if (!key || !placeBookFile(path, format)) return null
+    if (fromRelease && !bookFileNamesItsFolders(path, format)) return null
     const node: CatalogNode = (await deps.libraryCatalog.knows(key))
       ? { key }
       : { key, card: await readBookCard(deps, mediaKey), fresh: true }
@@ -45,7 +47,9 @@ export function createBookLibraryKind(reads: Pick<LibraryKindReads, 'book'>): Bo
     async locate(deps, source) {
       if (source.from === 'download') {
         const { file } = source
-        return placeBook(deps, file.mediaKey, downloadBookFormat(file.category), file.objectKey)
+        return placeBook(deps, file.mediaKey, downloadBookFormat(file.category), file.objectKey, {
+          fromRelease: true,
+        })
       }
       const format = scannedBookFormat(source.path)
       if (!format) return null
