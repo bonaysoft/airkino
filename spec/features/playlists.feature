@@ -10,6 +10,13 @@ Feature: Playlists
     Then the Jellyfin client lists that playlist with the film
     And a playlist the client creates is listed on the web with its entries
 
+  @playlists/announced-by-media @api
+  Scenario: A Jellyfin client tells a playlist of songs from a playlist of films
+    Given a member's playlist holding songs and a member's playlist holding a film
+    When a Jellyfin client lists the member's playlists
+    Then it reads the playlist of songs as an audio playlist
+    And it reads the playlist of films as a video playlist
+
   @playlists/private @unit
   Scenario: A playlist belongs to the member who made it
     Given a playlist another member made

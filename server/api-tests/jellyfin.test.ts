@@ -1185,6 +1185,83 @@ describe('built-in Jellyfin server', () => {
     ).toEqual(['AudioBook', 'Book'])
   })
 
+  it('reads as a Jellyfin server to a client that checks the address first [spec: jellyfin/client-accepts-the-address]', async () => {
+    const publicInfo = await jellyfinClient('address-probe').request('/System/Info/Public')
+    expect(publicInfo.status).toBe(200)
+    expect(await publicInfo.json()).toMatchObject({
+      ProductName: 'Jellyfin Server',
+      ServerName: 'Airtrove',
+    })
+  })
+
+  it('tells a client which playlists hold music [spec: playlists/announced-by-media]', async () => {
+    stubUpstreams()
+    const instance = await configureInstance()
+    const storageId = instance.storage.id
+    await fileVideo({
+      storageId,
+      tmdbId: 550,
+      mediaType: 'movie',
+      fileName: 'Fight Club.mkv',
+      card: { title: 'Fight Club' },
+    })
+    const releaseGroup = crypto.randomUUID()
+    await fileObject(
+      {
+        collection: 'music',
+        items: [
+          { key: artistKey(crypto.randomUUID()), card: { title: 'Radiohead' } },
+          { key: albumKey(releaseGroup), card: { title: 'OK Computer', year: 1997 } },
+          {
+            key: albumTrackKey(releaseGroup, 1, 1),
+            indexNumber: 1,
+            parentIndexNumber: 1,
+            card: { title: 'Airbag' },
+          },
+        ],
+      },
+      { storageId, objectKey: 'Music/Radiohead/OK Computer (1997)/01 Airbag.flac' },
+    )
+
+    const appPassword = await createAppPassword(instance.admin.cookie)
+    const client = jellyfinClient(`playlists-${crypto.randomUUID().slice(0, 4)}`)
+    const { userId } = await client.signIn(instance.admin.name, appPassword.password)
+    const read = async <T>(path: string) => {
+      const res = await client.request(path)
+      expect(res.status).toBe(200)
+      return (await res.json()) as T
+    }
+    type Item = JellyfinItem & { CollectionType?: string; MediaType?: string }
+
+    const views = (await read<{ Items: Item[] }>(`/Users/${userId}/Views`)).Items
+    const music = views.find((view) => view.CollectionType === 'music')
+    const [track] = (
+      await read<{ Items: Item[] }>(
+        `/Users/${userId}/Items?ParentId=${music?.Id}&IncludeItemTypes=Audio&Recursive=true`,
+      )
+    ).Items
+    const [film] = (await read<{ Items: Item[] }>(`/Users/${userId}/Items?IncludeItemTypes=Movie&Recursive=true`)).Items
+
+    const playlist = async (name: string, itemId: string) => {
+      const created = await client.request(`/Playlists?Name=${encodeURIComponent(name)}&Ids=${itemId}`, {
+        method: 'POST',
+        body: '{}',
+      })
+      expect(created.status).toBe(200)
+      return ((await created.json()) as { Id: string }).Id
+    }
+    const songs = await playlist('Songs', track?.Id as string)
+    const films = await playlist('Films', film?.Id as string)
+
+    const listed = (await read<{ Items: Item[] }>(`/Users/${userId}/Items?IncludeItemTypes=Playlist&Recursive=true`))
+      .Items
+    expect(
+      Object.fromEntries(
+        listed.filter((item) => item.Id === songs || item.Id === films).map((item) => [item.Name, item.MediaType]),
+      ),
+    ).toEqual({ Songs: 'Audio', Films: 'Video' })
+  })
+
   it('leaves the SPA and /api to their own handlers', async () => {
     const health = await worker.fetch(new Request('https://app.test/api/health'), testEnv, createExecutionContext())
     expect(await health.json()).toEqual({ ok: true, name: 'airtrove' })
