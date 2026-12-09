@@ -24,6 +24,13 @@ Feature: Jellyfin
     And the page it opens says Airtrove has no Jellyfin web app and names the apps that work
     And Jellyfin Desktop itself goes on from that page to Airtrove
 
+  @jellyfin/client-accepts-the-address @api
+  Scenario: A client that checks the address before signing in finds a Jellyfin server
+    Given the server address shown under Settings › Players
+    When a client reads the server's public information before signing in
+    Then it reads that the server is a Jellyfin server
+    And the name the server shows is still Airtrove
+
   @jellyfin/archived-visible-without-scan @api
   Scenario: A finished download plays in clients without a library scan
     Given a node stored a film and an episode of a series in a storage
