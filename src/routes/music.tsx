@@ -221,6 +221,7 @@ const SAVED_VIEWS = ['albums', 'songs', 'artists'] as const
 export function MusicSavedPage() {
   const { t } = useTranslation()
   const [params, setParams] = useSearchParams()
+  const archivedView = params.get('view')
   const view = pick(params.get('view'), SAVED_VIEWS, 'albums')
   const saved = useSavedAlbums()
   const favorites = useFavoriteSongs()
@@ -239,6 +240,8 @@ export function MusicSavedPage() {
     return liked.map((song) => byKey.get(song.mediaKey) ?? null)
   }, [library.data, liked])
   const queue = playable.filter((track): track is LibraryTrack => track !== null)
+
+  if (archivedView === 'playlists') return <Navigate to="/playlists" replace />
 
   const count =
     view === 'albums'
