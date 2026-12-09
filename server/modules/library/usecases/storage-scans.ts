@@ -26,14 +26,11 @@ interface StorageScanProgress {
   failedCount: number
   unidentifiedCount: number
   removedCount: number
-  seenCount: number
   lastError: string | null
 }
 type StorageScanJob = Job<StorageScanPayload, StorageScanProgress, never>
 
-export interface StorageScanRecord
-  extends StorageScanPayload,
-    Omit<StorageScanProgress, 'cursor' | 'seenCount' | 'removedCount'> {
+export interface StorageScanRecord extends StorageScanPayload, Omit<StorageScanProgress, 'cursor' | 'removedCount'> {
   id: string
   status: StorageScanStatus
   createdAt: number
@@ -47,13 +44,12 @@ const NOT_STARTED: StorageScanProgress = {
   failedCount: 0,
   unidentifiedCount: 0,
   removedCount: 0,
-  seenCount: 0,
   lastError: null,
 }
 
 function toRecord(job: Job): StorageScanRecord {
   const scan = job as StorageScanJob
-  const { cursor: _cursor, seenCount: _seen, removedCount: _removed, ...counts } = scan.progress ?? NOT_STARTED
+  const { cursor: _cursor, removedCount: _removed, ...counts } = scan.progress ?? NOT_STARTED
   return {
     id: scan.id,
     storageId: scan.payload.storageId,
@@ -112,7 +108,6 @@ export async function runStorageScanJob(
   }
 
   const memo: ScanMemo = new Map()
-  progress.seenCount += page.files.length
   const filed = await deps.libraryCatalog.filedPaths(
     scan.storageId,
     page.files.map((file) => file.key),
@@ -170,9 +165,7 @@ export async function runStorageScanJob(
 
   progress.cursor = page.cursor
   if (page.cursor !== null) return { status: 'queued', progress }
-  if (progress.seenCount > 0) {
-    progress.removedCount = await forgetFilesTheStorageNoLongerHolds(deps, scan.storageId, job.createdAt)
-  }
+  progress.removedCount = await forgetFilesTheStorageNoLongerHolds(deps, scan.storageId, job.createdAt)
   await notify(deps, {
     event: 'storage-scan-finished',
     onceKey: `storage-scan-finished:${id}`,

@@ -261,13 +261,27 @@ describe('storage scans', () => {
     expect([...filed.keys()]).toEqual(['Airkino/Movies/Old Bad.mkv'])
   })
 
-  it('keeps every file when the storage lists nothing, so an unreachable drive empties no library [spec: library/scan-removes-after-a-full-listing]', async () => {
+  it('empties the library when the storage lists nothing, since an unreachable one fails the scan instead [spec: library/scan-removes-gone-files]', async () => {
     const { deps } = await depsWith([{ files: [], cursor: null }])
+    vi.mocked(deps.libraryCatalog.filesOf).mockResolvedValue([filedFile('f-gone', 'Movies/Gone.mkv', 5)])
+    vi.mocked(deps.libraryCatalog.removeFile).mockImplementation(async (id) =>
+      id === 'f-gone' ? filedFile('f-gone', 'Movies/Gone.mkv', 5) : null,
+    )
+    const scan = await createStorageScan(deps, { storageId: 'storage-1', requestedByUserId: 'admin-1' }, 100)
+    expect(await processStorageScan(deps, scan.id)).toBe(false)
+
+    expect(deps.libraryCatalog.removeFile).toHaveBeenCalledWith('f-gone')
+    expect(await getStorageScan(deps, scan.id)).toMatchObject({ status: 'completed' })
+  })
+
+  it('keeps every file when the listing itself fails, so a storage that cannot be read empties no library [spec: library/scan-removes-after-a-full-listing]', async () => {
+    const { deps } = await depsWith([new Error('503 from storage')])
     vi.mocked(deps.libraryCatalog.filesOf).mockResolvedValue([filedFile('f-gone', 'Movies/Gone.mkv', 5)])
     const scan = await createStorageScan(deps, { storageId: 'storage-1', requestedByUserId: 'admin-1' }, 100)
     expect(await processStorageScan(deps, scan.id)).toBe(false)
 
     expect(deps.libraryCatalog.removeFile).not.toHaveBeenCalled()
+    expect(await getStorageScan(deps, scan.id)).toMatchObject({ status: 'failed' })
   })
 
   it('keeps every file while the listing has not ended [spec: library/scan-removes-after-a-full-listing]', async () => {

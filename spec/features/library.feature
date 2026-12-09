@@ -56,14 +56,14 @@ Feature: Library
     And the films it identifies are in Films › Library and in Jellyfin clients, and play from there
 
   @library/scan-removes-gone-files @unit
-  Scenario: A file a storage no longer holds leaves the library
-    Given a library that holds files of a storage, and one of them the storage no longer returns
+  Scenario: A file a storage no longer returns leaves the library
+    Given a library that holds files of a storage, and a scan of it that no longer returns them
     When an administrator scans that storage
-    Then the file the storage no longer returns leaves the library, and the scan tells the administrators how many it removed
+    Then each file the storage no longer returns leaves the library, and the scan tells the administrators how many it removed
 
   @library/scan-removes-after-a-full-listing @unit
   Scenario: A scan removes nothing until it has read the whole storage
-    Given a storage that could not read a file it holds this time, or returns no file at all, or has not finished listing
+    Given a storage whose listing fails, that could not read a file it holds this time, or that has not finished listing
     When an administrator scans that storage
     Then the library keeps every file it held
 
