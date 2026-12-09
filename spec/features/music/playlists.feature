@@ -43,3 +43,9 @@ Feature: Synced playlists
     When it downloads
     Then it is filed under that album and placed on its MusicBrainz track, and plays from Music → Library
     And a song downloaded before it was matched moves onto its album and track once it is matched, where its file already is
+
+  @music/playlists/airmeta-match @unit
+  Scenario: Match a playlist recording
+    When the background job checks a playlist track
+    Then AirMeta supplies the recording and album match using the known track facts
+    And a temporary metadata failure leaves the track eligible for retry

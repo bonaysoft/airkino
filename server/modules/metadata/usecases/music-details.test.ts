@@ -1,48 +1,23 @@
-import { createMemoryUserSettings } from '@server/modules/identity/testing'
-import { createMemorySiteSettings } from '@server/modules/platform'
-import { describe, expect, it, vi } from 'vitest'
-import type { Deps } from './deps'
+import { expect, it, vi } from 'vitest'
+import type { MusicReadDeps } from './music-details'
 import { readMusicAlbum, readMusicRecording } from './music-details'
 
 const id = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
 
-function fixture(connection: 'direct' | 'proxy') {
-  const album = vi.fn(async () => ({ title: 'Composed album' }))
-  const recording = vi.fn(async () => ({ title: 'Composed song' }))
-  const legacyAlbum = vi.fn(async () => ({ title: 'Direct album' }))
-  const legacyRecording = vi.fn(async () => ({ title: 'Direct song' }))
-  const deps = {
-    siteSettings: createMemorySiteSettings(),
-    userSettings: createMemoryUserSettings(),
-    mediaSourcesRepo: { findEnabled: async () => ({ options: { connection }, credentials: {} }) },
-    metadataCloud: {
-      baseUrl: (id: string) => `https://airmeta.test/api/mirrors/${id}`,
-      providers: async () => ['musicbrainz'],
-    },
-    musicDetail: { album, recording },
-    musicProvider: { details: legacyAlbum, recording: legacyRecording },
-  } as unknown as Deps
-  return { deps, album, recording, legacyAlbum, legacyRecording }
-}
+it('routes album groups, editions and recordings by their respective identifiers [spec: music/get/airmeta-edition]', async () => {
+  const album = vi.fn(async () => ({ title: 'Album' }))
+  const recording = vi.fn(async () => ({ title: 'Song' }))
+  const deps = { musicDetail: { album, recording } } as unknown as MusicReadDeps
+  await expect(readMusicAlbum(deps, `musicbrainz:release-group:${id}`)).resolves.toEqual({ title: 'Album' })
+  expect(album).toHaveBeenLastCalledWith(id, 'release-group')
+  await expect(readMusicAlbum(deps, `musicbrainz:release:${id}`)).resolves.toEqual({ title: 'Album' })
+  expect(album).toHaveBeenLastCalledWith(id, 'release')
+  await expect(readMusicRecording(deps, `musicbrainz:recording:${id}`)).resolves.toEqual({ title: 'Song' })
+  expect(recording).toHaveBeenCalledExactlyOnceWith(id)
+})
 
-describe('music detail source selection', () => {
-  it.each(['proxy', 'direct'] as const)('composes albums and recordings with a %s connection', async (connection) => {
-    const { deps, album, recording, legacyAlbum, legacyRecording } = fixture(connection)
-    await expect(readMusicAlbum(deps, `musicbrainz:release-group:${id}`)).resolves.toMatchObject({
-      title: 'Composed album',
-    })
-    await expect(readMusicRecording(deps, `musicbrainz:recording:${id}`)).resolves.toMatchObject({
-      title: 'Composed song',
-    })
-    expect(album).toHaveBeenCalledExactlyOnceWith(id)
-    expect(recording).toHaveBeenCalledExactlyOnceWith(id)
-    expect(legacyAlbum).not.toHaveBeenCalled()
-    expect(legacyRecording).not.toHaveBeenCalled()
-  })
-
-  it('reads release editions from the provider', async () => {
-    const { deps, album } = fixture('direct')
-    await expect(readMusicAlbum(deps, `musicbrainz:release:${id}`)).resolves.toMatchObject({ title: 'Direct album' })
-    expect(album).not.toHaveBeenCalled()
-  })
+it('rejects identifiers of the wrong resource type', () => {
+  const deps = { musicDetail: {} } as MusicReadDeps
+  expect(() => readMusicAlbum(deps, `musicbrainz:recording:${id}`)).toThrow('Invalid album identifier')
+  expect(() => readMusicRecording(deps, `musicbrainz:release-group:${id}`)).toThrow('Invalid recording identifier')
 })

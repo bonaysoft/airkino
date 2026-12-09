@@ -36473,9 +36473,7 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "tmdb",
-          "musicbrainz",
-          "openlibrary"
+          "tmdb"
         ],
         "properties": {
           "tmdb": {
@@ -36503,54 +36501,6 @@
               },
               "language": {
                 "type": "string"
-              }
-            }
-          },
-          "musicbrainz": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "connection",
-              "proxyAvailable",
-              "configured"
-            ],
-            "properties": {
-              "connection": {
-                "type": "string",
-                "enum": [
-                  "proxy",
-                  "direct"
-                ]
-              },
-              "proxyAvailable": {
-                "type": "boolean"
-              },
-              "configured": {
-                "type": "boolean"
-              }
-            }
-          },
-          "openlibrary": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "connection",
-              "proxyAvailable",
-              "configured"
-            ],
-            "properties": {
-              "connection": {
-                "type": "string",
-                "enum": [
-                  "proxy",
-                  "direct"
-                ]
-              },
-              "proxyAvailable": {
-                "type": "boolean"
-              },
-              "configured": {
-                "type": "boolean"
               }
             }
           }
@@ -36702,8 +36652,6 @@
             "enum": [
               "airmeta",
               "tmdb",
-              "musicbrainz",
-              "openlibrary",
               "omdb",
               "fanart",
               "mdblist",
@@ -40461,9 +40409,7 @@
           "kind": {
             "type": "string",
             "enum": [
-              "tmdb",
-              "musicbrainz",
-              "openlibrary"
+              "tmdb"
             ]
           },
           "connection": {
@@ -40581,9 +40527,7 @@
           "kind": {
             "type": "string",
             "enum": [
-              "tmdb",
-              "musicbrainz",
-              "openlibrary"
+              "tmdb"
             ]
           },
           "connection": {
@@ -40624,9 +40568,7 @@
           "kind": {
             "type": "string",
             "enum": [
-              "tmdb",
-              "musicbrainz",
-              "openlibrary"
+              "tmdb"
             ]
           },
           "connection": {

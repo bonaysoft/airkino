@@ -158,3 +158,13 @@ Feature: Books
     When a member opens a book by one of them, clicks the author's name, or reads "More by" on its page
     Then the author's page and the works listed are that author's alone, read by the author's id
     And a held book counts as theirs only when its Open Library work is among their works or its Douban page credits their Douban id
+
+  @books/airmeta-editions @unit
+  Scenario: Browse a book's editions
+    When a member browses a work's editions or opens a specific edition
+    Then the catalog reads the corresponding resource from AirMeta
+
+  @books/airmeta-author-works @unit
+  Scenario: Browse an author's works
+    When a member opens the works of a book author
+    Then AirMeta returns the author's works with the requested sort order

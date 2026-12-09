@@ -12,9 +12,7 @@ import { readDoubanCoverImage } from './gateways/douban-cover'
 import { createMetadataCloud } from './gateways/metadata-cloud'
 import type { Metadata } from './ports'
 import { createAniZipEpisodes } from './providers/anizip'
-import { createOpenLibraryBookProvider } from './providers/books'
 import { createMetadataAddonsProvider } from './providers/metadata-addons'
-import { createMusicBrainzMusicProvider } from './providers/musicbrainz'
 import { createTmdbMediaProvider } from './providers/tmdb'
 import { createTvmazeAirTimes } from './providers/tvmaze'
 import { createMetadataSourcesRepos } from './repos/metadata-sources'
@@ -47,18 +45,20 @@ export function createMetadata(
     onBusy: (seconds) => holdMetadataCooldown(platform, seconds, Date.now()),
   })
   const charts = createAirMetaMusicCharts(transport.origin, transport.fetch)
+  const books = createAirMetaBooks(transport.origin, transport.fetch)
+  const music = createAirMetaMusicDetail(transport.origin, transport.fetch)
   return {
     ...createMetadataSourcesRepos(db, platform.secretSealer),
     metadataCloud,
     metadataAddons: createMetadataAddonsProvider(transport),
     mediaProvider: createTmdbMediaProvider(metadataCloud, transport),
-    bookProvider: createOpenLibraryBookProvider(transport),
-    composedBooks: createAirMetaBooks(transport.origin, transport.fetch),
+    bookProvider: books,
+    composedBooks: books,
     doubanCover: readDoubanCoverImage,
-    musicProvider: createMusicBrainzMusicProvider(transport),
+    musicProvider: music,
     composedMusicSearch: createAirMetaMusicSearch(transport.origin, transport.fetch),
     composedMultiSearch: createAirMetaMultiSearch(transport.origin, transport.fetch),
-    musicDetail: createAirMetaMusicDetail(transport.origin, transport.fetch),
+    musicDetail: music,
     artistAlbums: createAirMetaArtistAlbums(transport.origin, transport.fetch),
     musicCharts: charts.deezer,
     musicCountryCharts: charts.appleMusic,

@@ -6,11 +6,10 @@ import {
   musicSearch,
   readMusicAlbum,
   readMusicRecording,
-  resolveMusicTargets,
 } from '@server/modules/metadata'
 import { buildMusicBrainzMediaKey, parseMusicBrainzArtistKey, parseMusicBrainzMediaKey } from '@shared/media-key'
 import { isMusicSourceId } from '@shared/music-source'
-import type { MusicAlbumDetails, MusicAlbumOverview } from '@shared/types/metadata'
+import type { MusicAlbumDetails } from '@shared/types/metadata'
 import { MUSIC_ID_SOURCES, MUSIC_ID_TYPES } from '@shared/types/metadata'
 import type { CatalogAlbum, CatalogAlbumEdition } from '@shared/types/views'
 import type { Context, Hono } from 'hono'
@@ -110,14 +109,9 @@ export function registerMusicRoutes(routes: Hono<ViewsEnv>) {
 
   routes.get('/albums/:mediaKey', zValidator('param', albumParams), zValidator('query', albumView), async (c) => {
     try {
-      if (c.req.valid('query').edition === 'link') {
-        const album = await c
-          .get('deps')
-          .musicProvider.album(await resolveMusicTargets(c.get('deps')), c.req.valid('param').mediaKey)
-        return c.json(albumOverviewRepresentation(c, album))
-      }
       const mediaKey = c.req.valid('param').mediaKey
       const item = await readMusicAlbum(c.get('deps'), mediaKey)
+      if (c.req.valid('query').edition === 'link') return c.json(albumOverviewRepresentation(c, item))
       return c.json(await albumWithRelated(c, item, mediaKey, c.req.valid('query').include))
     } catch (error) {
       return musicProviderErrorResponse(c, error)
@@ -128,9 +122,7 @@ export function registerMusicRoutes(routes: Hono<ViewsEnv>) {
     try {
       const { page, pageSize } = c.req.valid('query')
       const albumKey = c.req.valid('param').mediaKey
-      const result = await c
-        .get('deps')
-        .musicProvider.editions(await resolveMusicTargets(c.get('deps')), albumKey, page, pageSize)
+      const result = await c.get('deps').musicProvider.editions(albumKey, page, pageSize)
       setPageLinks(c, { page, pageSize }, result.totalResults)
       return c.json(
         pageRepresentation(
@@ -170,7 +162,7 @@ export function registerMusicRoutes(routes: Hono<ViewsEnv>) {
   routes.get('/album-editions/:mediaKey/discs', zValidator('param', editionParams), async (c) => {
     try {
       const key = c.req.valid('param').mediaKey
-      const item = await c.get('deps').musicProvider.details(await resolveMusicTargets(c.get('deps')), key)
+      const item = await readMusicAlbum(c.get('deps'), key)
       return c.json(boundedCollection(item.media.map((disc) => discRepresentation(c, key, disc))))
     } catch (error) {
       return musicProviderErrorResponse(c, error)
@@ -180,7 +172,7 @@ export function registerMusicRoutes(routes: Hono<ViewsEnv>) {
   routes.get('/album-editions/:mediaKey/discs/:discNumber', zValidator('param', discParams), async (c) => {
     try {
       const { mediaKey, discNumber } = c.req.valid('param')
-      const item = await c.get('deps').musicProvider.details(await resolveMusicTargets(c.get('deps')), mediaKey)
+      const item = await readMusicAlbum(c.get('deps'), mediaKey)
       const disc = item.media.find((value) => value.position === discNumber)
       return disc ? c.json(discRepresentation(c, mediaKey, disc)) : problem(c, 404, 'not-found', 'Disc not found')
     } catch (error) {
@@ -191,7 +183,7 @@ export function registerMusicRoutes(routes: Hono<ViewsEnv>) {
   routes.get('/album-editions/:mediaKey/discs/:discNumber/tracks', zValidator('param', discParams), async (c) => {
     try {
       const { mediaKey, discNumber } = c.req.valid('param')
-      const item = await c.get('deps').musicProvider.details(await resolveMusicTargets(c.get('deps')), mediaKey)
+      const item = await readMusicAlbum(c.get('deps'), mediaKey)
       const disc = item.media.find((value) => value.position === discNumber)
       if (!disc) return problem(c, 404, 'not-found', 'Disc not found')
       return c.json(boundedCollection(disc.tracks.map((track) => trackRepresentation(c, mediaKey, discNumber, track))))
@@ -206,7 +198,7 @@ export function registerMusicRoutes(routes: Hono<ViewsEnv>) {
     async (c) => {
       try {
         const { mediaKey, discNumber, trackNumber } = c.req.valid('param')
-        const item = await c.get('deps').musicProvider.details(await resolveMusicTargets(c.get('deps')), mediaKey)
+        const item = await readMusicAlbum(c.get('deps'), mediaKey)
         const track = item.media
           .find((value) => value.position === discNumber)
           ?.tracks.find((value) => value.position === trackNumber)
@@ -349,8 +341,19 @@ function albumRepresentation(
   }
 }
 
-function albumOverviewRepresentation(c: Context<ViewsEnv>, item: MusicAlbumOverview): CatalogAlbum {
-  const { preferredEditionKey, ...summary } = item
+function albumOverviewRepresentation(c: Context<ViewsEnv>, item: MusicAlbumDetails): CatalogAlbum {
+  const {
+    aliases: _aliases,
+    media: _media,
+    detailMediaKey: _detail,
+    releases: _releases,
+    releaseMbid: _release,
+    preferredRelease,
+    barcode: _barcode,
+    formats: _formats,
+    ...summary
+  } = item
+  const preferredEditionKey = preferredRelease?.mediaKey
   const album = catalogItem(c, { ...summary, releaseDate: item.firstReleaseDate, country: null })
   return {
     ...album,

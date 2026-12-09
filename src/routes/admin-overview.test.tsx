@@ -11,8 +11,6 @@ const iso = (ago = 0) => new Date(now - ago).toISOString()
 
 const runtime = (configured: boolean): AppRuntimeConfig => ({
   tmdb: { connection: 'proxy', proxyAvailable: configured, configured, language: 'en-US' },
-  musicbrainz: { connection: 'proxy', proxyAvailable: configured, configured },
-  openlibrary: { connection: 'direct', proxyAvailable: false, configured },
 })
 
 function serveOverview({ configured = true, active = false } = {}) {

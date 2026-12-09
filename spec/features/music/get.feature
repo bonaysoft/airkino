@@ -67,3 +67,8 @@ Feature: Getting music
     When they download one of its songs
     Then the file comes through the NetEase music source
     And without one the member is told the administrator has not set up a music source
+
+  @music/get/airmeta-edition @unit
+  Scenario: Browse an individual album edition
+    When a member opens a music edition or its track list
+    Then the catalog reads the edition from AirMeta by its release identifier

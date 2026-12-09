@@ -171,7 +171,7 @@ describe('AirMeta music detail', () => {
       },
       expect.objectContaining({ title: 'Creep', albumTitle: null, coverUrl: null, thumbnailUrl: null }),
     ])
-    expect(String(fetch.mock.calls[0]?.[0])).toBe(`${root}/api/music/recordings?artist=${id}`)
+    expect(String(fetch.mock.calls[0]?.[0])).toBe(`${root}/api/music/artists/${id}/recordings`)
   })
 
   it('keeps Deezer artwork returned for the recording album', async () => {

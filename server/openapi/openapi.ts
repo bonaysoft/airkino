@@ -3225,7 +3225,7 @@ function schemas() {
     AppRuntimeConfig: {
       type: 'object',
       additionalProperties: false,
-      required: ['tmdb', 'musicbrainz', 'openlibrary'],
+      required: ['tmdb'],
       properties: {
         tmdb: {
           type: 'object',
@@ -3236,26 +3236,6 @@ function schemas() {
             proxyAvailable: { type: 'boolean' },
             configured: { type: 'boolean' },
             language: { type: 'string' },
-          },
-        },
-        musicbrainz: {
-          type: 'object',
-          additionalProperties: false,
-          required: ['connection', 'proxyAvailable', 'configured'],
-          properties: {
-            connection: { type: 'string', enum: ['proxy', 'direct'] },
-            proxyAvailable: { type: 'boolean' },
-            configured: { type: 'boolean' },
-          },
-        },
-        openlibrary: {
-          type: 'object',
-          additionalProperties: false,
-          required: ['connection', 'proxyAvailable', 'configured'],
-          properties: {
-            connection: { type: 'string', enum: ['proxy', 'direct'] },
-            proxyAvailable: { type: 'boolean' },
-            configured: { type: 'boolean' },
           },
         },
       },
@@ -4436,7 +4416,7 @@ function schemas() {
       properties: {
         id: { type: 'string' },
         description: nullableString,
-        kind: { type: 'string', enum: ['tmdb', 'musicbrainz', 'openlibrary'] },
+        kind: { type: 'string', enum: ['tmdb'] },
         connection: { type: 'string', enum: ['proxy', 'direct'] },
         enabled: { type: 'boolean' },
         healthStatus: { type: 'string', enum: ['unknown', 'online', 'offline'] },
@@ -4455,7 +4435,7 @@ function schemas() {
       required: ['kind', 'credentials', 'options', 'enabled'],
       properties: {
         description: { type: 'string' },
-        kind: { type: 'string', enum: ['tmdb', 'musicbrainz', 'openlibrary'] },
+        kind: { type: 'string', enum: ['tmdb'] },
         connection: { type: 'string', enum: ['proxy', 'direct'] },
         credentials: stringMap,
         options: stringMap,
@@ -4468,7 +4448,7 @@ function schemas() {
       minProperties: 1,
       properties: {
         description: { type: ['string', 'null'] },
-        kind: { type: 'string', enum: ['tmdb', 'musicbrainz', 'openlibrary'] },
+        kind: { type: 'string', enum: ['tmdb'] },
         connection: { type: 'string', enum: ['proxy', 'direct'] },
         credentials: stringMapPatch,
         options: stringMapPatch,

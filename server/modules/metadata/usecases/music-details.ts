@@ -1,21 +1,20 @@
 import { parseMusicBrainzMediaKey } from '@shared/media-key'
-import type { Metadata } from '../ports'
-import { resolveMusicTargets, type SourceDeps } from './sources'
+import { type Metadata, MusicProviderError } from '../ports'
 
-export type MusicReadDeps = SourceDeps & Pick<Metadata, 'musicDetail' | 'musicProvider'>
+export type MusicReadDeps = Pick<Metadata, 'musicDetail'>
 
-export async function readMusicAlbum(deps: MusicReadDeps, mediaKey: string) {
+export function readMusicAlbum(deps: MusicReadDeps, mediaKey: string) {
   const key = parseMusicBrainzMediaKey(mediaKey)
-  if (key?.resourceType === 'release-group' && deps.musicDetail) {
-    return deps.musicDetail.album(key.mbid)
+  if (key?.resourceType !== 'release-group' && key?.resourceType !== 'release') {
+    throw new MusicProviderError('Invalid album identifier', 400, 'MUSIC_DETAIL_FAILED')
   }
-  return { ...(await deps.musicProvider.details(await resolveMusicTargets(deps), mediaKey)), degraded: false }
+  return deps.musicDetail.album(key.mbid, key.resourceType)
 }
 
-export async function readMusicRecording(deps: MusicReadDeps, mediaKey: string) {
+export function readMusicRecording(deps: MusicReadDeps, mediaKey: string) {
   const key = parseMusicBrainzMediaKey(mediaKey)
-  if (key && deps.musicDetail) {
-    return deps.musicDetail.recording(key.mbid)
+  if (key?.resourceType !== 'recording') {
+    throw new MusicProviderError('Invalid recording identifier', 400, 'MUSIC_DETAIL_FAILED')
   }
-  return deps.musicProvider.recording(await resolveMusicTargets(deps), mediaKey)
+  return deps.musicDetail.recording(key.mbid)
 }

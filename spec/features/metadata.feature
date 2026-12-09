@@ -15,6 +15,7 @@ Feature: Metadata
     Given an outside service Airtrove reads metadata, artwork, charts or schedules from
     Then it has its own row on Admin › Metadata › Sources, or is named among AirMeta's upstreams on AirMeta's row
     And Douban Book has no row of its own: it comes inside AirMeta's composed book answers, named on AirMeta's row
+    And MusicBrainz and Open Library are named on AirMeta's row
     And a source with a row of its own is read only while its row allows it
 
   @metadata/keyed-source-on-with-key @unit

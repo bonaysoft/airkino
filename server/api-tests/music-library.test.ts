@@ -49,7 +49,6 @@ function apiFetch(path: string, init?: RequestInit & { cookie?: string }) {
 async function signIn(label: string, role: 'admin' | 'user') {
   const userId = crypto.randomUUID()
   const token = crypto.randomUUID()
-  const now = new Date().toISOString()
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO users
@@ -145,44 +144,15 @@ function stubUpstreams() {
       return Response.json(composedAlbum)
     }
     if (url.pathname.endsWith('/api/mirrors/providers')) return new Response('down', { status: 503 })
-    if (url.hostname.includes('musicbrainz')) {
-      musicbrainzRequests.push(url.pathname)
-      if (url.pathname.endsWith(`/release-group/${RELEASE_GROUP}`)) {
-        return Response.json({
-          ...okComputer['release-group'],
-          'artist-credit': okComputer['artist-credit'],
-          releases: [{ id: RELEASE, title: 'OK Computer', status: 'Official', date: '1997-05-21' }],
-          genres: [
-            { name: 'art rock', count: 15 },
-            { name: 'alternative rock', count: 28 },
-          ],
-        })
-      }
-      if (url.pathname.endsWith(`/release/${RELEASE}`)) return Response.json(okComputer)
-      if (url.pathname.endsWith('/recording') && url.searchParams.get('query')?.includes('Paranoid Android')) {
-        return Response.json({
-          recordings: [
-            {
-              id: PARANOID_RECORDING,
-              title: 'Paranoid Android',
-              length: 383000,
-              'artist-credit': okComputer['artist-credit'],
-              releases: [
-                {
-                  id: RELEASE,
-                  title: 'OK Computer',
-                  status: 'Official',
-                  date: '1997-05-21',
-                  'release-group': okComputer['release-group'],
-                },
-              ],
-            },
-          ],
-        })
-      }
-      if (url.pathname.endsWith('/recording')) return Response.json({ recordings: [] })
-      return new Response('not found', { status: 404 })
+    if (url.pathname === '/api/lookup/recording-matches') {
+      expect(url.hostname).not.toBe('musicbrainz.org')
+      const musicbrainz =
+        url.searchParams.get('title') === 'Paranoid Android'
+          ? { recording: PARANOID_RECORDING, releaseGroup: RELEASE_GROUP, artist: ARTIST }
+          : null
+      return Response.json({ musicbrainz })
     }
+
     if (url.origin !== MOCK_S3_ORIGIN) return originalFetch(input, init)
     if (request.method === 'POST' && url.searchParams.has('uploads')) {
       return new Response(

@@ -21,7 +21,6 @@ function request(path: string, init?: RequestInit & { cookie?: string; env?: Rec
 
 async function setupAdmin(): Promise<string> {
   const token = crypto.randomUUID()
-  const now = new Date().toISOString()
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO users
@@ -247,8 +246,6 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
         configured: false,
         language: 'en-US',
       },
-      musicbrainz: { connection: 'direct', proxyAvailable: false, configured: true },
-      openlibrary: { connection: 'direct', proxyAvailable: false, configured: true },
     })
 
     const createdProxy = await request('/api/media-sources', {
@@ -292,8 +289,6 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
         configured: true,
         language: 'en-US',
       },
-      musicbrainz: { connection: 'direct', proxyAvailable: false, configured: true },
-      openlibrary: { connection: 'direct', proxyAvailable: false, configured: true },
     })
 
     const tmdbFetch = vi.fn(async (input: string | URL, init?: RequestInit) => {
@@ -333,9 +328,9 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
       cookie,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        kind: 'musicbrainz',
+        kind: 'tmdb',
         connection: 'direct',
-        credentials: {},
+        credentials: { apiKey: 'key' },
         options: { mode: 'managed', language: 'en-US' },
         enabled: true,
       }),
@@ -397,8 +392,6 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
     const config = await request('/api/config', { cookie, env: cloudEnv })
     expect(await config.json()).toEqual({
       tmdb: { connection: 'proxy', proxyAvailable: true, configured: true, language: 'en-US' },
-      musicbrainz: { connection: 'direct', proxyAvailable: false, configured: true },
-      openlibrary: { connection: 'direct', proxyAvailable: false, configured: true },
     })
 
     const created = await request('/api/media-sources', {
@@ -425,7 +418,7 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
     expect(tmdbReads.some((url) => url.includes('language=en-US'))).toBe(true)
   })
 
-  it('uses composed music search with either MusicBrainz connection [spec: metadata/proxy-reads-without-key, metadata/direct-reads-with-own-key]', async () => {
+  it('reads music only through AirMeta and refuses legacy source configuration', async () => {
     const cookie = await setupAdmin()
     const cloudEnv = { AIRMETA_ORIGIN: 'https://metadata-music.app.test' }
     const releaseGroup = 'f5093c06-23e3-404f-aeaa-40f72885ee3a'
@@ -466,35 +459,13 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
       }),
     )
 
-    const config = await request('/api/config', { cookie, env: cloudEnv })
-    expect(await config.json()).toMatchObject({ musicbrainz: { connection: 'proxy', proxyAvailable: true } })
-
     const created = await request('/api/media-sources', {
       method: 'POST',
       cookie,
       env: cloudEnv,
-      body: JSON.stringify({ kind: 'musicbrainz', connection: 'proxy', credentials: {}, options: {}, enabled: true }),
+      body: JSON.stringify({ kind: 'musicbrainz', connection: 'direct', credentials: {}, options: {}, enabled: true }),
     })
-    expect(created.status).toBe(201)
-    const source = (await created.json()) as { id: string; kind: string; connection: string }
-    expect(source).toMatchObject({ kind: 'musicbrainz', connection: 'proxy' })
-
-    const proxy = await request('/api/catalog/albums?q=Kind%20of%20Blue', { cookie, env: cloudEnv })
-    expect(proxy.status).toBe(200)
-    expect(await proxy.json()).toMatchObject({ degraded: true })
-    const proxyReads = upstream.filter((url) => url.pathname !== '/api/mirrors/providers')
-    expect(proxyReads.map((url) => url.origin)).toEqual(proxyReads.map(() => 'https://metadata-music.app.test'))
-    expect(proxyReads.map((url) => url.pathname)).toEqual(['/api/music/albums'])
-
-    const switched = await request(`/api/media-sources/${source.id}`, {
-      method: 'PATCH',
-      cookie,
-      env: cloudEnv,
-      headers: { 'Content-Type': 'application/merge-patch+json' },
-      body: JSON.stringify({ connection: 'direct' }),
-    })
-    expect(switched.status).toBe(200)
-    upstream.length = 0
+    expect(created.status).toBe(422)
     for (const group of ['albums', 'artists', 'songs']) {
       const own = await request(`/api/catalog/${group}?q=Kind%20of%20Blue`, { cookie, env: cloudEnv })
       expect(own.status).toBe(200)
@@ -507,7 +478,7 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
     ])
   })
 
-  it('reads Open Library through AirMeta by default once AirMeta lists it [spec: metadata/proxy-reads-without-key, metadata/direct-reads-with-own-key]', async () => {
+  it('reads Open Library works through AirMeta without consulting its list of mirrors', async () => {
     const cookie = await setupAdmin()
     const cloudEnv = { AIRMETA_ORIGIN: 'https://metadata-books.app.test' }
     const upstream: URL[] = []
@@ -527,9 +498,6 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
         return new Response('not found', { status: 404 })
       }),
     )
-
-    const config = await request('/api/config', { cookie, env: cloudEnv })
-    expect(await config.json()).toMatchObject({ openlibrary: { connection: 'proxy', proxyAvailable: true } })
 
     const search = await request('/api/catalog/books?q=fantastic%20mr%20fox', { cookie, env: cloudEnv })
     expect(search.status).toBe(200)

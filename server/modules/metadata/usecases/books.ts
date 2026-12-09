@@ -8,7 +8,6 @@ import {
   type MetadataReadOptions,
 } from '../ports'
 import type { Deps } from './deps'
-import { resolveSourceTarget } from './sources'
 
 type BookReadDeps = Pick<Deps, 'siteSettings' | 'userSettings'> & Metadata
 
@@ -92,7 +91,7 @@ export async function readBookPage(
 export async function getBook(deps: BookReadDeps, mediaKey: string, language?: string): Promise<BookDetails> {
   const key = parseMediaKey(mediaKey)
   if (key?.provider === 'openlibrary' && key.resourceType === 'edition') {
-    return deps.bookProvider.details(await resolveSourceTarget(deps, 'openlibrary'), mediaKey)
+    return deps.bookProvider.details(mediaKey)
   }
   if (!key || !['openlibrary', 'isbn', 'doubanbook'].includes(key.provider)) {
     throw new BookProviderError('Unsupported book media key', 400)

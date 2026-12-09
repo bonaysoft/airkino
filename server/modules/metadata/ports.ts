@@ -19,7 +19,6 @@ import type {
   MediaSourceKind,
   MetadataAddonId,
   MusicAlbumDetails,
-  MusicAlbumOverview,
   MusicAlbumSearchItem,
   MusicArtistDetails,
   MusicArtistSearchItem,
@@ -35,7 +34,6 @@ import type {
   SubtitleSourceId,
 } from '@shared/types/metadata'
 import type { MediaSchedule } from './domain/calendar'
-import type { RecordingCandidate } from './domain/music-match'
 
 export interface MediaSourceRecord {
   id: string
@@ -240,10 +238,8 @@ export interface ListenBrainzChartProvider {
   ): Promise<ResourcePage<MusicChartItem>>
 }
 
-export type MusicArtistLookup = Omit<MusicArtistDetails, 'photoUrl' | 'backgroundUrl' | 'biography'>
-
 export interface MusicDetailProvider {
-  album(mbid: string): Promise<MusicAlbumDetails & { degraded: boolean }>
+  album(mbid: string, resourceType?: 'release-group' | 'release'): Promise<MusicAlbumDetails & { degraded: boolean }>
   recording(mbid: string): Promise<MusicRecordingDetails>
   artist(mbid: string, language: string): Promise<Omit<MusicArtistDetails, 'albums'>>
   similar(mbid: string): Promise<NonNullable<MusicArtistDetails['similarArtists']>>
@@ -251,11 +247,7 @@ export interface MusicDetailProvider {
 }
 
 export interface ArtistAlbumsProvider {
-  read(mbid: string): Promise<{ photoUrl: string | null; albums: MusicArtistDetails['albums'] }>
-}
-
-export interface MusicSourceTargets {
-  musicbrainz: SourceTarget
+  read(mbid: string): Promise<{ name?: string; photoUrl: string | null; albums: MusicArtistDetails['albums'] }>
 }
 
 export interface MediaProvider {
@@ -337,14 +329,8 @@ export class BookProviderError extends Error {
 }
 
 export interface BookProvider {
-  details(source: SourceTarget, mediaKey: string): Promise<BookDetails>
-  editions(
-    source: SourceTarget,
-    mediaKey: string,
-    page: number,
-    pageSize: number,
-  ): Promise<ResourcePage<BookEditionSummary>>
-  probe(source: SourceTarget): Promise<void>
+  details(mediaKey: string): Promise<BookDetails>
+  editions(mediaKey: string, page: number, pageSize: number): Promise<ResourcePage<BookEditionSummary>>
 }
 
 export interface BookListItem {
@@ -455,25 +441,13 @@ export interface ComposedMultiSearch {
 }
 
 export interface MusicProvider {
-  details(source: MusicSourceTargets, mediaKey: string): Promise<MusicAlbumDetails>
-  album(source: MusicSourceTargets, mediaKey: string): Promise<MusicAlbumOverview>
-  artist(
-    source: MusicSourceTargets,
-    mediaKey: string,
-    options?: { includeAlbums?: boolean },
-  ): Promise<MusicArtistLookup>
-  editions(
-    source: MusicSourceTargets,
-    mediaKey: string,
-    page: number,
-    pageSize: number,
-  ): Promise<ResourcePage<MusicReleaseSummary>>
-  recording(source: MusicSourceTargets, mediaKey: string): Promise<MusicRecordingDetails>
-  findRecordings(
-    source: MusicSourceTargets,
-    input: { title: string; artist: string | null },
-  ): Promise<RecordingCandidate[]>
-  probe(target: SourceTarget): Promise<void>
+  editions(mediaKey: string, page: number, pageSize: number): Promise<ResourcePage<MusicReleaseSummary>>
+  match(input: {
+    title: string
+    artist: string | null
+    album: string | null
+    durationMs: number | null
+  }): Promise<{ recording: string; releaseGroup: string } | null>
 }
 
 export interface ImdbTitle {
@@ -526,8 +500,8 @@ export interface Metadata {
   musicProvider: MusicProvider
   composedMusicSearch?: ComposedMusicSearch
   composedMultiSearch?: ComposedMultiSearch
-  musicDetail?: MusicDetailProvider
-  artistAlbums?: ArtistAlbumsProvider
+  musicDetail: MusicDetailProvider
+  artistAlbums: ArtistAlbumsProvider
   musicCharts?: MusicChartProvider
   musicCountryCharts?: MusicCountryChartProvider
   spotifyCharts?: SpotifyChartProvider

@@ -333,8 +333,6 @@ const resources = {
       metadataTabPreferences: '偏好',
       metadataSources: '来源',
       metadataSourceProvides_tmdb: '电影 · 剧集 · 动画 · 影人',
-      metadataSourceProvides_musicbrainz: '专辑 · 艺术家 · 曲目 · 封面',
-      metadataSourceProvides_openlibrary: '书 · 作者 · 封面',
       metadataAddonProvides_airmeta:
         '音乐和图书的榜单、搜索及详情汇集 Deezer、Apple Music、kworb.net 的 Spotify 榜单、ListenBrainz、Google Books、维基百科和维基数据、豆瓣、Open Library、MusicBrainz、Cover Art Archive 和 fanart.tv；豆瓣和 Letterboxd 的电影经它对应到 TMDB',
       metadataAddonProvides_omdb: 'IMDb、烂番茄、Metacritic 评分',
@@ -3094,8 +3092,6 @@ const resources = {
       metadataTabPreferences: 'Preferences',
       metadataSources: 'Sources',
       metadataSourceProvides_tmdb: 'Films · Series · Anime · People',
-      metadataSourceProvides_musicbrainz: 'Albums · Artists · Tracks · Covers',
-      metadataSourceProvides_openlibrary: 'Books · Authors · Covers',
       metadataAddonProvides_airmeta:
         'Music and book charts, search and details from Deezer, Apple Music, Spotify charts via kworb.net, ListenBrainz, Google Books, Wikipedia and Wikidata, Douban, Open Library, MusicBrainz, Cover Art Archive and fanart.tv; Douban and Letterboxd films matched to TMDB',
       metadataAddonProvides_omdb: 'IMDb, Rotten Tomatoes and Metacritic scores',

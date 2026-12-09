@@ -39,7 +39,6 @@ describe('metadata_sources in D1', () => {
     expect(row?.credentials_encrypted).toMatch(/^v1\./u)
     expect(String(row?.credentials_encrypted)).not.toContain('tmdb-key-in-the-clear')
     expect(await mediaSourcesRepo.findEnabled('tmdb')).toMatchObject({ id: created.id })
-    expect(await mediaSourcesRepo.findEnabled('musicbrainz')).toBeNull()
 
     const proxied = { kind: 'tmdb' as const, credentials: {}, options: { connection: 'proxy' }, enabled: true }
     const updated = await mediaSourcesRepo.update(created.id, proxied, created.updatedAt)

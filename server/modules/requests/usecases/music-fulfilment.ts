@@ -1,5 +1,5 @@
 import type { DownloadRecord } from '@server/modules/acquisition'
-import { askOnce, type MusicSourceTargets, pickAlbum, resolveMusicTargets } from '@server/modules/metadata'
+import { askOnce, readMusicAlbum, readMusicRecording } from '@server/modules/metadata'
 import { buildMusicBrainzMediaKey, parseMusicBrainzMediaKey } from '@shared/media-key'
 import type { FulfilmentMessage } from '@shared/types/requests'
 import { ACTIVE_DOWNLOAD } from './kinds/fetch'
@@ -20,7 +20,7 @@ export async function fulfilSongRequest(run: FulfilmentRun): Promise<FulfilmentO
     await run.note({ fulfilment: null, fulfilmentMessage: null, lastSearchedAt: now, nextSearchAt: null })
     return { kind: 'skipped' }
   }
-  const song = await wantedSong(deps, await resolveMusicTargets(deps), parsed.mbid)
+  const song = await wantedSong(deps, parsed.mbid)
   if (song === 'busy') return later(run)
   if (!song) return wait(run, 'no-release', now + interval)
   const download = await run.startSong(song, `request:${request.id}:${now}`)
@@ -29,30 +29,17 @@ export async function fulfilSongRequest(run: FulfilmentRun): Promise<FulfilmentO
   return { kind: 'started', downloadIds: [download.id] }
 }
 
-async function wantedSong(
-  deps: Deps,
-  targets: MusicSourceTargets,
-  recordingMbid: string,
-): Promise<WantedSong | null | 'busy'> {
-  const recording = await askOnce(() =>
-    deps.musicProvider.recording(targets, buildMusicBrainzMediaKey('recording', recordingMbid)),
-  )
+async function wantedSong(deps: Deps, recordingMbid: string): Promise<WantedSong | null | 'busy'> {
+  const recording = await askOnce(() => readMusicRecording(deps, buildMusicBrainzMediaKey('recording', recordingMbid)))
   if (!recording) return 'busy'
-  const artists = recording.artists.map((artist) => artist.name)
-  const candidates = await askOnce(() =>
-    deps.musicProvider.findRecordings(targets, { title: recording.title, artist: artists[0] ?? null }),
-  )
-  if (!candidates) return 'busy'
-  const candidate = candidates.find((item) => item.mbid === recordingMbid)
-  const releaseGroupMbid = candidate ? pickAlbum(candidate, null) : null
-  if (!candidate || !releaseGroupMbid) return null
+  if (!recording.album) return null
   return {
     recordingMbid,
-    albumKey: buildMusicBrainzMediaKey('release-group', releaseGroupMbid),
+    albumKey: recording.album.mediaKey,
     title: recording.title,
-    artists,
+    artists: recording.artists.map(({ name }) => name),
     lengthMs: recording.durationMs,
-    disambiguation: candidate.disambiguation,
+    disambiguation: recording.disambiguation ?? null,
   }
 }
 
@@ -62,8 +49,7 @@ export function fillingSongBySong(downloads: readonly DownloadRecord[]): boolean
 
 export async function fulfilAlbumFromSources(run: FulfilmentRun): Promise<FulfilmentOutcome> {
   const { deps, request, now, interval } = run
-  const targets = await resolveMusicTargets(deps)
-  const album = await askOnce(() => deps.musicProvider.details(targets, request.mediaKey))
+  const album = await askOnce(() => readMusicAlbum(deps, request.mediaKey))
   if (!album) return later(run)
   const albumKey = buildMusicBrainzMediaKey('release-group', album.releaseGroupMbid)
   const albumArtists = album.artists.map((artist) => artist.name)

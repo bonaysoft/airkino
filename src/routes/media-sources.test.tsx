@@ -27,8 +27,6 @@ const tmdbSource: MediaSourceSummary = {
 
 const runtimeConfig: AppRuntimeConfig = {
   tmdb: { connection: 'proxy', proxyAvailable: true, configured: true, language: 'en-US' },
-  musicbrainz: { connection: 'direct', proxyAvailable: false, configured: true },
-  openlibrary: { connection: 'direct', proxyAvailable: false, configured: true },
 }
 
 const addons: MetadataAddon[] = [
@@ -198,18 +196,14 @@ describe('MediaSourcesPage', () => {
 
     const tmdb = await screen.findByRole('article', { name: 'TMDB' })
     fireEvent.click(await within(tmdb).findByRole('button', { name: 'How TMDB is read: Proxy' }))
-    let dialog = await screen.findByRole('dialog', { name: 'Where TMDB is read from' })
+    const dialog = await screen.findByRole('dialog', { name: 'Where TMDB is read from' })
     expect(within(dialog).getByRole('radio', { name: /^Proxy/ })).toBeChecked()
     expect(within(dialog).getByRole('radio', { name: /^Direct/ })).toBeEnabled()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 
-    const musicbrainz = screen.getByRole('article', { name: 'MusicBrainz' })
-    fireEvent.click(within(musicbrainz).getByRole('button', { name: 'How MusicBrainz is read: Direct' }))
-    dialog = await screen.findByRole('dialog', { name: 'Where MusicBrainz is read from' })
-    expect(within(dialog).getByRole('radio', { name: /^Proxy/ })).toBeDisabled()
-    expect(within(dialog).getByText("AirMeta doesn't offer this source yet")).toBeInTheDocument()
-    expect(within(dialog).getByRole('radio', { name: /^Direct/ })).toBeChecked()
+    expect(screen.queryByRole('article', { name: 'MusicBrainz' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('article', { name: 'Open Library' })).not.toBeInTheDocument()
   })
 
   it('reads a sample through each source and reads it again after the connection changes, showing why a read failed [spec: metadata/source-sample]', async () => {
@@ -307,8 +301,6 @@ describe('MediaSourcesPage', () => {
     expect(screen.getAllByRole('article').map((item) => item.getAttribute('aria-label'))).toEqual([
       'AirMeta',
       'TMDB',
-      'MusicBrainz',
-      'Open Library',
       'Bangumi',
       'fanart.tv',
       'TVmaze',

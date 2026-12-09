@@ -1,5 +1,5 @@
 import { isAlbumKey, type MusicLibraryKind } from '@server/modules/library'
-import { resolveMusicTargets } from '@server/modules/metadata'
+import { readMusicAlbum } from '@server/modules/metadata'
 import { resolveStorageDirectories } from '@shared/download-metadata'
 import type { StorageDirectories } from '@shared/types/storage'
 import type { DownloadRecord } from '../../ports'
@@ -38,7 +38,7 @@ export function createMusicAcquisitionKind(library: MusicLibraryKind): Acquisiti
     },
 
     async searchPlan(deps, work) {
-      const album = await deps.musicProvider.details(await resolveMusicTargets(deps), work.mediaKey)
+      const album = await readMusicAlbum(deps, work.mediaKey)
       const query = [album.artist, album.title].filter(Boolean).join(' ')
       return {
         display: { title: album.title, year: album.releaseYear, imageUrl: album.coverArt.frontThumbnailUrl ?? null },

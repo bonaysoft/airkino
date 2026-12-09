@@ -4,7 +4,6 @@ import { MusicResourceUnavailableError, type MusicSourceRecord } from '@server/m
 import { startSourceSongDownload } from '@server/modules/acquisition/usecases/music-downloads'
 import type { SongInput } from '@server/modules/library'
 import { MusicProviderError } from '@server/modules/metadata'
-import type { RecordingCandidate } from '@server/modules/metadata/domain/music-match'
 import { encryptConnectorCredentials } from '@server/modules/platform/domain/connector-credentials'
 import type { Deps } from '@server/modules/subscriptions/usecases/deps'
 import { DEFAULT_FULFILMENT_RULES } from '@shared/fulfilment-rules'
@@ -15,7 +14,6 @@ import { fillingSongBySong, fulfilAlbumFromSources, fulfilSongRequest } from './
 
 vi.mock('@server/modules/metadata', async (original) => ({
   ...(await original<typeof import('@server/modules/metadata')>()),
-  resolveMusicTargets: async () => ({ musicbrainz: { baseUrl: 'mb' } }),
 }))
 vi.mock('@server/modules/acquisition/usecases/music-downloads', async (original) => ({
   downloadableSong: (await original<typeof import('@server/modules/acquisition/usecases/music-downloads')>())
@@ -80,24 +78,6 @@ function neteaseSong(id: string, title: string, durationMs = 383_000): ImportedM
   }
 }
 
-const candidate: RecordingCandidate = {
-  mbid: REC,
-  title: 'Paranoid Android',
-  disambiguation: null,
-  artists: ['Radiohead'],
-  lengthMs: 383_500,
-  releases: [
-    {
-      releaseGroupMbid: RG,
-      title: 'OK Computer',
-      primaryType: 'Album',
-      secondaryTypes: [],
-      status: 'Official',
-      date: '1997-05-21',
-    },
-  ],
-}
-
 async function fixture(
   options: {
     search?: (query: string) => Promise<ImportedMusicTrack[]>
@@ -125,7 +105,7 @@ async function fixture(
     (resourceKey) => ({ resourceKind: 'music_track', resourceKey, status: 'running' }) as DownloadRecord,
   )
   const deps = {
-    musicProvider: {
+    musicDetail: {
       recording: vi.fn(async () => ({
         mediaKey: `musicbrainz:recording:${REC}`,
         title: 'Paranoid Android',
@@ -133,9 +113,9 @@ async function fixture(
         durationMs: 383_500,
         isrcs: [],
         albumEditions: [],
+        album: { mediaKey: `musicbrainz:release-group:${RG}` },
       })),
-      findRecordings: vi.fn(async () => [candidate]),
-      details: vi.fn(async () => ({
+      album: vi.fn(async () => ({
         releaseGroupMbid: RG,
         artists: [{ id: null, name: 'Radiohead', joinPhrase: '' }],
         media: [
@@ -380,7 +360,7 @@ describe('when MusicBrainz is busy [spec: music/get/song-from-source]', () => {
   it('asks once, and leaves the song for the next run as it stands when MusicBrainz cannot answer', async () => {
     const f = await fixture()
     const busy = new MusicProviderError('busy', 503, 'MUSICBRAINZ_REQUEST_FAILED')
-    const recording = vi.mocked(f.deps.musicProvider.recording)
+    const recording = vi.mocked(f.deps.musicDetail.recording)
     recording.mockRejectedValue(busy)
     const run = f.run(`musicbrainz:recording:${REC}`, NOW, 3_600_000)
     expect(await fulfilSongRequest(run)).toEqual({ kind: 'skipped' })
@@ -392,11 +372,11 @@ describe('when MusicBrainz is busy [spec: music/get/song-from-source]', () => {
       nextSearchAt: NOW + 30 * 60 * 1000,
     })
 
-    vi.mocked(f.deps.musicProvider.details).mockRejectedValue(busy)
+    vi.mocked(f.deps.musicDetail.album).mockRejectedValue(busy)
     expect(await fulfilAlbumFromSources(f.run(`musicbrainz:release-group:${RG}`, NOW, 1))).toEqual({
       kind: 'skipped',
     })
-    expect(f.deps.musicProvider.details).toHaveBeenCalledOnce()
+    expect(f.deps.musicDetail.album).toHaveBeenCalledOnce()
     expect(startSourceSongDownload).not.toHaveBeenCalled()
   })
 })

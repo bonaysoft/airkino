@@ -565,20 +565,6 @@ describe('metadata preferences', () => {
 })
 
 describe('readMetadataSample', () => {
-  it.each([
-    ['proxy', 'https://metadata.app.test/api/mirrors/openlibrary'],
-    ['direct', 'https://openlibrary.org'],
-  ] as const)('checks Open Library through its %s connection', async (connection, baseUrl) => {
-    const listed = connection === 'proxy' ? MEDIA_PROVIDERS : ['tmdb', 'musicbrainz']
-    const { deps, composedBooks } = createDeps([], {}, listed)
-    await expect(readMetadataSample(deps, 'openlibrary')).resolves.toMatchObject({ ok: true, connection })
-    expect(deps.bookProvider.details).toHaveBeenCalledWith(
-      expect.objectContaining({ baseUrl }),
-      'openlibrary:edition:OL7353617M',
-    )
-    expect(composedBooks.read).not.toHaveBeenCalled()
-  })
-
   it('reads each provider through its current settings', async () => {
     const { deps } = createDeps([
       { id: 'mdblist', enabled: true, apiKey: 'mdblist-key', updatedAt: null },
@@ -592,13 +578,6 @@ describe('readMetadataSample', () => {
       language: 'en-US',
       imageShape: 'poster',
     })
-    await expect(readMetadataSample(deps, 'musicbrainz')).resolves.toMatchObject({
-      ok: true,
-      title: 'OK Computer',
-      subtitle: 'Radiohead',
-      imageUrl: 'https://caa/front.jpg',
-    })
-    await expect(readMetadataSample(deps, 'openlibrary')).resolves.toMatchObject({ ok: true, subtitle: null })
     await expect(readMetadataSample(deps, 'omdb')).resolves.toMatchObject({ ok: true, subtitle: '8.5/10 · 92%' })
     await expect(readMetadataSample(deps, 'mdblist')).resolves.toMatchObject({
       ok: true,

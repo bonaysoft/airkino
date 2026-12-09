@@ -125,39 +125,6 @@ async function startOutsideServices(
         degraded: false,
       })
     }
-    if (path === `/api/mirrors/musicbrainz/release-group/${RELEASE_GROUP}`) {
-      return json(200, {
-        ...releaseGroup,
-        'artist-credit': artistCredit,
-        releases: [{ id: RELEASE, title: 'OK Computer', status: 'Official', date: '1997-05-21' }],
-        genres: [{ name: 'alternative rock', count: 28 }],
-      })
-    }
-    if (path === `/api/mirrors/musicbrainz/release/${RELEASE}`) {
-      return json(200, {
-        id: RELEASE,
-        title: 'OK Computer',
-        date: '1997-05-21',
-        status: 'Official',
-        'artist-credit': artistCredit,
-        'release-group': releaseGroup,
-        media: [
-          {
-            position: 1,
-            format: 'CD',
-            'track-count': 2,
-            tracks: [
-              { position: 1, number: '1', title: 'Airbag', length: 284000, recording: {} },
-              { position: 2, number: '2', title: 'Paranoid Android', length: TRACK_SECONDS * 1000, recording: {} },
-            ],
-          },
-        ],
-      })
-    }
-    if (path === `/api/mirrors/musicbrainz/artist/${ARTIST}`) {
-      return json(200, { id: ARTIST, name: 'Radiohead', type: 'Group', country: 'GB', 'life-span': { begin: '1991' } })
-    }
-    if (path === '/api/mirrors/musicbrainz/release-group') return json(200, { 'release-groups': [releaseGroup] })
     if (path.startsWith('/api/')) return json(404, {})
     if (!path.startsWith('/s3')) return json(404, {})
 
@@ -199,15 +166,6 @@ async function startOutsideServices(
     res.writeHead(200, { ...headers, 'Content-Length': String(object.length) })
     return res.end(object)
   }
-}
-
-const artistCredit = [{ name: 'Radiohead', joinphrase: '', artist: { id: ARTIST, name: 'Radiohead' } }]
-const releaseGroup = {
-  id: RELEASE_GROUP,
-  title: 'OK Computer',
-  'primary-type': 'Album',
-  'first-release-date': '1997-05-21',
-  'artist-credit': artistCredit,
 }
 
 test('a member gets an album, it downloads into the library and plays in the mini player across pages [spec: music/get/album-plays-once-downloaded]', async ({

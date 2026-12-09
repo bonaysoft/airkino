@@ -13,14 +13,12 @@ import type {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Award,
-  BookOpen,
   CalendarClock,
   Film,
   Globe,
   Image as ImageIcon,
   ListOrdered,
   LoaderCircle,
-  Music,
   RefreshCw,
   Sparkles,
   Star,
@@ -73,8 +71,6 @@ type Tab = 'sources' | 'subtitles' | 'preferences'
 
 const PRIMARY_SOURCES: Array<{ kind: MediaSourceKind; name: string; icon: ReactNode }> = [
   { kind: 'tmdb', name: 'TMDB', icon: <Film /> },
-  { kind: 'musicbrainz', name: 'MusicBrainz', icon: <Music /> },
-  { kind: 'openlibrary', name: 'Open Library', icon: <BookOpen /> },
 ]
 
 type AddonPlacement = 'first' | 'last'
@@ -337,12 +333,12 @@ function PrimarySourceCard({
   const details = useQuery({
     queryKey: [...queryKeys.mediaSources, record?.id],
     queryFn: () => getMediaSource(record?.id ?? ''),
-    enabled: kind === 'tmdb' && Boolean(record),
+    enabled: Boolean(record),
   })
   const sample = useSample(kind)
   const connection = config?.[kind].connection
   const storedKey = details.data?.credentials.apiKey ?? ''
-  const directWay: ReadWay = kind === 'tmdb' ? 'key' : 'direct'
+  const directWay: ReadWay = 'key'
   const way: ReadWay | null = connection === 'proxy' ? 'airmeta' : connection === 'direct' ? directWay : null
 
   const save = useMutation({

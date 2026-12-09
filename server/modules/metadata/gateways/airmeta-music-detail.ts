@@ -1,13 +1,14 @@
-import { buildMusicBrainzMediaKey as key } from '@shared/media-key'
-import type { MusicMedium } from '@shared/types/metadata'
+import { buildMusicBrainzMediaKey as key, parseMusicBrainzMediaKey } from '@shared/media-key'
+import type { MusicMedium, MusicReleaseSummary } from '@shared/types/metadata'
 import { z } from 'zod'
-import { type MusicDetailProvider, MusicProviderError } from '../ports'
+import { type MusicDetailProvider, type MusicProvider, MusicProviderError } from '../ports'
 import { AIRMETA_ORIGIN, throwIfMetadataBusy } from './metadata-cloud'
 
 const str = z.string().nullable()
 const num = z.number().nullable()
 const credit = z.object({ mbid: str, name: z.string(), joinPhrase: z.string() })
 const edition = z.object({ mbid: z.string(), title: z.string(), date: str, country: str, status: str })
+const release = edition.extend({ barcode: str, formats: z.array(z.string()) })
 const images = z.object({ imageUrl: str, thumbnailUrl: str })
 const detail = images.extend({
   requestedId: z.string(),
@@ -24,11 +25,21 @@ const album = detail.extend({
   primaryType: str,
   secondaryTypes: z.array(z.string()),
   genres: z.array(z.string()),
-  preferredRelease: edition.extend({ barcode: str, formats: z.array(z.string()) }).nullable(),
+  preferredRelease: release.nullable(),
   editions: z.array(edition),
   backImageUrl: str,
   discs: z.array(z.object({ discNumber: num, title: str, format: str })),
-  tracks: z.array(z.object({ position: num, discNumber: num, title: z.string(), recording: z.string(), length: num })),
+  tracks: z.array(
+    z.object({
+      position: num,
+      discNumber: num,
+      title: z.string(),
+      recording: z.string(),
+      length: num,
+      number: str.optional(),
+      isrcs: z.array(z.string()).optional(),
+    }),
+  ),
 })
 const recording = detail.extend({
   recording: z.string(),
@@ -36,7 +47,9 @@ const recording = detail.extend({
   artists: z.array(credit),
   length: num,
   isrcs: z.array(z.string()),
-  album: z.object({ releaseGroup: z.string(), title: z.string(), year: num }).nullable(),
+  disambiguation: str.optional(),
+  editions: z.array(z.object({ mbid: z.string(), title: z.string() })).optional(),
+  album: z.object({ releaseGroup: z.string(), title: z.string(), year: num, primaryType: str.optional() }).nullable(),
 })
 const related = z.object({ mbid: z.string(), name: z.string(), beginYear: num, endYear: num, ended: z.boolean() })
 const artist = images.extend({
@@ -79,6 +92,21 @@ const topTracks = z.object({
     .max(50),
 })
 
+const editionPage = z.object({
+  requestedId: z.string(),
+  items: z.array(release),
+  pagination: z.object({ page: z.number(), total: z.number(), totalPages: z.number() }),
+})
+const matchAnswer = z.object({
+  musicbrainz: z.object({ recording: z.uuid(), releaseGroup: z.uuid() }).nullable(),
+})
+
+function asEdition(
+  item: z.infer<typeof edition> & { barcode?: string | null; formats?: string[] },
+): MusicReleaseSummary {
+  return { ...item, mediaKey: key('release', item.mbid), barcode: item.barcode ?? null, formats: item.formats ?? [] }
+}
+
 function cover(value: z.infer<typeof detail>, backUrl: string | null = null) {
   const image = value.imageUrl
   const thumbnail = value.thumbnailUrl
@@ -93,12 +121,14 @@ function cover(value: z.infer<typeof detail>, backUrl: string | null = null) {
 export function createAirMetaMusicDetail(
   origin = AIRMETA_ORIGIN,
   fetchImpl: typeof fetch = fetch,
-): MusicDetailProvider {
-  async function read<T extends { requestedId: string }>(path: string, mbid: string, schema: z.ZodType<T>): Promise<T> {
+): MusicDetailProvider & Pick<MusicProvider, 'editions' | 'match'> {
+  async function read<T>(path: string, schema: z.ZodType<T>, mbid?: string): Promise<T> {
     const url = new URL(path, origin)
     const response = await fetchImpl(url, {
       headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout(15_000),
+    }).catch(() => {
+      throw new MusicProviderError('AirMeta music unavailable', 502, 'MUSIC_DETAIL_FAILED')
     })
     await throwIfMetadataBusy(response, url, origin)
     if (!response.ok) {
@@ -110,15 +140,42 @@ export function createAirMetaMusicDetail(
       )
     }
     const parsed = schema.safeParse(await response.json().catch(() => null))
-    if (!parsed.success || parsed.data.requestedId !== mbid.toLowerCase()) {
+    if (!parsed.success || (mbid && (parsed.data as { requestedId?: string }).requestedId !== mbid.toLowerCase())) {
       throw new MusicProviderError('Invalid music detail response', 502, 'MUSIC_DETAIL_FAILED')
     }
     return parsed.data
   }
   return {
-    async album(mbid) {
-      const value = await read(`/api/music/albums/${encodeURIComponent(mbid)}`, mbid, album)
-      const mediaKey = key('release-group', value.releaseGroup)
+    async editions(mediaKey, page, pageSize) {
+      const albumKey = parseMusicBrainzMediaKey(mediaKey)
+      if (albumKey?.resourceType !== 'release-group')
+        throw new MusicProviderError('Invalid album identifier', 400, 'MUSIC_DETAIL_FAILED')
+      const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) })
+      const value = await read(
+        `/api/music/albums/${encodeURIComponent(albumKey.mbid)}/editions?${query}`,
+        editionPage,
+        albumKey.mbid,
+      )
+      return {
+        results: value.items.map(asEdition),
+        page: value.pagination.page,
+        totalPages: value.pagination.totalPages,
+        totalResults: value.pagination.total,
+      }
+    },
+    async match(input) {
+      const query = new URLSearchParams({ title: input.title })
+      if (input.artist) query.set('artist', input.artist)
+      if (input.album) query.set('album', input.album)
+      if (input.durationMs !== null) query.set('durationMs', String(input.durationMs))
+      const { musicbrainz } = await read(`/api/lookup/recording-matches?${query}`, matchAnswer)
+      return musicbrainz
+    },
+    async album(mbid, resourceType = 'release-group') {
+      const collection = resourceType === 'release' ? 'releases' : 'albums'
+      const value = await read(`/api/music/${collection}/${encodeURIComponent(mbid)}`, album, mbid)
+      const id = resourceType === 'release' ? (value.preferredRelease?.mbid ?? value.requestedId) : value.releaseGroup
+      const mediaKey = key(resourceType, id)
       const preferred = value.preferredRelease
       const mediaByDisc = new Map<number, MusicMedium>()
       for (const disc of value.discs) {
@@ -130,29 +187,23 @@ export function createAirMetaMusicDetail(
         const disc = mediaByDisc.get(position) ?? { position, title: null, format: null, trackCount: 0, tracks: [] }
         disc.tracks.push({
           position: track.position ?? disc.tracks.length + 1,
-          number: null,
+          number: track.number ?? null,
           title: track.title,
           lengthMs: track.length,
           recordingMbid: track.recording,
           recordingMediaKey: key('recording', track.recording),
-          isrcs: [],
+          isrcs: track.isrcs ?? [],
         })
         disc.trackCount += 1
         mediaByDisc.set(position, disc)
       }
-      const asEdition = (item: z.infer<typeof edition>) => ({
-        ...item,
-        mediaKey: key('release', item.mbid),
-        barcode: null,
-        formats: [],
-      })
       return {
         degraded: value.degraded,
         mediaKey,
         detailMediaKey: mediaKey,
         provider: 'musicbrainz',
-        resourceType: 'release-group',
-        mbid: value.releaseGroup,
+        resourceType,
+        mbid: id,
         releaseGroupMbid: value.releaseGroup,
         title: value.title,
         artist: value.artist,
@@ -166,11 +217,7 @@ export function createAirMetaMusicDetail(
         disambiguation: null,
         coverArt: cover(value, value.backImageUrl),
         releaseMbid: preferred?.mbid ?? null,
-        preferredRelease: preferred && {
-          ...asEdition(preferred),
-          barcode: preferred.barcode,
-          formats: preferred.formats,
-        },
+        preferredRelease: preferred && asEdition(preferred),
         releases: value.editions.map(asEdition),
         barcode: preferred?.barcode ?? null,
         aliases: [],
@@ -180,7 +227,7 @@ export function createAirMetaMusicDetail(
       }
     },
     async recording(mbid) {
-      const value = await read(`/api/music/recordings/${encodeURIComponent(mbid)}`, mbid, recording)
+      const value = await read(`/api/music/recordings/${encodeURIComponent(mbid)}`, recording, mbid)
       const album = value.album
       return {
         mediaKey: key('recording', value.recording),
@@ -188,13 +235,14 @@ export function createAirMetaMusicDetail(
         artists: value.artists.map(({ mbid: id, ...artist }) => ({ id, ...artist })),
         durationMs: value.length,
         isrcs: value.isrcs,
-        albumEditions: [],
+        disambiguation: value.disambiguation ?? null,
+        albumEditions: (value.editions ?? []).map(({ mbid, title }) => ({ mediaKey: key('release', mbid), title })),
         album: album && {
           mediaKey: key('release-group', album.releaseGroup),
           releaseGroupMbid: album.releaseGroup,
           title: album.title,
           releaseYear: album.year == null ? null : String(album.year),
-          primaryType: null,
+          primaryType: album.primaryType ?? null,
           coverArt: cover(value),
         },
       }
@@ -202,8 +250,8 @@ export function createAirMetaMusicDetail(
     async artist(mbid, language) {
       const value = await read(
         `/api/music/artists/${encodeURIComponent(mbid)}?lang=${encodeURIComponent(language)}`,
-        mbid,
         artist,
+        mbid,
       )
       const { links, imageUrl, beginYear, endYear, members, groups, ...facts } = value
       const link = (item: z.infer<typeof related>) => ({ ...item, mediaKey: `musicbrainz:artist:${item.mbid}` })
@@ -219,10 +267,10 @@ export function createAirMetaMusicDetail(
       }
     },
     async similar(mbid) {
-      return (await read(`/api/music/artists/${encodeURIComponent(mbid)}/similar-artists`, mbid, similar)).items
+      return (await read(`/api/music/artists/${encodeURIComponent(mbid)}/similar-artists`, similar, mbid)).items
     },
     async topTracks(mbid) {
-      const value = await read(`/api/music/recordings?artist=${encodeURIComponent(mbid)}`, mbid, topTracks)
+      const value = await read(`/api/music/artists/${encodeURIComponent(mbid)}/recordings`, topTracks, mbid)
       return value.items.map((item) => ({
         mediaKey: key('recording', item.recording),
         title: item.title,

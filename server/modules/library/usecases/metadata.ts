@@ -13,7 +13,6 @@ import {
   MusicProviderError,
   metadataCooldownUntil,
   noteMetadataBusy,
-  resolveMusicTargets,
   resolveSourceTarget,
   servedByAirMeta,
 } from '@server/modules/metadata'
@@ -30,8 +29,6 @@ import type { LibraryDeps } from './deps'
 import { refreshItemCards } from './item-refresh'
 
 const SAMPLE_MOVIE = { tmdbId: 693134, imdbId: 'tt15239678' }
-const SAMPLE_ALBUM_KEY = 'musicbrainz:release-group:b1392450-e666-3926-a536-22c65f834433'
-const SAMPLE_BOOK_KEY = 'openlibrary:edition:OL7353617M'
 const SAMPLE_BANGUMI_ID = 400602
 const SAMPLE_SERIES = { title: 'Severance', imdbId: 'tt11280740' }
 const SAMPLE_ANIME = { title: 'Frieren', tmdbId: 209867 }
@@ -148,29 +145,6 @@ async function readSample(deps: LibraryDeps, provider: MetadataSampleProvider, l
         imageShape: 'poster',
         connection: await sourceConnection(deps, 'tmdb'),
         language: source.originalLanguage ? 'original' : source.language,
-      }
-    }
-    case 'musicbrainz': {
-      const album = await deps.musicProvider.details(await resolveMusicTargets(deps), SAMPLE_ALBUM_KEY)
-      return {
-        title: album.title,
-        subtitle: album.artist,
-        imageUrl: album.coverArt.frontThumbnailUrl ?? album.coverArt.frontUrl,
-        imageShape: 'square',
-        connection: await sourceConnection(deps, 'musicbrainz'),
-        language: null,
-      }
-    }
-    case 'openlibrary': {
-      const source = await resolveSourceTarget(deps, 'openlibrary', language)
-      const book = await deps.bookProvider.details(source, SAMPLE_BOOK_KEY)
-      return {
-        title: book.title,
-        subtitle: book.authors.join(', ') || null,
-        imageUrl: book.coverUrl,
-        imageShape: 'poster',
-        connection: await sourceConnection(deps, 'openlibrary'),
-        language: null,
       }
     }
     case 'omdb':

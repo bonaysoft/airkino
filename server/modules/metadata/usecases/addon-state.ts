@@ -15,8 +15,8 @@ import type {
 
 export const METADATA_PROVIDER_SOURCES: Partial<Record<MetadataProviderId, MediaSourceKind | MetadataAddonId>> = {
   tmdb: 'tmdb',
-  musicbrainz: 'musicbrainz',
-  openlibrary: 'openlibrary',
+  musicbrainz: 'airmeta',
+  openlibrary: 'airmeta',
   omdb: 'omdb',
   fanart: 'fanart',
   mdblist: 'mdblist',

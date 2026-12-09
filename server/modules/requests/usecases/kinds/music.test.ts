@@ -102,7 +102,7 @@ function fakeDeps(details: (key: string) => Promise<MusicAlbumDetails> = async (
         return musicbrainz ? { mediaKey, musicbrainz } : null
       },
     },
-    musicProvider: { details: (_targets: unknown, key: string) => detailsSpy(key) },
+    musicDetail: { album: (id: string) => detailsSpy(`musicbrainz:release-group:${id}`) },
   } as unknown as Deps
   return { deps, known, songs, detailsSpy, described }
 }
@@ -332,7 +332,7 @@ describe('the item a member marks an album or a song on', () => {
     const listed = { ...album(), degraded: false }
     listed.media[0].tracks[1].recordingMediaKey = 'musicbrainz:recording:a3e1b7a9-0c1b-4f3c-9c0e-2d2b9b0f6a12'
     const { deps, describe: described } = catalogDeps()
-    deps.musicProvider.details = (async () => listed) as never
+    deps.musicDetail.album = (async () => listed) as never
     expect(
       await music.library.itemOf(deps, 'musicbrainz:recording:a3e1b7a9-0c1b-4f3c-9c0e-2d2b9b0f6a12', {
         read: { song: recording() },
@@ -382,7 +382,7 @@ describe('music requests', () => {
       }),
     )
     const recording = vi.fn()
-    Object.assign(deps, { libraryCatalog, musicProvider: { ...deps.musicProvider, recording } })
+    Object.assign(deps, { libraryCatalog, musicDetail: { ...deps.musicDetail, recording } })
 
     const itemId = await music.request.describeRequested(deps, { mediaKey: SONG, albumKey: ALBUM_KEY })
 
@@ -433,7 +433,7 @@ describe('music requests', () => {
       album: { releaseGroupMbid: GROUP },
     }
     const recording = vi.fn(async () => song)
-    Object.assign(deps, { libraryCatalog, musicProvider: { ...deps.musicProvider, recording } })
+    Object.assign(deps, { libraryCatalog, musicDetail: { ...deps.musicDetail, recording } })
     const id = await music.request.describeRequested(deps, { mediaKey: SONG })
     expect((await libraryCatalog.views([id])).get(id)).toMatchObject({ type: 'Audio', mediaKey: SONG })
 

@@ -6,7 +6,7 @@ export {
   type ScheduledTitle,
 } from './domain/calendar'
 export { patchStringMap } from './domain/connection-patch'
-export { matchRecording, matchSourceSong, pickAlbum } from './domain/music-match'
+export { matchSourceSong } from './domain/music-match'
 export { resetMetadataCloudListings } from './gateways/metadata-cloud'
 export { metadataRoutes } from './http/sources'
 export {
@@ -24,7 +24,6 @@ export {
   type MusicChartQuery,
   type MusicCountryChartQuery,
   MusicProviderError,
-  type MusicSourceTargets,
   type SourceTarget,
   type SpotifyChartQuery,
   type SubtitleSourceCredentials,
@@ -61,6 +60,5 @@ export {
   getAppRuntimeConfig,
   type ReaderLanguage,
   resolveMusicLanguage,
-  resolveMusicTargets,
   resolveSourceTarget,
 } from './usecases/sources'

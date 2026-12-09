@@ -43,7 +43,7 @@ function fixture(providers: string[], proxy = true) {
 }
 
 describe('composed artist page', () => {
-  it('uses the requested ID for the header and the canonical ID for both shelves', async () => {
+  it('uses the requested ID for the header and the canonical ID for the shelves', async () => {
     const { deps, artist, similar, discography } = fixture(['musicbrainz', 'fanart'])
     const page = await getMusicArtistPage(deps, `musicbrainz:artist:${requested}`, 'member')
     expect(artist).toHaveBeenCalledOnce()
@@ -86,31 +86,12 @@ describe('composed artist page', () => {
     await expect(getMusicArtistPage(deps, key)).rejects.toBe(busy)
   })
 
-  it('composes artist pages with a direct MusicBrainz connection and rejects malformed IDs', async () => {
+  it('composes artist pages with AirMeta and rejects malformed IDs', async () => {
     const { deps, artist, legacy } = fixture([], false)
     await getMusicArtistPage(deps, `musicbrainz:artist:${requested}`)
     expect(legacy).not.toHaveBeenCalled()
     expect(artist).toHaveBeenCalledOnce()
     await expect(getMusicArtistPage(deps, 'invalid')).rejects.toMatchObject({ status: 400 })
-  })
-})
-
-describe('without AirMeta music detail', () => {
-  it('reads the artist from MusicBrainz and the discography of the same shape, with its essential albums', async () => {
-    const { deps, discography, legacy } = fixture(['musicbrainz'])
-    Object.assign(deps, { musicDetail: undefined })
-    const kidA = { title: 'Kid A', primaryType: 'Album', secondaryTypes: [], appearance: false, listenCount: 10 }
-    discography.mockResolvedValueOnce({ albums: [kidA], photoUrl: 'https://example.org/photo.jpg' })
-    await expect(getMusicArtistPage(deps, `musicbrainz:artist:${requested}`)).resolves.toMatchObject({
-      name: 'Radiohead',
-      albums: [kidA],
-      essentialAlbums: [kidA],
-      photoUrl: 'https://example.org/photo.jpg',
-      backgroundUrl: null,
-      biography: null,
-    })
-    expect(legacy).toHaveBeenCalledOnce()
-    expect(discography).toHaveBeenCalledWith(requested)
   })
 })
 

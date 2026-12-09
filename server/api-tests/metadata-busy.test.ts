@@ -38,20 +38,20 @@ async function signInMember(role: 'admin' | 'user' = 'user'): Promise<string> {
 }
 
 describe('a busy metadata service', () => {
-  it('leaves a direct Open Library rate limit with that provider', async () => {
+  it('applies the AirMeta cooldown when an edition request is rate limited', async () => {
     const cookie = await signInMember()
     const fetch = vi.fn(async (input: string | URL) => {
       const url = new URL(input.toString())
-      if (url.origin === AIRMETA) return Response.json({ items: [] })
-      expect(url.origin).toBe('https://openlibrary.org')
-      return new Response(null, { status: 429 })
+      expect(url.origin).toBe(AIRMETA)
+      expect(url.pathname).toBe('/api/book/editions/OL7353617M')
+      return new Response(null, { status: 429, headers: { 'Retry-After': '30' } })
     })
     vi.stubGlobal('fetch', fetch)
 
-    const response = await request('/api/catalog/books/openlibrary%3Awork%3AOL45804W', cookie)
-    expect(response.status).toBe(502)
-    expect(await response.json()).toMatchObject({ type: 'https://app.test/problems/upstream-unavailable' })
-    expect(await env.DB.prepare("SELECT 1 FROM site_settings WHERE key = 'metadata_busy_until'").first()).toBeNull()
+    const response = await request('/api/catalog/book-editions/openlibrary%3Aedition%3AOL7353617M', cookie)
+    expect(response.status).toBe(503)
+    expect(response.headers.get('Retry-After')).toBe('30')
+    expect(await env.DB.prepare("SELECT 1 FROM site_settings WHERE key = 'metadata_busy_until'").first()).not.toBeNull()
   })
 
   it('reports a personal OMDb quota error without starting an AirMeta cooldown', async () => {

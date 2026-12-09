@@ -39,7 +39,7 @@ describe('composed authors', () => {
     expect(String(fetcher.mock.calls[0][0])).toBe('https://airmeta.test/api/book/authors/douban%3A123?lang=zh')
   })
 
-  it('reads author works in one page [spec: books/author-by-id]', async () => {
+  it('reads author works in one page [spec: books/author-by-id, books/airmeta-author-works]', async () => {
     const { deps, fetcher } = fixture({
       items: [bookWork({ work: null, doubanIds: ['123'], isbnCount: 10 })],
       pagination: { page: 2, pageSize: 10, total: 20, totalPages: 2 },
@@ -50,7 +50,7 @@ describe('composed authors', () => {
     })
     expect(fetcher).toHaveBeenCalledTimes(1)
     expect(String(fetcher.mock.calls[0][0])).toContain(
-      '/api/book/works?page=2&pageSize=50&author=douban%3A123&orderBy=popularity+desc',
+      '/api/book/authors/douban%3A123/works?page=2&pageSize=50&orderBy=popularity+desc',
     )
     expect(() => listBookAuthorWorks(deps, 'bad', 1, 20)).toThrow('Unsupported book author')
   })

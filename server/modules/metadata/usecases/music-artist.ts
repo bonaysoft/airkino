@@ -5,33 +5,22 @@ import type { MusicArtistDetails, MusicArtistRelease } from '@shared/types/metad
 import { MusicProviderError } from '../ports'
 import { enabledAddons } from './addon-state'
 import type { Deps } from './deps'
-import { resolveMusicLanguage, resolveMusicTargets } from './sources'
+import { resolveMusicLanguage } from './sources'
 
 export async function getMusicArtistPage(deps: Deps, mediaKey: string, userId?: string): Promise<MusicArtistDetails> {
   const mbid = parseMusicBrainzArtistKey(mediaKey)
   if (!mbid) throw new MusicProviderError('Invalid artist identifier', 400, 'MUSIC_DETAIL_FAILED')
-  if (!deps.musicDetail) {
-    const facts = await deps.musicProvider.artist(await resolveMusicTargets(deps), mediaKey, { includeAlbums: false })
-    const albums = await deps.artistAlbums?.read(mbid)
-    const releases = albums?.albums ?? []
-    return {
-      ...facts,
-      albums: releases,
-      essentialAlbums: essentialAlbums(releases),
-      photoUrl: albums?.photoUrl ?? null,
-      backgroundUrl: null,
-      biography: null,
-    }
-  }
-  const language = await resolveMusicLanguage(deps, userId)
-  const [artist, addons] = await Promise.all([deps.musicDetail.artist(mbid, language), enabledAddons(deps)])
+  const [artist, addons] = await Promise.all([
+    resolveMusicLanguage(deps, userId).then((language) => deps.musicDetail.artist(mbid, language)),
+    enabledAddons(deps),
+  ])
   const [discography, similarArtists, topTracks] = await Promise.all([
-    deps.artistAlbums?.read(artist.mbid),
+    deps.artistAlbums.read(artist.mbid),
     deps.musicDetail.similar(artist.mbid).catch(leaveOut),
     deps.musicDetail.topTracks(artist.mbid).catch(leaveOut),
   ])
   const fanart = Boolean(addons.targets.fanart)
-  const releases = discography?.albums ?? []
+  const releases = discography.albums
   return {
     ...artist,
     photoUrl: artist.imageSource !== 'fanart' || fanart ? artist.photoUrl : null,
