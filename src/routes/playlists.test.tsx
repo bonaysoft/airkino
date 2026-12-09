@@ -1,4 +1,4 @@
-import type { PlaylistDetails, PlaylistEntry, PlaylistSummary } from '@shared/types/shelf'
+import type { PlaylistDetails, PlaylistSummary, PlaylistVideoEntry } from '@shared/types/shelf'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,6 +9,7 @@ import { renderApp } from '@/test/render-app'
 
 function summary(overrides: Partial<PlaylistSummary> & Pick<PlaylistSummary, 'id' | 'name'>): PlaylistSummary {
   return {
+    media: 'video',
     videoCount: 0,
     audioCount: 0,
     covers: [],
@@ -18,7 +19,12 @@ function summary(overrides: Partial<PlaylistSummary> & Pick<PlaylistSummary, 'id
   }
 }
 
-function entry(entryId: string, tmdbId: number, title: string, overrides: Partial<PlaylistEntry> = {}): PlaylistEntry {
+function entry(
+  entryId: string,
+  tmdbId: number,
+  title: string,
+  overrides: Partial<PlaylistVideoEntry> = {},
+): PlaylistVideoEntry {
   return {
     entryId,
     kind: 'movie',
@@ -32,7 +38,7 @@ function entry(entryId: string, tmdbId: number, title: string, overrides: Partia
     rating: 8.2,
     posterUrl: null,
     backdropUrl: `https://image.tmdb.org/t/p/w780/${tmdbId}.jpg`,
-    runtimeSeconds: 2 * 3600,
+    durationSeconds: 2 * 3600,
     ...overrides,
   }
 }
@@ -143,7 +149,7 @@ describe('a playlist', () => {
     writes.length = 0
     playlist = {
       ...summary({ id: 'pl-1', name: 'Weekend', videoCount: 3 }),
-      runtimeSeconds: 6 * 3600 + 18 * 60,
+      durationSeconds: 6 * 3600 + 18 * 60,
       entries: [
         entry('e1', 550, 'Fight Club'),
         entry('e2', 27205, 'Inception'),
@@ -167,7 +173,7 @@ describe('a playlist', () => {
         entries.splice(
           body.position,
           0,
-          playlist.entries.find((item) => item.entryId === params.entryId) as PlaylistEntry,
+          playlist.entries.find((item) => item.entryId === params.entryId) as PlaylistVideoEntry,
         )
         playlist = { ...playlist, entries }
         return HttpResponse.json(playlist)

@@ -1773,9 +1773,7 @@ describe('collections and playlists shared with Jellyfin clients', () => {
     expect(created.status).toBe(201)
     const weekend = (await created.json()) as PlaylistDetails
     expect(created.headers.get('Location')).toBe(`https://app.test/api/playlists/${weekend.id}`)
-    expect(weekend.entries.map((entry) => [entry.kind, entry.tmdbId, entry.title])).toEqual([
-      ['movie', 550, 'Fight Club'],
-    ])
+    expect(weekend.entries).toEqual([expect.objectContaining({ kind: 'movie', tmdbId: 550, title: 'Fight Club' })])
 
     const playlists = await listItems(client, userId, 'Playlist')
     expect(playlists).toEqual([expect.objectContaining({ Id: weekend.id, Name: 'Weekend' })])
@@ -1831,7 +1829,7 @@ describe('collections and playlists shared with Jellyfin clients', () => {
       ['Weekend', 1],
     ])
     const read = (await (await apiFetch(`/api/playlists/${Id}`, { cookie })).json()) as PlaylistDetails
-    expect(read.entries.map((entry) => entry.tmdbId)).toEqual([27205])
+    expect(read.entries).toEqual([expect.objectContaining({ kind: 'movie', tmdbId: 27205 })])
 
     const notHeld = await apiFetch(`/api/playlists/${Id}/entries`, {
       method: 'POST',

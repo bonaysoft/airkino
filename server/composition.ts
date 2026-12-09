@@ -89,9 +89,10 @@ import {
   withdrawRequestsOfMember,
 } from './modules/requests'
 import { createRequests } from './modules/requests/wiring'
-import { forgetMember } from './modules/shelf'
+import { forgetMember, playlistRemoved } from './modules/shelf'
 import { createShelf } from './modules/shelf/wiring'
 import { createGoogleDriveOAuth, createOneDriveOAuth, createStorage, createZpanOAuth } from './modules/storage/wiring'
+import { removeSyncedPlaylist } from './modules/subscriptions'
 import {
   createImportListFetcher,
   createSubscriptions,
@@ -130,6 +131,9 @@ export function eventSubscribers(deps: AppDeps, credentialsSecret: () => string)
     on(requestWithdrawn, 'requests.announce-request-changed', () => announceRequestChanged(deps)),
     on(memberRemoved, 'requests.withdraw-removed-member', (removed) => withdrawRequestsOfMember(deps, removed)),
     on(memberPurged, 'shelf.forget-member', (purged) => forgetMember(deps, purged)),
+    on(playlistRemoved, 'subscriptions.forget-removed-playlist', (removed) =>
+      removeSyncedPlaylist(deps, removed.listId),
+    ),
     on(memberPurged, 'acquisition.forget-member', (purged) => forgetDownloadsMember(deps, purged)),
   ]
 }

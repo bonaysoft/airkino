@@ -291,12 +291,15 @@ export interface CollectionDetails {
   parts: CollectionPart[]
 }
 
-export type PlaylistEntryKind = 'movie' | 'episode' | 'other'
+export const PLAYLIST_MEDIA = ['video', 'music'] as const
+export type PlaylistMedia = (typeof PLAYLIST_MEDIA)[number]
 
-export interface PlaylistEntry {
+export type PlaylistEntryKind = 'movie' | 'episode' | 'track' | 'other'
+
+export interface PlaylistVideoEntry {
   entryId: string
-  kind: PlaylistEntryKind
-  tmdbId: number | null
+  kind: 'movie' | 'episode'
+  tmdbId: number
   seasonNumber: number | null
   episodeNumber: number | null
   title: string
@@ -306,12 +309,38 @@ export interface PlaylistEntry {
   rating: number | null
   posterUrl: string | null
   backdropUrl: string | null
-  runtimeSeconds: number | null
+  durationSeconds: number | null
 }
+
+export interface PlaylistTrackAlbum {
+  mediaKey: string | null
+  title: string
+}
+
+export interface PlaylistTrackEntry {
+  entryId: string
+  kind: 'track'
+  mediaKey: string
+  title: string
+  artists: string[]
+  album: PlaylistTrackAlbum | null
+  coverUrl: string | null
+  durationSeconds: number | null
+  held: boolean
+}
+
+export interface PlaylistOtherEntry {
+  entryId: string
+  kind: 'other'
+  title: string
+}
+
+export type PlaylistEntry = PlaylistVideoEntry | PlaylistTrackEntry | PlaylistOtherEntry
 
 export interface PlaylistSummary {
   id: string
   name: string
+  media: PlaylistMedia
   videoCount: number
   audioCount: number
   covers: string[]
@@ -325,7 +354,7 @@ export interface Playlists {
 
 export interface PlaylistDetails extends PlaylistSummary {
   entries: PlaylistEntry[]
-  runtimeSeconds: number | null
+  durationSeconds: number | null
 }
 
 export type PlaylistTitle =

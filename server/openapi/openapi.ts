@@ -67,7 +67,7 @@ import {
   REQUEST_STAGES,
   REQUEST_STATUSES,
 } from '@shared/types/requests'
-import { LIBRARY_MARK_ORDERS, PLAYLIST_KINDS, PLAYLIST_ORDERS } from '@shared/types/shelf'
+import { LIBRARY_MARK_ORDERS, PLAYLIST_KINDS, PLAYLIST_MEDIA, PLAYLIST_ORDERS } from '@shared/types/shelf'
 import {
   AUTHOR_FOLLOW_FORMATS,
   IMPORT_LIST_FREQUENCIES,
@@ -3834,7 +3834,7 @@ function schemas() {
       type: 'object',
       additionalProperties: false,
       description: 'A personal playlist, shared with every Jellyfin client.',
-      required: ['id', 'name', 'videoCount', 'audioCount', 'covers', 'createdAt', 'updatedAt'],
+      required: ['id', 'name', 'media', 'videoCount', 'audioCount', 'covers', 'createdAt', 'updatedAt'],
       properties: playlistSummaryProperties(),
     },
     PlaylistCollection: collection('#/components/schemas/PlaylistSummary'),
@@ -4146,6 +4146,14 @@ function schemas() {
       },
     },
     PlaylistEntry: {
+      description: 'One place in a playlist: a film or episode, a song, or an item the catalog cannot describe.',
+      oneOf: [
+        { $ref: '#/components/schemas/PlaylistVideoEntry' },
+        { $ref: '#/components/schemas/PlaylistTrackEntry' },
+        { $ref: '#/components/schemas/PlaylistOtherEntry' },
+      ],
+    },
+    PlaylistVideoEntry: {
       type: 'object',
       additionalProperties: false,
       required: [
@@ -4161,13 +4169,13 @@ function schemas() {
         'rating',
         'posterUrl',
         'backdropUrl',
-        'runtimeSeconds',
+        'durationSeconds',
       ],
       properties: {
         entryId: { type: 'string', description: 'The entry itself (a Jellyfin PlaylistItemId).' },
-        kind: { type: 'string', enum: ['movie', 'episode', 'other'] },
+        kind: { type: 'string', enum: ['movie', 'episode'] },
         tmdbId: {
-          type: ['integer', 'null'],
+          type: 'integer',
           minimum: 1,
           description: "The film's, or the series' for an episode.",
         },
@@ -4180,7 +4188,44 @@ function schemas() {
         rating: { type: ['number', 'null'] },
         posterUrl: { type: ['string', 'null'], format: 'uri' },
         backdropUrl: { type: ['string', 'null'], format: 'uri' },
-        runtimeSeconds: { type: ['integer', 'null'], minimum: 0 },
+        durationSeconds: { type: ['integer', 'null'], minimum: 0 },
+      },
+    },
+    PlaylistTrackEntry: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['entryId', 'kind', 'mediaKey', 'title', 'artists', 'album', 'coverUrl', 'durationSeconds', 'held'],
+      properties: {
+        entryId: { type: 'string', description: 'The entry itself (a Jellyfin PlaylistItemId).' },
+        kind: { const: 'track' },
+        mediaKey: { type: 'string', description: "The recording's MusicBrainz address." },
+        title: { type: 'string' },
+        artists: { type: 'array', items: { type: 'string' } },
+        album: {
+          type: ['object', 'null'],
+          additionalProperties: false,
+          required: ['mediaKey', 'title'],
+          properties: {
+            mediaKey: {
+              type: ['string', 'null'],
+              description: "The album's MusicBrainz address, when the song is matched.",
+            },
+            title: { type: 'string' },
+          },
+        },
+        coverUrl: { type: ['string', 'null'], format: 'uri' },
+        durationSeconds: { type: ['integer', 'null'], minimum: 0 },
+        held: { type: 'boolean', description: 'Whether the library holds the song itself.' },
+      },
+    },
+    PlaylistOtherEntry: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['entryId', 'kind', 'title'],
+      properties: {
+        entryId: { type: 'string', description: 'The entry itself (a Jellyfin PlaylistItemId).' },
+        kind: { const: 'other' },
+        title: { type: 'string', description: 'What the catalog calls it.' },
       },
     },
     PlaylistDetails: {
@@ -4190,17 +4235,18 @@ function schemas() {
       required: [
         'id',
         'name',
+        'media',
         'videoCount',
         'audioCount',
         'covers',
         'createdAt',
         'updatedAt',
         'entries',
-        'runtimeSeconds',
+        'durationSeconds',
       ],
       properties: {
         ...playlistSummaryProperties(),
-        runtimeSeconds: { type: ['integer', 'null'], minimum: 0 },
+        durationSeconds: { type: ['integer', 'null'], minimum: 0 },
         entries: {
           type: 'array',
           items: { $ref: '#/components/schemas/PlaylistEntry' },
@@ -8905,6 +8951,11 @@ function playlistSummaryProperties() {
   return {
     id: { type: 'string' },
     name: { type: 'string' },
+    media: {
+      type: 'string',
+      enum: [...PLAYLIST_MEDIA],
+      description: 'Films and series, or songs: what the playlist holds.',
+    },
     videoCount: { type: 'integer', minimum: 0 },
     audioCount: { type: 'integer', minimum: 0 },
     covers: { type: 'array', maxItems: 4, items: { type: 'string', format: 'uri' } },
