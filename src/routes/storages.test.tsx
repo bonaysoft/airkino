@@ -5,7 +5,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import dayjs from 'dayjs'
 import { type HttpHandler, HttpResponse, http } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
-import { editionSummary } from '@/test/edition'
+import { editionSummary, editionUpgrade } from '@/test/edition'
 import { server } from '@/test/msw'
 import { paged } from '@/test/paged'
 import { renderApp } from '@/test/render-app'
@@ -177,11 +177,18 @@ describe('StoragesPage', () => {
     expect(await screen.findByRole('button', { name: /Cloudflare R2/u })).toBeInTheDocument()
   })
 
-  it('explains that one more storage needs Pro, with no Pro marks on the page [spec: editions/pro-required-dialog]', async () => {
+  it('explains a reached limit with every edition that lifts it, and no Pro marks on the page [spec: editions/pro-required-dialog]', async () => {
     const [first] = sampleStorages
     server.use(
       ...storageExtras(),
-      http.get('/api/edition', () => HttpResponse.json(editionSummary({ used: { storages: 1 } }))),
+      http.get('/api/edition', () =>
+        HttpResponse.json(
+          editionSummary({
+            used: { storages: 1 },
+            upgrades: [editionUpgrade('plus', 'Plus', { storages: 3 }), editionUpgrade('pro', 'Pro')],
+          }),
+        ),
+      ),
       http.get('/api/storages', () =>
         HttpResponse.json({ items: [first], pagination: { page: 1, pageSize: 50, totalItems: 1, totalPages: 1 } }),
       ),
@@ -194,9 +201,40 @@ describe('StoragesPage', () => {
       expect(screen.getByRole('dialog', { name: 'Storage limit reached' })).toBeInTheDocument()
     })
     const dialog = screen.getByRole('dialog', { name: 'Storage limit reached' })
-    expect(within(dialog).getByText(/Community connects 1 storage/u)).toBeInTheDocument()
-    expect(within(dialog).getByRole('link', { name: 'About Pro' })).toHaveAttribute('href', '/admin/site')
+    expect(within(dialog).getByText(/This edition connects no more storages/u)).toBeInTheDocument()
+    expect(within(dialog).getByRole('link', { name: /Plus.*Up to 3/u })).toBeInTheDocument()
+    expect(within(dialog).getByRole('link', { name: /Pro.*No cap/u })).toBeInTheDocument()
+    expect(within(dialog).getByRole('link', { name: 'Compare editions' })).toHaveAttribute('href', '/admin/site')
     expect(screen.queryByRole('button', { name: /Cloudflare R2/u })).not.toBeInTheDocument()
+  })
+
+  it('offers only the editions above the one held [spec: editions/upgrade-choices]', async () => {
+    server.use(
+      ...storageExtras(),
+      http.get('/api/edition', () =>
+        HttpResponse.json(
+          editionSummary({
+            edition: 'plus',
+            editionName: 'Plus',
+            features: [],
+            used: { storages: 3 },
+            limits: { storages: 3 },
+            upgrades: [editionUpgrade('pro', 'Pro')],
+          }),
+        ),
+      ),
+      http.get('/api/storages', () =>
+        HttpResponse.json({
+          items: sampleStorages.slice(0, 3),
+          pagination: { page: 1, pageSize: 50, totalItems: 3, totalPages: 1 },
+        }),
+      ),
+    )
+    renderApp('/admin/storages')
+    fireEvent.click(await screen.findByRole('button', { name: 'Add storage' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Storage limit reached' })
+    expect(within(dialog).queryByRole('link', { name: /Plus/u })).not.toBeInTheDocument()
+    expect(within(dialog).getByRole('link', { name: /Pro.*No cap/u })).toBeInTheDocument()
   })
 
   it('closes the drawer and explains Pro when the server refuses one more storage [spec: editions/pro-required-dialog]', async () => {
@@ -225,7 +263,7 @@ describe('StoragesPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Finish & connect' }))
 
     const dialog = await screen.findByRole('dialog', { name: 'Storage limit reached' })
-    expect(within(dialog).getByText(/Community connects 1 storage/u)).toBeInTheDocument()
+    expect(within(dialog).getByText(/This edition connects no more storages/u)).toBeInTheDocument()
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Finish & connect' })).not.toBeInTheDocument())
   })
 

@@ -61,6 +61,7 @@ function setup(
   const siteSettings = createMemorySiteSettings({
     cloud_registration: {
       instanceId: 'ins_1',
+      rules: null,
       license: options.license ?? null,
       account: options.account ?? null,
       services: options.services ?? [],

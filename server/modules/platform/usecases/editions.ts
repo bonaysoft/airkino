@@ -1,22 +1,28 @@
 import {
-  COMMUNITY_LIMITS,
+  COMMUNITY_EDITION,
+  DEFAULT_LIMITS,
   EDITION_LIMITS,
   type EditionLimit,
   type EditionSummary,
+  type EditionUpgrade,
   type EditionUsageItem,
   type HostedDownloadUsage,
   isProLicense,
   nextPeriodStart,
   PRO_EDITION,
+  PRO_FEATURES,
   type ProFeature,
   type ProRequirement,
   usagePeriod,
 } from '@shared/editions'
+import type { CloudRegistration } from '@shared/settings'
 import { HOSTED_DOWNLOAD_SERVICE } from '@shared/types/platform'
 import type { HostedUsageRecord, SiteSettings } from '../ports'
+import { PINNED_RULES_KEY, type VerifiedRules, verifyRules } from './license-rules'
 
 export interface EditionDeps {
   siteSettings: SiteSettings
+  licenseRulesKey?: string
 }
 
 export type EditionCounts = Record<EditionLimit, string[]>
@@ -25,29 +31,120 @@ export class ProRequiredError extends Error {
   constructor(readonly requirement: ProRequirement) {
     super(
       requirement.kind === 'limit'
-        ? `Community allows ${COMMUNITY_LIMITS[requirement.limit]} of ${requirement.limit}; Pro allows more.`
-        : `${requirement.feature} needs Airtrove Pro.`,
+        ? `${requirement.edition} sets a cap on ${requirement.limit}; a higher edition allows more.`
+        : `${requirement.feature} needs a higher edition.`,
     )
     this.name = 'ProRequiredError'
   }
 }
 
-export async function isPro(deps: Pick<EditionDeps, 'siteSettings'>): Promise<boolean> {
+export interface EditionState {
+  edition: string
+  editionName: string | null
+  features: ProFeature[]
+  cap(limit: EditionLimit): number | null
+  upgrades: EditionUpgrade[]
+  requiredFor(requirement: { limit?: EditionLimit; feature?: ProFeature }): string
+}
+
+export async function editionState(deps: Pick<EditionDeps, 'siteSettings' | 'licenseRulesKey'>): Promise<EditionState> {
   const registration = await deps.siteSettings.get('cloud_registration')
-  return isProLicense(registration?.license)
+  const verified = await verifyRules(registration?.rules, {
+    instanceId: registration?.instanceId ?? null,
+    publicKey: deps.licenseRulesKey ?? PINNED_RULES_KEY,
+  })
+  const purchaseUrl = (key: string) => registration?.links?.editions[key] ?? null
+  return verified ? fromRules(verified, purchaseUrl) : fromLicence(registration, purchaseUrl)
+}
+
+function fromRules(rules: VerifiedRules, purchaseUrl: (key: string) => string | null): EditionState {
+  const current = rules.current
+  const rank = current?.rank ?? 0
+  const quotas = current ? current.quotas : rules.baseline
+  const upgrades = rules.editions
+    .filter((edition) => edition.rank > rank)
+    .map((edition) => ({
+      key: edition.key,
+      name: edition.name,
+      quotas: edition.quotas,
+      features: edition.features,
+      purchaseUrl: purchaseUrl(edition.key),
+    }))
+  const cap = (limit: EditionLimit) => {
+    const stated = quotas[limit]
+    return stated === undefined ? DEFAULT_LIMITS[limit] : stated
+  }
+  const requiredFor = ({ limit, feature }: { limit?: EditionLimit; feature?: ProFeature }) => {
+    const lift = upgrades.find((edition) =>
+      limit
+        ? edition.quotas[limit] === null || (edition.quotas[limit] ?? 0) > (cap(limit) ?? 0)
+        : feature
+          ? edition.features.includes(feature)
+          : false,
+    )
+    return lift?.key ?? PRO_EDITION
+  }
+  return {
+    edition: current?.key ?? COMMUNITY_EDITION,
+    editionName: current?.name ?? null,
+    features: current?.features ?? [],
+    cap,
+    upgrades,
+    requiredFor,
+  }
+}
+
+function fromLicence(
+  registration: CloudRegistration | null,
+  purchaseUrl: (key: string) => string | null,
+): EditionState {
+  const pro = isProLicense(registration?.license)
+  const cap = (limit: EditionLimit) => (pro ? null : DEFAULT_LIMITS[limit])
+  const upgrades: EditionUpgrade[] = pro
+    ? []
+    : [
+        {
+          key: PRO_EDITION,
+          name: 'Pro',
+          quotas: Object.fromEntries(EDITION_LIMITS.map((limit) => [limit, null])),
+          features: [...PRO_FEATURES],
+          purchaseUrl: purchaseUrl(PRO_EDITION),
+        },
+      ]
+  return {
+    edition: pro ? PRO_EDITION : COMMUNITY_EDITION,
+    editionName: pro ? 'Pro' : null,
+    features: pro ? [...PRO_FEATURES] : [],
+    cap,
+    upgrades,
+    requiredFor: () => PRO_EDITION,
+  }
+}
+
+export async function isPro(deps: Pick<EditionDeps, 'siteSettings' | 'licenseRulesKey'>): Promise<boolean> {
+  return (await editionState(deps)).features.length === PRO_FEATURES.length
 }
 
 export async function assertWithinLimit(
-  deps: Pick<EditionDeps, 'siteSettings'>,
+  deps: Pick<EditionDeps, 'siteSettings' | 'licenseRulesKey'>,
   limit: EditionLimit,
   count: () => Promise<number>,
 ): Promise<void> {
-  if (await isPro(deps)) return
-  if ((await count()) >= COMMUNITY_LIMITS[limit]) throw new ProRequiredError({ kind: 'limit', limit })
+  const state = await editionState(deps)
+  const cap = state.cap(limit)
+  if (cap === null) return
+  if ((await count()) >= cap) {
+    throw new ProRequiredError({ kind: 'limit', limit, max: cap, edition: state.requiredFor({ limit }) })
+  }
 }
 
-export async function assertProFeature(deps: Pick<EditionDeps, 'siteSettings'>, feature: ProFeature): Promise<void> {
-  if (!(await isPro(deps))) throw new ProRequiredError({ kind: 'feature', feature })
+export async function assertProFeature(
+  deps: Pick<EditionDeps, 'siteSettings' | 'licenseRulesKey'>,
+  feature: ProFeature,
+): Promise<void> {
+  const state = await editionState(deps)
+  if (state.features.includes(feature)) return
+  throw new ProRequiredError({ kind: 'feature', feature, edition: state.requiredFor({ feature }) })
 }
 
 export async function getEditionSummary(
@@ -57,22 +154,25 @@ export async function getEditionSummary(
   now = Date.now(),
 ): Promise<EditionSummary> {
   const registration = await deps.siteSettings.get('cloud_registration')
-  const license = registration?.license ?? null
-  const pro = isProLicense(license)
+  const state = await editionState(deps)
   const items: EditionUsageItem[] = []
   for (const limit of EDITION_LIMITS) {
     const names = counts[limit]
-    items.push({ limit, used: names.length, names, max: pro ? null : COMMUNITY_LIMITS[limit] })
+    items.push({ limit, used: names.length, names, max: state.cap(limit) })
   }
+  const license = registration?.license ?? null
   return {
-    edition: pro ? 'pro' : 'community',
+    edition: state.edition,
+    editionName: state.editionName,
+    features: state.features,
     usage: items,
+    upgrades: state.upgrades,
     account: registration?.account ? { id: registration.account.id, name: registration.account.name } : null,
     manageUrl: registration?.links?.manage ?? null,
     proPurchaseUrl: registration?.links?.editions[PRO_EDITION] ?? null,
     hostedPurchaseUrl: registration?.links?.services[HOSTED_DOWNLOAD_SERVICE] ?? null,
     license:
-      pro && license
+      license && license.status === 'active'
         ? {
             id: license.id,
             edition: license.edition,
@@ -85,7 +185,7 @@ export async function getEditionSummary(
 }
 
 export async function getHostedDownloadUsage(
-  deps: EditionDeps,
+  deps: Pick<EditionDeps, 'siteSettings'>,
   record: HostedUsageRecord | null,
   now = Date.now(),
 ): Promise<HostedDownloadUsage> {

@@ -5,6 +5,7 @@ export async function seedProLicense(): Promise<void> {
   const now = Date.now()
   const registration: CloudRegistration = {
     instanceId: 'ins_test',
+    rules: null,
     license: { id: 'lic_test_pro', edition: 'pro', status: 'active', entitlements: ['pro'], limits: {} },
     account: null,
     services: [],

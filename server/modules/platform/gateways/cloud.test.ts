@@ -22,13 +22,15 @@ describe('The cloud gateway', () => {
     const { instanceId } = await cloud.register(key, INPUT)
     expect(fake.instances.get(instanceId)).toMatchObject({ keyThumbprint: key.thumbprint, productLine: 'airtrove' })
     expect(await cloud.register(key, INPUT)).toEqual({ instanceId })
-    expect(await cloud.sync(key, INPUT)).toEqual({
+    const anonymous = await cloud.sync(key, INPUT)
+    expect(anonymous).toMatchObject({
       instanceId,
       account: null,
       services: [],
       links: expect.objectContaining({ manage: `${ORIGIN}/instances` }),
       license: null,
     })
+    expect(anonymous.rules).toMatchObject({ certificate: expect.any(String), refreshAfter: expect.any(String) })
 
     const claim = await cloud.claim(key)
     expect(claim).toEqual({
@@ -38,7 +40,7 @@ describe('The cloud gateway', () => {
       expiresIn: 900,
     })
     fake.approveClaim(claim.userCode, ACCOUNT)
-    expect(await cloud.sync(key, INPUT)).toEqual({
+    expect(await cloud.sync(key, INPUT)).toMatchObject({
       instanceId,
       account: ACCOUNT,
       services: [{ key: 'hosted_download', endpoint: fake.serviceEndpoint, limits: FREE_HOSTED_LIMITS }],

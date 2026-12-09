@@ -22,6 +22,7 @@ import {
   BOOK_READING_STATES,
 } from '@shared/book-library'
 import { DOWNLOAD_STATUSES } from '@shared/downloads'
+import { PRO_FEATURES } from '@shared/editions'
 import {
   AUDIO_PREFERENCES,
   AUDIOBOOK_FORMATS,
@@ -4682,7 +4683,10 @@ function schemas() {
       additionalProperties: false,
       required: [
         'edition',
+        'editionName',
+        'features',
         'usage',
+        'upgrades',
         'account',
         'manageUrl',
         'proPurchaseUrl',
@@ -4691,7 +4695,41 @@ function schemas() {
         'hostedDownload',
       ],
       properties: {
-        edition: { type: 'string', enum: ['community', 'pro'] },
+        edition: {
+          type: 'string',
+          description:
+            'The edition the verified rules name, or `community` while the instance holds no license or verifies no rules.',
+        },
+        editionName: {
+          type: ['string', 'null'],
+          description: 'The name the cloud gives that edition; null for the community edition.',
+        },
+        features: {
+          type: 'array',
+          items: { type: 'string', enum: [...PRO_FEATURES] },
+          description: 'The Pro features this instance may use, from the edition its rules name.',
+        },
+        upgrades: {
+          type: 'array',
+          description:
+            'The editions above this one, lowest first, each with what it allows and where to buy it. A refusal names the cheapest that lifts it.',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['key', 'name', 'quotas', 'features', 'purchaseUrl'],
+            properties: {
+              key: { type: 'string' },
+              name: { type: 'string' },
+              quotas: {
+                type: 'object',
+                additionalProperties: { type: ['integer', 'null'] },
+                description: 'The cap this edition sets per limit; null lifts the cap.',
+              },
+              features: { type: 'array', items: { type: 'string', enum: [...PRO_FEATURES] } },
+              purchaseUrl: { type: ['string', 'null'], format: 'uri' },
+            },
+          },
+        },
         usage: {
           type: 'array',
           items: {
@@ -4704,7 +4742,10 @@ function schemas() {
                 enum: ['storages', 'downloadNodes', 'members', 'indexers', 'notificationChannels', 'listLinks'],
               },
               used: { type: 'integer', minimum: 0 },
-              max: { type: ['integer', 'null'], description: 'Community’s limit; null on Pro.' },
+              max: {
+                type: ['integer', 'null'],
+                description: 'The cap the verified rules set for this edition; null when no edition binds it.',
+              },
               names: { type: 'array', items: { type: 'string' } },
             },
           },
@@ -4735,7 +4776,7 @@ function schemas() {
           type: ['object', 'null'],
           additionalProperties: false,
           required: ['id', 'edition', 'syncedAt'],
-          description: 'The license’s details, on Pro.',
+          description: 'The license’s details, on any paid edition.',
           properties: {
             id: { type: 'string' },
             edition: { type: 'string' },
@@ -8483,7 +8524,7 @@ function editionPath() {
       operationId: 'getEdition',
       summary: 'Read this instance’s edition and its usage',
       description:
-        'Community or Pro, the usage against each Community limit, the cloud account, the license details on Pro, and this month’s metered hosted-download traffic against the account’s allowance (ADR 0011). An action past a Community limit, or a Pro feature on Community, answers `403` with the problem type `pro-required` and a `limit` or `feature` member.',
+        'The edition the verified rules name, the usage against the caps it sets, the editions above this one, the cloud account, the license’s details on any paid edition, and this month’s metered hosted-download traffic against the account’s allowance (ADR 0033). The rules are the certificate the cloud signs and the instance verifies; without one it falls back to what this build states. An action past a cap, or a Pro feature the rules do not grant, answers `403` with the problem type `pro-required` and a `limit` or `feature` member plus the `edition` that lifts it.',
       tags: ['configuration'],
       security: sessionSecurity,
       'x-local-role': 'admin',

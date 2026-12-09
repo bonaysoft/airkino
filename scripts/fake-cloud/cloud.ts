@@ -96,6 +96,7 @@ export function createFakeCloud({ origin, clock = Date.now, schedulingDelayMs = 
   const hostedLimits = new Map<string, Record<string, number> | null>()
   const exhausted = new Set<string>()
   const signingKey = generateKeyPair('EdDSA', { crv: 'Ed25519' })
+  const rulesSigningKey = importJWK(FAKE_RULES_KEY.private, 'EdDSA')
   const serviceEndpoint = `${origin}/v1/hosted-download`
 
   function byThumbprint(thumbprint: string) {
@@ -185,6 +186,28 @@ export function createFakeCloud({ origin, clock = Date.now, schedulingDelayMs = 
     }
   }
 
+  async function rulesOf(instance: Instance) {
+    const current = instance.license
+      ? {
+          ...editionRules(instance.license.edition),
+          license_id: instance.license.id,
+        }
+      : null
+    const certificate = await new SignJWT({
+      product_line: instance.productLine,
+      baseline: { quotas: { storages: 1, downloadNodes: 1, members: 5, indexers: 1, notificationChannels: 1, listLinks: 1 } },
+      editions: [editionRules('plus'), editionRules('pro')],
+      current,
+    })
+      .setProtectedHeader({ typ: 'rules+jwt', alg: 'EdDSA', kid: 'fake-cloud-rules' })
+      .setIssuer(origin)
+      .setSubject(instance.instanceId)
+      .setIssuedAt(Math.floor(clock() / 1000))
+      .setExpirationTime(Math.floor(clock() / 1000) + 7 * 24 * 3600)
+      .sign(await rulesSigningKey)
+    return { certificate, refreshAfter: new Date(clock() + 6 * 3600_000).toISOString() }
+  }
+
   async function synced(instance: Instance) {
     return {
       instanceId: instance.instanceId,
@@ -192,6 +215,7 @@ export function createFakeCloud({ origin, clock = Date.now, schedulingDelayMs = 
       services: servicesOf(instance),
       links: linksOf(instance),
       license: await licenseOf(instance),
+      rules: await rulesOf(instance),
     }
   }
 
@@ -630,7 +654,41 @@ export function createFakeCloud({ origin, clock = Date.now, schedulingDelayMs = 
   }
 }
 
+function editionRules(key: string) {
+  if (key === 'pro') {
+    return {
+      key,
+      name: 'Pro',
+      rank: 2,
+      quotas: {
+        storages: null,
+        downloadNodes: null,
+        members: null,
+        indexers: null,
+        notificationChannels: null,
+        listLinks: null,
+      },
+      features: ['pro', 'weeklyQuotas', 'autoUpgrade', 'multipleVersions', 'machineTranslatedSubtitles', 'emailInvites'],
+    }
+  }
+  const plus = key === 'plus'
+  return {
+    key,
+    name: plus ? 'Plus' : 'Community',
+    rank: plus ? 1 : 0,
+    quotas: plus
+      ? { storages: 3, downloadNodes: 2, members: 15, indexers: 3, notificationChannels: 3, listLinks: 5 }
+      : { storages: 1, downloadNodes: 1, members: 5, indexers: 1, notificationChannels: 1, listLinks: 1 },
+    features: [],
+  }
+}
+
 export type FakeCloud = ReturnType<typeof createFakeCloud>
+
+export const FAKE_RULES_KEY = {
+  public: 'L9lkqI0e8597f-A6xTpcZYCbz_3L2ejazFs5tM91eGQ',
+  private: { kty: 'OKP', crv: 'Ed25519', x: 'L9lkqI0e8597f-A6xTpcZYCbz_3L2ejazFs5tM91eGQ', d: 'qeOM4ui08ckEEpgbf1xfyMJmWR9rl28q9l-06we1oqk' },
+} as const
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })

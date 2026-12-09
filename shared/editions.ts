@@ -4,6 +4,8 @@ export const PRO_ENTITLEMENT = 'pro'
 
 export const PRO_EDITION = 'pro'
 
+export const COMMUNITY_EDITION = 'community'
+
 export const EDITION_LIMITS = [
   'storages',
   'downloadNodes',
@@ -14,7 +16,7 @@ export const EDITION_LIMITS = [
 ] as const
 export type EditionLimit = (typeof EDITION_LIMITS)[number]
 
-export const COMMUNITY_LIMITS: Record<EditionLimit, number> = {
+export const DEFAULT_LIMITS: Record<EditionLimit, number> = {
   storages: 1,
   downloadNodes: 1,
   members: 5,
@@ -32,7 +34,13 @@ export const PRO_FEATURES = [
 ] as const
 export type ProFeature = (typeof PRO_FEATURES)[number]
 
-export type ProRequirement = { kind: 'limit'; limit: EditionLimit } | { kind: 'feature'; feature: ProFeature }
+export function isProFeature(value: string): value is ProFeature {
+  return (PRO_FEATURES as readonly string[]).includes(value)
+}
+
+export type ProRequirement =
+  | { kind: 'limit'; limit: EditionLimit; edition: string; max: number | null }
+  | { kind: 'feature'; feature: ProFeature; edition: string }
 
 export const PRO_REQUIRED_PROBLEM = 'pro-required'
 
@@ -41,6 +49,31 @@ export interface EditionUsageItem {
   used: number
   max: number | null
   names: string[]
+}
+
+export type EditionQuotas = Record<string, number | null>
+
+export interface EditionRulesEdition {
+  key: string
+  name: string
+  rank: number
+  quotas: EditionQuotas
+  features: string[]
+}
+
+export interface InstanceRules {
+  productLine: string
+  baseline: EditionQuotas
+  editions: EditionRulesEdition[]
+  current: (EditionRulesEdition & { licenseId: string }) | null
+}
+
+export interface EditionUpgrade {
+  key: string
+  name: string
+  quotas: EditionQuotas
+  features: ProFeature[]
+  purchaseUrl: string | null
 }
 
 export interface HostedDownloadUsage {
@@ -57,8 +90,11 @@ export interface HostedDownloadUsage {
 }
 
 export interface EditionSummary {
-  edition: 'community' | 'pro'
+  edition: string
+  editionName: string | null
+  features: ProFeature[]
   usage: EditionUsageItem[]
+  upgrades: EditionUpgrade[]
   account: { id: string; name: string } | null
   manageUrl: string | null
   proPurchaseUrl: string | null

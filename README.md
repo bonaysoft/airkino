@@ -88,7 +88,7 @@ To update manually at any time, open your fork on GitHub and choose **Sync fork*
 
 ### Editions
 
-The Community edition is free and limits scale: one storage, five members, one indexer and one notification channel. Pro, a license bought in the cloud and synced to the instance, lifts those limits and adds request quotas, automatic upgrades and machine-translated subtitles.
+Community is free and caps what one instance holds; Plus, a monthly license bought in the cloud, raises those caps, and Pro, bought once, lifts them and adds weekly request quotas, automatic upgrades, several versions of a title, machine-translated subtitles and email invitations. The caps are configuration in the cloud, per edition, which signs them: the instance verifies that signature before it enforces anything, so what an edition allows changes without redeploying the instance.
 
 ## How it works
 

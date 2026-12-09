@@ -56,6 +56,10 @@ const syncSchema = z.object({
     .optional()
     .transform((value) => linksSchema.safeParse(value).data ?? null),
   license: licenseSchema.nullable(),
+  rules: z
+    .object({ certificate: z.string().min(1), refreshAfter: z.string().min(1) })
+    .nullable()
+    .default(null),
 })
 
 const claimSchema = z.object({

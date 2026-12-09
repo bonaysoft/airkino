@@ -91,6 +91,7 @@ function setup(
     services: options.services ?? [],
     links: CLOUD_LINKS,
     license: options.license ?? null,
+    rules: null,
     known: true,
   }
   const cloud = {
@@ -117,6 +118,7 @@ function setup(
         services: state.services,
         links: state.links,
         license: state.license,
+        rules: null,
       }
     }),
     fetchCertificateImage: vi.fn(async () => ({ status: 'not-modified' as const })),

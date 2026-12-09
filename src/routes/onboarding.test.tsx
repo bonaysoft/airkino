@@ -64,6 +64,9 @@ const STORAGE = {
 function editionResponse() {
   return HttpResponse.json({
     edition: 'community',
+    editionName: null,
+    features: [],
+    upgrades: [],
     usage: [],
     account: null,
     manageUrl: null,

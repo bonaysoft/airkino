@@ -17,6 +17,7 @@ const synced: CloudSync = {
     entitlements: ['hosted-download'],
     limits: { members: 10 },
   },
+  rules: null,
 }
 
 function fixture(jobsRepo: JobsRepo = createMemoryJobsRepo()) {

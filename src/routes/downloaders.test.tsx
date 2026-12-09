@@ -255,7 +255,7 @@ describe('Admin › Downloads › Nodes', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Start hosted download' })
     expect(within(dialog).getByText('Connect a cloud account for a free monthly allowance')).toBeInTheDocument()
     expect(within(dialog).getByText('Pro adds more hosted download every month')).toBeInTheDocument()
-    expect(within(dialog).getByRole('link', { name: 'About Pro' })).toHaveAttribute('href', '/admin/site')
+    expect(within(dialog).getByRole('link', { name: 'Compare editions' })).toHaveAttribute('href', '/admin/site')
   })
 
   it('explains that a second own node needs Pro instead of opening Add node', async () => {

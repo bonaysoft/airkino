@@ -155,7 +155,7 @@ export function AddMemberDialog({
     onError: (error: Error & { code?: string; status?: number }) => {
       if (error.status === 403) {
         close(false)
-        gate.explain({ kind: 'limit', limit: 'members' })
+        gate.explain({ kind: 'limit', limit: 'members', edition: '', max: null })
       } else if (error.code === 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL') setErrors({ email: t('usersEmailTaken') })
       else setErrors({ form: t('authSomethingWrong') })
     },

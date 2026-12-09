@@ -74,6 +74,7 @@ export interface CloudLicense {
 export interface CloudRegistration {
   instanceId: string | null
   license: CloudLicense | null
+  rules: string | null
   account: CloudAccount | null
   services: CloudService[]
   links: CloudLinks | null
@@ -169,6 +170,7 @@ export const siteSettingSchemas: { [K in SiteSettingKey]: z.ZodType<SiteSettingV
   ),
   cloud_registration: z.object({
     instanceId: z.string().nullable(),
+    rules: z.string().nullable().default(null),
     license: z
       .object({
         id: z.string(),
