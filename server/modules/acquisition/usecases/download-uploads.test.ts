@@ -484,7 +484,7 @@ describe('download upload usecases', () => {
           findAlbum: async () => null,
           upsertAlbum: async (album: object) => ({ ...album, id: 'a' }),
         },
-        musicProvider: { details },
+        musicDetail: { album: details },
       })
       setDownload({ resourceKey: albumKey, spec: { ...getDownload().spec, title: 'Radiohead - OK Computer' } })
       const entries = await submitDownloadManifest(deps, SECRET, claims, {
@@ -522,8 +522,8 @@ describe('download upload usecases', () => {
           findAlbum: async () => null,
           upsertAlbum: async (album: object) => ({ ...album, id: 'a' }),
         },
-        musicProvider: {
-          details: async () => ({
+        musicDetail: {
+          album: async () => ({
             title: 'OK Computer',
             artist: 'Radiohead',
             artists: [],

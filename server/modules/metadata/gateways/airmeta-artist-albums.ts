@@ -39,7 +39,7 @@ export function createAirMetaArtistAlbums(
 ): ArtistAlbumsProvider {
   return {
     async read(mbid) {
-      const url = new URL(`/api/music/albums?artist=${encodeURIComponent(mbid)}`, origin)
+      const url = new URL(`/api/music/artists/${encodeURIComponent(mbid)}/albums`, origin)
       const response = await fetchImpl(url, {
         headers: { Accept: 'application/json' },
         signal: AbortSignal.timeout(15_000),
@@ -58,6 +58,7 @@ export function createAirMetaArtistAlbums(
         throw new MusicProviderError('Invalid artist albums response', 502, 'ARTIST_ALBUMS_FAILED')
       const { artist, items } = parsed.data
       return {
+        name: artist.name,
         photoUrl: artist.imageUrl,
         albums: items.map((item) => ({
           mediaKey: buildMusicBrainzMediaKey('release-group', item.releaseGroup),

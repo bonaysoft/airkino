@@ -144,7 +144,7 @@ function setup(options: { admins?: string[]; quota?: number | null; autoApprove?
       }),
     },
     siteSettings: createMemorySiteSettings(),
-    musicProvider: { artist },
+    artistAlbums: { read: artist },
     mediaKinds: plainlyRequested(),
   } as unknown as Deps
   const follow = async (
@@ -231,7 +231,7 @@ describe('an artist follow [spec: follows/artist-new-albums]', () => {
     })
   })
 
-  it('that requests asks for each new album as the member, under approval', async () => {
+  it('that requests asks for each new album as the member, under approval [spec: music/artists/airmeta-follow]', async () => {
     const f = setup()
     f.albums.value = [
       album('new', '2026-06-20'),

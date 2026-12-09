@@ -236,6 +236,7 @@ export interface MusicSongSearchItem {
 }
 
 export interface MusicRecordingDetails {
+  disambiguation?: string | null
   mediaKey: string
   title: string
   artists: MusicArtistCredit[]
@@ -280,11 +281,6 @@ export interface MusicAlbumDetails extends MusicAlbumSearchItem {
   formats: string[]
   media: MusicMedium[]
   genres?: string[]
-}
-
-export interface MusicAlbumOverview extends MusicAlbumSearchItem {
-  genres: string[]
-  preferredEditionKey: string | null
 }
 
 export interface MusicArtistRelease extends MusicAlbumSearchItem {
@@ -499,7 +495,7 @@ export interface MediaDetails extends MediaSearchItem {
   externalRatings?: MediaExternalRating[]
 }
 
-export const MEDIA_SOURCE_KINDS = ['tmdb', 'musicbrainz', 'openlibrary'] as const
+export const MEDIA_SOURCE_KINDS = ['tmdb'] as const
 export type MediaSourceKind = (typeof MEDIA_SOURCE_KINDS)[number]
 
 export const DEFAULT_METADATA_LANGUAGE = 'en-US'
@@ -519,8 +515,6 @@ export interface MetadataSourceRuntimeConfig {
 
 export interface AppRuntimeConfig {
   tmdb: TmdbRuntimeConfig
-  musicbrainz: MetadataSourceRuntimeConfig
-  openlibrary: MetadataSourceRuntimeConfig
 }
 
 export const METADATA_ADDON_IDS = ['airmeta', 'omdb', 'fanart', 'mdblist', 'bangumi', 'tvmaze', 'anizip'] as const

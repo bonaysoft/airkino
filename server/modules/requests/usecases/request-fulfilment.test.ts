@@ -275,8 +275,8 @@ function createDeps(
         ],
       })),
     },
-    musicProvider: {
-      details: vi.fn(async () => ({ title: 'Blue', artist: 'Joni Mitchell', releaseYear: '1971', coverArt: {} })),
+    musicDetail: {
+      album: vi.fn(async () => ({ title: 'Blue', artist: 'Joni Mitchell', releaseYear: '1971', coverArt: {} })),
     },
     composedBooks: { read: async () => bookWork() },
     mediaFilesRepo: { listByTitles: vi.fn(async () => [] as Array<{ episodeNumber: number | null }>) },

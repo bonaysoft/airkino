@@ -39,8 +39,7 @@ export async function getBookAuthor(deps: Deps, id: string, language?: string): 
 }
 
 export function listBookAuthorWorks(deps: Deps, id: string, page: number, pageSize: number, sort = 'popular') {
-  return readBookPage(deps, 'works', page, Math.min(pageSize, 50), {
-    author: authorId(id),
+  return readBookPage(deps, `${authorPath(id)}/works`, page, Math.min(pageSize, 50), {
     orderBy: sort === 'newest' ? 'firstPublishYear desc' : 'popularity desc',
   })
 }

@@ -171,7 +171,7 @@ describe('AirMeta music detail', () => {
       },
       expect.objectContaining({ title: 'Creep', albumTitle: null, coverUrl: null, thumbnailUrl: null }),
     ])
-    expect(String(fetch.mock.calls[0]?.[0])).toBe(`${root}/api/music/recordings?artist=${id}`)
+    expect(String(fetch.mock.calls[0]?.[0])).toBe(`${root}/api/music/artists/${id}/recordings`)
   })
 
   it('keeps Deezer artwork returned for the recording album', async () => {
@@ -206,4 +206,63 @@ describe('AirMeta music detail', () => {
   ])('rejects %s', async (_case, body) => {
     await expect(fixture(body).provider.album(id)).rejects.toMatchObject({ status: 502 })
   })
+})
+
+it('reads one release by its own identifier and preserves its track numbering and ISRCs', async () => {
+  const { provider, fetch } = fixture({
+    ...detail,
+    releaseGroup: canonical,
+    title: 'Album',
+    artist: 'Artist',
+    artists: [credit],
+    firstReleaseDate: '2000',
+    primaryType: 'Album',
+    secondaryTypes: [],
+    genres: [],
+    preferredRelease: { ...edition, barcode: null, formats: ['CD'] },
+    editions: [edition],
+    backImageUrl: null,
+    discs: [{ discNumber: 1, title: null, format: 'CD' }],
+    tracks: [
+      { position: 1, discNumber: 1, title: 'Song', recording: canonical, length: 1000, number: 'A1', isrcs: ['ABC'] },
+    ],
+  })
+  await expect(provider.album(id, 'release')).resolves.toMatchObject({
+    mediaKey: `musicbrainz:release:${id}`,
+    releaseGroupMbid: canonical,
+    media: [{ tracks: [{ number: 'A1', isrcs: ['ABC'] }] }],
+  })
+  expect(fetch).toHaveBeenCalledExactlyOnceWith(new URL(`/api/music/releases/${id}`, root), expect.any(Object))
+})
+
+it('reads edition pages with upstream totals and fields', async () => {
+  const { provider, fetch } = fixture({
+    requestedId: id,
+    items: [{ ...edition, barcode: '1', formats: ['CD'] }],
+    pagination: { page: 2, total: 21, totalPages: 2 },
+  })
+  await expect(provider.editions(`musicbrainz:release-group:${id}`, 2, 20)).resolves.toMatchObject({
+    results: [{ mediaKey: `musicbrainz:release:${id}`, barcode: '1', formats: ['CD'] }],
+    page: 2,
+    totalPages: 2,
+    totalResults: 21,
+  })
+  expect(fetch).toHaveBeenCalledExactlyOnceWith(
+    new URL(`/api/music/albums/${id}/editions?page=2&pageSize=20`, root),
+    expect.any(Object),
+  )
+  await expect(provider.editions(`musicbrainz:release:${id}`, 2, 20)).rejects.toMatchObject({ status: 400 })
+})
+
+it('sends known facts to the recording matcher and accepts a definite miss', async () => {
+  const { provider, fetch } = fixture({ musicbrainz: { recording: id, releaseGroup: canonical } })
+  const input = { title: 'Title & title', artist: 'Artist', album: 'Album', durationMs: 180000 }
+  await expect(provider.match(input)).resolves.toEqual({ recording: id, releaseGroup: canonical })
+  expect(String(fetch.mock.calls[0]?.[0])).toBe(
+    `${root}/api/lookup/recording-matches?title=Title+%26+title&artist=Artist&album=Album&durationMs=180000`,
+  )
+  fetch.mockResolvedValueOnce(Response.json({ musicbrainz: null }))
+  await expect(provider.match({ title: 'Other', artist: null, album: null, durationMs: null })).resolves.toBeNull()
+  fetch.mockRejectedValueOnce(new TypeError('Network down'))
+  await expect(provider.match(input)).rejects.toMatchObject({ status: 502 })
 })

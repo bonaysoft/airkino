@@ -60,3 +60,8 @@ Feature: Artists
     Then it lists the members, each opening their own artist page, and how many people listen to the band
     When they open the musician's page
     Then it lists the bands they play in
+
+  @music/artists/airmeta-follow @unit
+  Scenario: Follow an artist
+    When the background job checks for new albums
+    Then it uses the artist's discography from AirMeta

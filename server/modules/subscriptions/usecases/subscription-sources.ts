@@ -9,7 +9,7 @@ import {
   PROVIDERS,
   seriesKey,
 } from '@server/modules/library'
-import { resolveMusicTargets, resolveSourceTarget, type TmdbTitleRef } from '@server/modules/metadata'
+import { resolveSourceTarget, type TmdbTitleRef } from '@server/modules/metadata'
 import type { RequestTarget } from '@server/modules/requests'
 import { bookAuthorIdFromKey } from '@shared/book-address'
 import {
@@ -113,7 +113,8 @@ async function readArtist(deps: Deps, _env: Env | null, subscriptions: Subscript
   const [first] = subscriptions
   const artistMbid = first ? parseMusicBrainzArtistKey(first.sourceKey) : null
   if (!first || !artistMbid) return { works: [], complete: true, unmatched: 0 }
-  const artist = await deps.musicProvider.artist(await resolveMusicTargets(deps), first.sourceKey)
+  const artist = await deps.artistAlbums.read(artistMbid)
+  const artistName = artist.name ?? artistMbid
   const works: SubscribedWork[] = []
   for (const album of artist.albums.filter(isStudioAlbumOrEp)) {
     const mbid = parseMusicBrainzMediaKey(album.mediaKey)?.mbid
@@ -123,13 +124,13 @@ async function readArtist(deps: Deps, _env: Env | null, subscriptions: Subscript
       title: album.title,
       ...(Number(album.releaseYear) > 0 ? { year: Number(album.releaseYear) } : {}),
       ...(album.firstReleaseDate ? { premiereDate: album.firstReleaseDate } : {}),
-      details: { creators: [artist.name], ...(imageUrl ? { posterPath: imageUrl } : {}) },
+      details: { creators: [artistName], ...(imageUrl ? { posterPath: imageUrl } : {}) },
     }
     const itemId = await itemFor(deps, albumKey(mbid), () =>
       deps.libraryCatalog.describe({
         collection: 'music',
         items: [
-          { key: artistKey(artistMbid), card: { title: artist.name } },
+          { key: artistKey(artistMbid), card: { title: artistName } },
           { key: albumKey(mbid), card },
         ],
       }),

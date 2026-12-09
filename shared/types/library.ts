@@ -120,8 +120,6 @@ export type LibraryResourceStateInput = LibraryResourceInput & { status?: Librar
 export const METADATA_SAMPLE_PROVIDERS = [
   'airmeta',
   'tmdb',
-  'musicbrainz',
-  'openlibrary',
   'omdb',
   'fanart',
   'mdblist',

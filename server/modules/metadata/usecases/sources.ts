@@ -12,28 +12,18 @@ import {
   type MediaSourceKind,
   type MediaSourceSummary,
   type MetadataPreferences,
-  type TmdbRuntimeConfig,
 } from '@shared/types/metadata'
 import { patchStringMap } from '../domain/connection-patch'
-import type {
-  MediaSourceRecord,
-  Metadata,
-  MetadataProviderId,
-  MetadataReadOptions,
-  MusicSourceTargets,
-  SourceTarget,
-} from '../ports'
+import type { MediaSourceRecord, Metadata, MetadataReadOptions, SourceTarget } from '../ports'
 
 export type SourceDeps = Pick<Metadata, 'mediaSourcesRepo' | 'metadataCloud'> & {
   siteSettings: SiteSettings
   userSettings: UserSettings
 }
 
-type ProbeDeps = SourceDeps & Pick<Metadata, 'mediaProvider' | 'musicProvider' | 'bookProvider'>
+type ProbeDeps = SourceDeps & Pick<Metadata, 'mediaProvider'>
 
 export const TMDB_DIRECT_API_BASE = 'https://api.themoviedb.org/3'
-export const MUSICBRAINZ_DIRECT_API_BASE = 'https://musicbrainz.org/ws/2'
-export const OPEN_LIBRARY_DIRECT_BASE = 'https://openlibrary.org'
 
 export async function listMediaSources(deps: SourceDeps): Promise<MediaSourceSummary[]> {
   return (await deps.mediaSourcesRepo.list()).map(toSummary)
@@ -89,27 +79,11 @@ export async function deleteMediaSource(deps: SourceDeps, id: string): Promise<b
   return deleted
 }
 
-type SourceProviderId = Extract<MetadataProviderId, 'tmdb' | 'musicbrainz' | 'openlibrary'>
-
-const DIRECT_API_BASE: Record<SourceProviderId, string> = {
-  tmdb: TMDB_DIRECT_API_BASE,
-  musicbrainz: MUSICBRAINZ_DIRECT_API_BASE,
-  openlibrary: OPEN_LIBRARY_DIRECT_BASE,
-}
-
-const NEEDS_CREDENTIALS: Record<MediaSourceKind, boolean> = { tmdb: true, musicbrainz: false, openlibrary: false }
-
-const PROVIDER_NAMES: Record<MediaSourceKind, string> = {
-  tmdb: 'TMDB',
-  musicbrainz: 'MusicBrainz',
-  openlibrary: 'Open Library',
-}
-
 export type ReaderLanguage = string | { userId?: string; language?: string }
 
 export async function resolveSourceTarget(
   deps: SourceDeps,
-  kind: SourceProviderId,
+  kind: MediaSourceKind,
   reader?: ReaderLanguage,
   options?: MetadataReadOptions,
 ): Promise<SourceTarget> {
@@ -124,8 +98,8 @@ export async function resolveSourceTarget(
   const language = original ? DEFAULT_METADATA_LANGUAGE : wanted
   const configured = record && resolveMediaSourceConnection(record)
   const proxy = configured === 'direct' ? undefined : await proxyBaseUrl(deps, kind, options)
-  const connection = configured ?? defaultConnection(kind, Boolean(proxy))
-  const target = targetFor(kind, connection, record?.credentials ?? {}, language, proxy)
+  const connection = configured ?? 'proxy'
+  const target = targetFor(connection, record?.credentials ?? {}, language, proxy)
   if (preferences && !preferences.localizedArtwork) target.localizedArtwork = false
   if (original) target.originalLanguage = true
   if (options?.signal) target.signal = options.signal
@@ -142,12 +116,11 @@ function displayLanguage(
 }
 
 export async function resolveMusicLanguage(deps: SourceDeps, userId?: string): Promise<string> {
-  const [record, preferences, memberLanguage] = await Promise.all([
-    deps.mediaSourcesRepo.findEnabled('musicbrainz'),
+  const [preferences, memberLanguage] = await Promise.all([
     readMetadataPreferences(deps),
     userId ? readMemberLanguage(deps, userId) : null,
   ])
-  const language = displayLanguage(memberLanguage, preferences, undefined, record?.options.language)
+  const language = displayLanguage(memberLanguage, preferences)
   return language === 'original' ? DEFAULT_METADATA_LANGUAGE : language
 }
 
@@ -159,19 +132,7 @@ function readMetadataPreferences(deps: SourceDeps): Promise<MetadataPreferences 
   return deps.siteSettings.get('metadata_preferences')
 }
 
-export async function resolveMusicTargets(
-  deps: SourceDeps,
-  options?: MetadataReadOptions,
-): Promise<MusicSourceTargets> {
-  return { musicbrainz: await resolveSourceTarget(deps, 'musicbrainz', undefined, options) }
-}
-
-function defaultConnection(kind: MediaSourceKind, proxyAvailable: boolean): MediaSourceConnection {
-  return proxyAvailable || NEEDS_CREDENTIALS[kind] ? 'proxy' : 'direct'
-}
-
 function targetFor(
-  kind: MediaSourceKind,
   connection: MediaSourceConnection,
   credentials: Record<string, string>,
   language: string,
@@ -179,16 +140,13 @@ function targetFor(
 ): SourceTarget {
   if (connection === 'proxy') {
     if (!proxy) {
-      throw new ResourceUnavailableError(
-        `The proxy ${PROVIDER_NAMES[kind]} source is not available. Switch it to your own configuration.`,
-      )
+      throw new ResourceUnavailableError(`The proxy TMDB source is not available. Switch it to your own configuration.`)
     }
     return { baseUrl: proxy, language }
   }
-  if (!NEEDS_CREDENTIALS[kind]) return { baseUrl: DIRECT_API_BASE[kind], language }
   const apiKey = credentials.apiKey?.trim()
-  if (!apiKey) throw new ResourceUnavailableError(`${PROVIDER_NAMES[kind]} API key is missing.`)
-  return { baseUrl: DIRECT_API_BASE[kind], auth: { apiKey }, language }
+  if (!apiKey) throw new ResourceUnavailableError(`TMDB API key is missing.`)
+  return { baseUrl: TMDB_DIRECT_API_BASE, auth: { apiKey }, language }
 }
 
 async function proxyBaseUrl(deps: SourceDeps, kind: MediaSourceKind, options?: MetadataReadOptions) {
@@ -197,39 +155,13 @@ async function proxyBaseUrl(deps: SourceDeps, kind: MediaSourceKind, options?: M
   return cloud.baseUrl(kind)
 }
 
-async function isProxyAvailable(
-  deps: SourceDeps,
-  kind: MediaSourceKind,
-  options?: MetadataReadOptions,
-): Promise<boolean> {
-  return Boolean(await proxyBaseUrl(deps, kind, options))
-}
-
 export async function getAppRuntimeConfig(deps: SourceDeps): Promise<AppRuntimeConfig> {
-  const [tmdb, musicbrainz, openlibrary] = await Promise.all([
-    runtimeConfigFor(deps, 'tmdb'),
-    runtimeConfigFor(deps, 'musicbrainz'),
-    runtimeConfigFor(deps, 'openlibrary'),
-  ])
-  const { language: _musicLanguage, ...music } = musicbrainz
-  const { language: _bookLanguage, ...books } = openlibrary
-  return {
-    tmdb,
-    musicbrainz: music,
-    openlibrary: books,
-  }
-}
-
-async function runtimeConfigFor(deps: SourceDeps, kind: MediaSourceKind): Promise<TmdbRuntimeConfig> {
-  const [record, proxyAvailable] = await Promise.all([
-    deps.mediaSourcesRepo.findEnabled(kind),
-    isProxyAvailable(deps, kind),
-  ])
+  const [record, proxy] = await Promise.all([deps.mediaSourcesRepo.findEnabled('tmdb'), proxyBaseUrl(deps, 'tmdb')])
+  const proxyAvailable = Boolean(proxy)
   const language = record?.options.language || DEFAULT_METADATA_LANGUAGE
-  const connection = record ? resolveMediaSourceConnection(record) : defaultConnection(kind, proxyAvailable)
-  const configured =
-    connection === 'proxy' ? proxyAvailable : !NEEDS_CREDENTIALS[kind] || Boolean(record?.credentials.apiKey?.trim())
-  return { connection, proxyAvailable, configured, language }
+  const connection = record ? resolveMediaSourceConnection(record) : 'proxy'
+  const configured = connection === 'proxy' ? proxyAvailable : Boolean(record?.credentials.apiKey?.trim())
+  return { tmdb: { connection, proxyAvailable, configured, language } }
 }
 
 export async function checkMediaSourceHealth(deps: ProbeDeps, id: string): Promise<MediaSourceHealth | null> {
@@ -255,15 +187,12 @@ async function probeMediaSource(
   try {
     const connection = resolveMediaSourceConnection(record)
     const target = targetFor(
-      record.kind,
       connection,
       record.credentials,
       record.options.language || DEFAULT_METADATA_LANGUAGE,
       connection === 'proxy' ? await proxyBaseUrl(deps, record.kind) : undefined,
     )
-    if (record.kind === 'musicbrainz') await deps.musicProvider.probe(target)
-    else if (record.kind === 'openlibrary') await deps.bookProvider.probe(target)
-    else await deps.mediaProvider.probe(target)
+    await deps.mediaProvider.probe(target)
     return { status: 'online', message: 'Connection check succeeded.' }
   } catch (error) {
     return {

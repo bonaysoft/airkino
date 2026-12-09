@@ -89,7 +89,7 @@ describe('held album cover refresh', () => {
       { retryBefore: 100 - 86_400_000, refreshBefore: 100 - 30 * 86_400_000 },
       ARTWORK_BACKFILL_ALBUM_LIMIT,
     )
-    expect(read).toHaveBeenCalledWith(GROUP)
+    expect(read).toHaveBeenCalledWith(GROUP, 'release-group')
     expect(updateAlbumCover).toHaveBeenCalledWith('held', 'https://cover/250')
     expect(release).toHaveBeenCalledOnce()
   })

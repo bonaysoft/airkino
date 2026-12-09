@@ -19,7 +19,7 @@ type Db = ReturnType<typeof createDb>
 type Row = typeof metadataSources.$inferSelect
 
 const live = isNull(metadataSources.deletedAt)
-const primary = and(eq(metadataSources.role, 'primary'), live)
+const primary = and(eq(metadataSources.role, 'primary'), eq(metadataSources.provider, 'tmdb'), live)
 
 export function createMetadataSourcesRepos(
   db: Db,

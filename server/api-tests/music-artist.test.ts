@@ -7,15 +7,14 @@ afterEach(() => vi.unstubAllGlobals())
 
 const MBID = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
 const ALBUM_MBID = 'b1392450-e666-3926-a536-22c65f834433'
-const ALBUMS_PATH = '/api/music/albums'
-const TOP_TRACKS_PATH = `/api/music/recordings`
+const ALBUMS_PATH = `/api/music/artists/${MBID}/albums`
+const TOP_TRACKS_PATH = `/api/music/artists/${MBID}/recordings`
 const FALLBACK = `https://coverartarchive.org/release-group/${ALBUM_MBID}/front`
 const ARTIST_KEY = encodeURIComponent(`musicbrainz:artist:${MBID}`)
 const SUMMARY = 'Radiohead are an English rock band formed in Abingdon, Oxfordshire, in 1985.'
 
 async function signIn(): Promise<string> {
   const token = crypto.randomUUID()
-  const now = new Date().toISOString()
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO users
@@ -112,14 +111,6 @@ function airmeta(providers: string[], profile: (url: URL) => Response | undefine
   return fetch
 }
 
-async function useMusicBrainzThroughAirMeta(cookie: string, origin: string) {
-  const created = await request('/api/media-sources', cookie, origin, {
-    method: 'POST',
-    body: JSON.stringify({ kind: 'musicbrainz', connection: 'proxy', credentials: {}, options: {}, enabled: true }),
-  })
-  expect(created.status).toBe(201)
-}
-
 describe('artist page profile', () => {
   it("shows the artist's Deezer photo, fanart.tv background and English Wikipedia summary read through AirMeta [spec: music/artists/profile] [spec: music/artists/profile]", async () => {
     const origin = 'https://airmeta-artist.app.test'
@@ -171,7 +162,6 @@ describe('artist page profile', () => {
         })
       }
     })
-    await useMusicBrainzThroughAirMeta(cookie, origin)
 
     fetch.mockClear()
     const response = await request(`/api/catalog/artists/${ARTIST_KEY}`, cookie, origin)
@@ -202,7 +192,6 @@ describe('artist page profile', () => {
     airmeta(['musicbrainz'], (url) =>
       url.pathname === ALBUMS_PATH ? new Response(null, { status: 429, headers: { 'Retry-After': '30' } }) : undefined,
     )
-    await useMusicBrainzThroughAirMeta(cookie, origin)
 
     const response = await request(`/api/catalog/artists/${ARTIST_KEY}`, cookie, origin)
     expect(response.status).toBe(503)
@@ -213,7 +202,6 @@ describe('artist page profile', () => {
     const cookie = await signIn()
     const knownNowhere = 'https://airmeta-unknown.app.test'
     airmeta(['musicbrainz', 'deezer', 'wikidata', 'wikipedia'], () => undefined)
-    await useMusicBrainzThroughAirMeta(cookie, knownNowhere)
     const unknown = await request(`/api/catalog/artists/${ARTIST_KEY}`, cookie, knownNowhere)
     expect(unknown.status).toBe(200)
     expect(await unknown.json()).toMatchObject({
@@ -328,7 +316,6 @@ describe('artist page profile', () => {
         })
       }
     })
-    await useMusicBrainzThroughAirMeta(cookie, origin)
 
     fetch.mockClear()
     const response = await request(`/api/catalog/artists/${ARTIST_KEY}`, cookie, origin)
@@ -388,7 +375,6 @@ describe('artist page profile', () => {
         return Response.json({ mbid: MBID, requestedId: MBID, degraded: true, items: [] })
       }
     })
-    await useMusicBrainzThroughAirMeta(cookie, origin)
     const degraded = await request(`/api/catalog/artists/${ARTIST_KEY}`, cookie, origin)
     expect(degraded.status).toBe(200)
     expect(await degraded.json()).toMatchObject({ name: 'Radiohead', topTracks: [] })
@@ -397,7 +383,6 @@ describe('artist page profile', () => {
     airmeta(['musicbrainz'], (url) =>
       url.pathname === TOP_TRACKS_PATH ? new Response('down', { status: 502 }) : undefined,
     )
-    await useMusicBrainzThroughAirMeta(cookie, failing)
     const down = await request(`/api/catalog/artists/${ARTIST_KEY}`, cookie, failing)
     expect(down.status).toBe(200)
     expect(await down.json()).toMatchObject({ name: 'Radiohead', topTracks: [] })

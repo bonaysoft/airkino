@@ -39,7 +39,6 @@ describe('metadata_sources in D1', () => {
     expect(row?.credentials_encrypted).toMatch(/^v1\./u)
     expect(String(row?.credentials_encrypted)).not.toContain('tmdb-key-in-the-clear')
     expect(await mediaSourcesRepo.findEnabled('tmdb')).toMatchObject({ id: created.id })
-    expect(await mediaSourcesRepo.findEnabled('musicbrainz')).toBeNull()
 
     const proxied = { kind: 'tmdb' as const, credentials: {}, options: { connection: 'proxy' }, enabled: true }
     const updated = await mediaSourcesRepo.update(created.id, proxied, created.updatedAt)
@@ -127,4 +126,15 @@ describe('failure streaks in D1', () => {
     const row = await env.DB.prepare("SELECT updated_at FROM indexers WHERE id = 'streak-indexer'").first()
     expect(row).toEqual({ updated_at: at })
   })
+})
+
+it('excludes retired primary sources while preserving their stored rows', async () => {
+  await env.DB.prepare(
+    `INSERT INTO metadata_sources (id, provider, role, connection, options, is_enabled, created_at, updated_at)
+     VALUES ('retired-music', 'musicbrainz', 'primary', 'direct', '{}', 1, 1, 1)`,
+  ).run()
+  const { mediaSourcesRepo } = repos()
+  expect(await mediaSourcesRepo.get('retired-music')).toBeNull()
+  expect(await mediaSourcesRepo.list()).toEqual([])
+  expect(await stored('musicbrainz')).toMatchObject([{ id: 'retired-music', connection: 'direct' }])
 })

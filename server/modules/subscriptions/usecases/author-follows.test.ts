@@ -47,8 +47,8 @@ function fixture(options: { works?: BookSearchItem[]; douban?: DoubanBookHit[] |
   }))
   const deps = {
     composedBooks: {
-      async read(_kind: string, _path: string, params: URLSearchParams) {
-        const id = params.get('author') ?? ''
+      async read(_kind: string, path: string, params: URLSearchParams) {
+        const id = decodeURIComponent(path.split('/')[1] ?? '')
         const page = Number(params.get('page'))
         const pageSize = Number(params.get('pageSize'))
         const sort = params.get('orderBy') === 'firstPublishYear desc' ? 'newest' : 'popular'

@@ -1,5 +1,6 @@
+import { buildMediaKey, parseMediaKey } from '@shared/media-key'
 import { z } from 'zod'
-import { BookProviderError, type ComposedBookResponses, type ComposedBooks } from '../ports'
+import { type BookProvider, BookProviderError, type ComposedBookResponses, type ComposedBooks } from '../ports'
 import { AIRMETA_ORIGIN, throwIfMetadataBusy } from './metadata-cloud'
 
 const nullableText = z.string().nullable()
@@ -64,27 +65,121 @@ const schemas: { [K in keyof ComposedBookResponses]: z.ZodType<ComposedBookRespo
   author: authorSchema,
 }
 
-export function createAirMetaBooks(origin = AIRMETA_ORIGIN, fetchImpl: typeof fetch = fetch): ComposedBooks {
+const editionItem = z.object({
+  key: z.string(),
+  title: z.string(),
+  year: nullableNumber,
+  isbn13: nullableText,
+  language: nullableText,
+})
+const editionDetails = z.object({
+  edition: z.string(),
+  work: nullableText,
+  title: z.string(),
+  subtitle: nullableText,
+  description: nullableText,
+  authors: z.array(z.object({ id: z.string(), name: z.string() })),
+  subjects: strings,
+  firstPublishYear: nullableNumber,
+  coverUrl: nullableText,
+  publisher: nullableText,
+  pages: nullableNumber,
+  languages: strings,
+  isbns13: strings,
+  editions: z.array(editionItem),
+})
+const editionPage = z.object({
+  items: z.array(editionItem.extend({ languages: strings, isbns13: strings })),
+  pagination: z.object({ page: z.number(), total: z.number(), totalPages: z.number() }),
+})
+
+const bookKey = (resourceType: 'work' | 'edition', id: string) =>
+  buildMediaKey({ provider: 'openlibrary', resourceType, id })
+
+function editionSummary(item: z.infer<typeof editionItem> & { languages?: string[]; isbns13?: string[] }) {
   return {
-    async read(kind, path, params, options) {
-      const url = new URL(`/api/book/${path}`, origin)
-      url.search = params.toString()
-      const timeout = AbortSignal.timeout(15_000)
-      const response = await fetchImpl(url, {
-        headers: { Accept: 'application/json' },
-        signal: options?.signal ? AbortSignal.any([timeout, options.signal]) : timeout,
-      }).catch(() => {
-        options?.signal?.throwIfAborted()
-        throw new BookProviderError('AirMeta books unavailable', 502)
-      })
-      await throwIfMetadataBusy(response, url, origin)
-      if (!response.ok) {
-        await response.body?.cancel()
-        throw new BookProviderError('AirMeta book request failed', response.status === 422 ? 400 : response.status)
+    mediaKey: bookKey('edition', item.key),
+    openLibraryId: item.key,
+    title: item.title,
+    publishYear: item.year,
+    languages: item.languages ?? (item.language ? [item.language] : []),
+    isbnCandidates: item.isbns13 ?? (item.isbn13 ? [item.isbn13] : []),
+  }
+}
+
+export function createAirMetaBooks(
+  origin = AIRMETA_ORIGIN,
+  fetchImpl: typeof fetch = fetch,
+): ComposedBooks & BookProvider {
+  async function read<T>(
+    schema: z.ZodType<T>,
+    path: string,
+    params = new URLSearchParams(),
+    options?: Parameters<ComposedBooks['read']>[3],
+  ): Promise<T> {
+    const url = new URL(`/api/book/${path}`, origin)
+    url.search = params.toString()
+    const timeout = AbortSignal.timeout(options?.timeoutMs ?? 15_000)
+    const response = await fetchImpl(url, {
+      headers: { Accept: 'application/json' },
+      signal: options?.signal ? AbortSignal.any([timeout, options.signal]) : timeout,
+    }).catch(() => {
+      options?.signal?.throwIfAborted()
+      throw new BookProviderError('AirMeta books unavailable', 502)
+    })
+    await throwIfMetadataBusy(response, url, origin)
+    if (!response.ok) {
+      await response.body?.cancel()
+      throw new BookProviderError('AirMeta book request failed', response.status === 422 ? 400 : response.status)
+    }
+    const parsed = schema.safeParse(await response.json().catch(() => null))
+    if (!parsed.success) throw new BookProviderError('Invalid AirMeta book response', 502)
+    return parsed.data
+  }
+
+  return {
+    read: (kind, path, params, options) => read(schemas[kind], path, params, options),
+    async details(mediaKey) {
+      const key = parseMediaKey(mediaKey)
+      if (key?.provider !== 'openlibrary' || key.resourceType !== 'edition')
+        throw new BookProviderError('Invalid book edition identifier', 400)
+      const book = await read(editionDetails, `editions/${encodeURIComponent(key.id)}`)
+      const editions = book.editions.map(editionSummary)
+      return {
+        mediaKey,
+        title: book.title,
+        subtitle: book.subtitle,
+        authors: book.authors.map(({ name }) => name),
+        authorRefs: book.authors,
+        authorIds: book.authors.map(({ id }) => id),
+        languages: book.languages,
+        firstPublishYear: book.firstPublishYear,
+        coverUrl: book.coverUrl,
+        isbnCandidates: book.isbns13,
+        editionKeys: editions.map(({ mediaKey }) => mediaKey),
+        aliases: [],
+        description: book.description,
+        subjects: book.subjects,
+        covers: book.coverUrl ? [{ url: book.coverUrl, size: 'large', source: 'openlibrary' }] : [],
+        workKey: book.work ? bookKey('work', book.work) : null,
+        editionKey: mediaKey,
+        editions,
+        pageCount: book.pages,
+        publisher: book.publisher,
       }
-      const parsed = schemas[kind].safeParse(await response.json().catch(() => null))
-      if (!parsed.success) throw new BookProviderError('Invalid AirMeta book response', 502)
-      return parsed.data
+    },
+    async editions(mediaKey, page, pageSize) {
+      const key = parseMediaKey(mediaKey)
+      if (key?.provider !== 'openlibrary' || key.resourceType !== 'work')
+        throw new BookProviderError('Invalid book work identifier', 400)
+      const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) })
+      const result = await read(editionPage, `works/${encodeURIComponent(key.id)}/editions`, query)
+      return {
+        results: result.items.map(editionSummary),
+        page: result.pagination.page,
+        totalPages: result.pagination.totalPages,
+        totalResults: result.pagination.total,
+      }
     },
   }
 }

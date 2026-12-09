@@ -1,16 +1,11 @@
 import { MetadataBusyError } from '@server/kernel/errors'
 import type { SongRecord } from '@server/modules/library'
 import { MusicProviderError } from '@server/modules/metadata'
-import type { RecordingCandidate } from '@server/modules/metadata/domain/music-match'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { matchMusicTracks } from './music-matching'
 import { checkRequestingPlaylists } from './playlist-requests'
 
-vi.mock('@server/modules/metadata', async (original) => ({
-  ...(await original<typeof import('@server/modules/metadata')>()),
-  resolveMusicTargets: async () => ({ musicbrainz: { baseUrl: 'mb' } }),
-}))
 vi.mock('./playlist-requests', () => ({ checkRequestingPlaylists: vi.fn(async () => undefined) }))
 
 const NOW = new Date('2026-12-04T00:00:00.000Z')
@@ -31,46 +26,36 @@ function song(id: string, title: string): SongRecord {
   }
 }
 
-const paranoid: RecordingCandidate = {
-  mbid: 'rec-1',
-  title: 'Paranoid Android',
-  disambiguation: null,
-  artists: ['Radiohead'],
-  lengthMs: 383_500,
-  releases: [
-    {
-      releaseGroupMbid: 'rg-1',
-      title: 'OK Computer',
-      primaryType: 'Album',
-      secondaryTypes: [],
-      status: 'Official',
-      date: '1997-05-21',
-    },
-  ],
-}
-
-function fixture(tracks: SongRecord[], search: (title: string) => Promise<RecordingCandidate[]>) {
+function fixture(
+  tracks: SongRecord[],
+  search: (title: string) => Promise<{ recording: string; releaseGroup: string } | null>,
+) {
   const listTracksToMatch = vi.fn(async () => tracks)
   const setMusicBrainzMatch = vi.fn(async () => undefined)
-  const findRecordings = vi.fn(async (_targets: unknown, input: { title: string }) => search(input.title))
+  const match = vi.fn(async (input: { title: string }) => search(input.title))
   const deps = {
     songsRepo: { setMatch: setMusicBrainzMatch },
     listedSongsRepo: { listToMatch: listTracksToMatch },
-    musicProvider: { findRecordings },
+    musicProvider: { match },
   } as unknown as Deps
-  return { deps, listTracksToMatch, setMusicBrainzMatch, findRecordings }
+  return { deps, listTracksToMatch, setMusicBrainzMatch, match }
 }
 
-describe('matchMusicTracks [spec: music/playlists/songs-matched]', () => {
+describe('matchMusicTracks [spec: music/playlists/songs-matched, music/playlists/airmeta-match]', () => {
   it('ties a known song to its recording and album, marks an unknown one, and looks unknown ones up again after a week', async () => {
     const f = fixture([song('1', 'Paranoid Android'), song('2', 'Unknown Demo')], async (title) =>
-      title === 'Paranoid Android' ? [paranoid] : [],
+      title === 'Paranoid Android' ? { recording: 'rec-1', releaseGroup: 'rg-1' } : null,
     )
 
     expect(await matchMusicTracks(f.deps, NOW)).toEqual({ matched: 1, notFound: 1 })
 
     expect(f.listTracksToMatch).toHaveBeenCalledWith(Date.parse('2026-11-27T00:00:00.000Z'), 50)
-    expect(f.findRecordings).toHaveBeenCalledWith(expect.anything(), { title: 'Paranoid Android', artist: 'Radiohead' })
+    expect(f.match).toHaveBeenCalledWith({
+      title: 'Paranoid Android',
+      artist: 'Radiohead',
+      album: null,
+      durationMs: 383_000,
+    })
     expect(f.setMusicBrainzMatch).toHaveBeenNthCalledWith(
       1,
       '1',
@@ -94,12 +79,12 @@ describe('matchMusicTracks [spec: music/playlists/songs-matched]', () => {
   })
 
   it('then checks each playlist with automatic requests, also when no song was left to match [spec: music/playlists/auto-request-matched]', async () => {
-    const f = fixture([song('1', 'Paranoid Android')], async () => [paranoid])
+    const f = fixture([song('1', 'Paranoid Android')], async () => ({ recording: 'rec-1', releaseGroup: 'rg-1' }))
     await matchMusicTracks(f.deps, NOW)
     expect(checkRequestingPlaylists).toHaveBeenCalledWith(f.deps)
 
     vi.mocked(checkRequestingPlaylists).mockClear()
-    await matchMusicTracks(fixture([], async () => []).deps, NOW)
+    await matchMusicTracks(fixture([], async () => null).deps, NOW)
     expect(checkRequestingPlaylists).toHaveBeenCalledOnce()
   })
 
@@ -108,7 +93,7 @@ describe('matchMusicTracks [spec: music/playlists/songs-matched]', () => {
       throw new MusicProviderError('busy', 503, 'MUSICBRAINZ_REQUEST_FAILED')
     })
     expect(await matchMusicTracks(f.deps, NOW)).toEqual({ matched: 0, notFound: 0 })
-    expect(f.findRecordings).toHaveBeenCalledOnce()
+    expect(f.match).toHaveBeenCalledOnce()
     expect(f.setMusicBrainzMatch).not.toHaveBeenCalled()
   })
 
@@ -117,7 +102,7 @@ describe('matchMusicTracks [spec: music/playlists/songs-matched]', () => {
       throw new MetadataBusyError(60)
     })
     await expect(matchMusicTracks(f.deps, NOW)).rejects.toBeInstanceOf(MetadataBusyError)
-    expect(f.findRecordings).toHaveBeenCalledOnce()
+    expect(f.match).toHaveBeenCalledOnce()
     expect(f.setMusicBrainzMatch).not.toHaveBeenCalled()
   })
 })

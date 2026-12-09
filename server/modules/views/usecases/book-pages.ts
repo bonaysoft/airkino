@@ -1,5 +1,5 @@
 import type { DoubanBookList, MetadataReadOptions } from '@server/modules/metadata'
-import { getBook, isbnKey, readBookPage, resolveSourceTarget } from '@server/modules/metadata'
+import { getBook, isbnKey, readBookPage } from '@server/modules/metadata'
 import type { BookDiscoveryInput } from '@shared/types/views'
 import type { Deps } from './deps'
 
@@ -59,5 +59,5 @@ export async function getBookEdition(deps: Deps, isbn: string, language?: string
 }
 
 export async function listBookEditions(deps: Deps, mediaKey: string, page: number, pageSize: number) {
-  return deps.bookProvider.editions(await resolveSourceTarget(deps, 'openlibrary'), mediaKey, page, pageSize)
+  return deps.bookProvider.editions(mediaKey, page, pageSize)
 }

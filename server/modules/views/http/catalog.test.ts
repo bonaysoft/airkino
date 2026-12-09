@@ -199,7 +199,7 @@ function fixture(overrides: Partial<Deps> = {}) {
     bookProvider: {
       search: vi.fn(async () => ({ results: [book], page: 1, totalResults: 1, totalPages: 1 })),
       discover: vi.fn(async () => ({ results: [book], page: 1, totalResults: 1, totalPages: 1 })),
-      details: vi.fn(async (_source: unknown, key: string) => ({ ...book, mediaKey: key })),
+      details: vi.fn(async (key: string) => ({ ...book, mediaKey: key })),
       editions: vi.fn(async () => ({
         results: [{ mediaKey: bookEditionKey }],
         page: 2,
@@ -224,12 +224,10 @@ function fixture(overrides: Partial<Deps> = {}) {
       songs: vi.fn(async () => ({ items: [] })),
     },
     musicProvider: {
-      details: vi.fn(async () => albumDetails),
-      album: vi.fn(async () => {
-        const { media: _media, aliases: _aliases, preferredRelease: _preferred, ...summary } = albumDetails
-        return { ...summary, genres: ['jazz'], preferredEditionKey: editionKey }
-      }),
       editions: vi.fn(async () => ({ results: [edition], page: 1, totalResults: 1, totalPages: 1 })),
+    },
+    musicDetail: {
+      album: vi.fn(async () => ({ ...albumDetails, genres: ['jazz'] })),
       recording: vi.fn(async () => ({
         mediaKey: recordingKey,
         title: 'Recording',
@@ -474,7 +472,7 @@ describe('catalog resources and parent relationships', () => {
     expect((await request('/api/catalog/books?author=Liu&q=dune')).status).toBe(422)
   })
 
-  it('lists associated book editions while retaining one canonical edition address', async () => {
+  it('lists associated book editions while retaining one canonical edition address [spec: books/airmeta-editions]', async () => {
     const { request } = fixture()
     const response = await request(`/api/catalog/books/${bookKey}/editions?page=2`)
     expect(await response.json()).toMatchObject({
@@ -530,7 +528,7 @@ describe('catalog resources and parent relationships', () => {
         preferredEdition: `https://app.test/api/catalog/album-editions/${encodeURIComponent(editionKey)}`,
       },
     })
-    expect(deps.musicProvider.details).not.toHaveBeenCalled()
+    expect(deps.musicDetail.album).toHaveBeenCalledExactlyOnceWith(albumKey.split(':')[2], 'release-group')
     expect((await request(`/api/catalog/albums/${albumKey}?edition=other`)).status).toBe(422)
   })
 
@@ -794,6 +792,7 @@ describe('AirMeta list and detail languages', () => {
       spotifyCharts: charts.spotify,
       listenBrainzCharts: charts.listenBrainz,
       musicDetail: createAirMetaMusicDetail(origin, fetcher),
+      artistAlbums: { read: async () => ({ name: 'Artist', albums: [], photoUrl: null }) },
     })
     await deps.userSettings.set('user-1', 'metadata_language', language, 0)
     for (const path of [
