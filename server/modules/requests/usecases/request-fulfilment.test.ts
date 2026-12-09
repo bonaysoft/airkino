@@ -30,6 +30,7 @@ import {
   fulfilRequest,
   getFulfilmentRules,
   previewCandidates,
+  reopenRequestOfRemovedFile,
   retryFulfilment,
   saveFulfilmentRules,
   scheduleFulfilment,
@@ -938,5 +939,42 @@ describe('music requests filled by sources [spec: music/get/album-from-source]',
     const { deps, put } = createDeps({ indexers: [indexer('video-only', { mediaKinds: ['video'] })] })
     await put(requestRecord({ mediaKey: ALBUM }))
     expect(await fulfilRequest(deps, env, 'request-1')).toEqual({ kind: 'started', downloadIds: ['song-1'] })
+  })
+})
+
+describe('a completed request whose files are gone [spec: requests/reopens-without-file]', () => {
+  const BOOK = 'openlibrary:work:OL893415W'
+
+  it('reopens it when nothing it was completed by is held any more', async () => {
+    const { deps, put, record, requestsRepo } = createDeps()
+    await put(requestRecord({ status: 'completed' }))
+    const itemId = requestsRepo.store.rows.get('request-1')?.itemId as string
+
+    await reopenRequestOfRemovedFile(deps, { itemId })
+    expect(await record('request-1')).toMatchObject({
+      status: 'approved',
+      fulfilment: null,
+      lastSearchedAt: null,
+      nextSearchAt: NOW,
+    })
+  })
+
+  it('leaves it completed while the library still holds it', async () => {
+    const { deps, put, record, requestsRepo, libraryCatalog } = createDeps()
+    await put(requestRecord({ id: 'request-2', status: 'completed' }))
+    const itemId = requestsRepo.store.rows.get('request-2')?.itemId as string
+    await libraryCatalog.hold({ type: 'Movie', provider: 'tmdb-movie', externalId: '467244' })
+
+    await reopenRequestOfRemovedFile(deps, { itemId })
+    expect(await record('request-2')).toMatchObject({ status: 'completed' })
+  })
+
+  it('keeps a completed book completed while its other format is still held', async () => {
+    const { deps, put, record, requestsRepo } = createDeps({ heldBookFormats: ['audiobook'] })
+    await put(requestRecord({ id: 'request-3', mediaKey: BOOK, title: 'The Three-Body Problem', status: 'completed' }))
+    const itemId = requestsRepo.store.rows.get('request-3')?.itemId as string
+
+    await reopenRequestOfRemovedFile(deps, { itemId })
+    expect(await record('request-3')).toMatchObject({ status: 'completed' })
   })
 })

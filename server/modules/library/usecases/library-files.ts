@@ -55,8 +55,12 @@ export async function fileDownloadedFile(
 }
 
 export async function removeLibraryFile(deps: LibraryDeps, fileId: string): Promise<void> {
-  if (!(await deps.libraryCatalog.removeFile(fileId))) throw new ResourceNotFoundError('Media file not found.')
+  const removed = await deps.libraryCatalog.removeFile(fileId)
+  if (!removed) throw new ResourceNotFoundError('Media file not found.')
+  await deps.events.publish(fileRemoved({ fileId: removed.id, itemId: removed.itemId }))
 }
+
+export const fileRemoved = defineEvent<{ fileId: string; itemId: string }>('file.removed')
 
 export async function openIndexedFile(
   deps: LibraryDeps,

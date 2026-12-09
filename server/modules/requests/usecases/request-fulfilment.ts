@@ -172,6 +172,22 @@ export async function settleRequestForDownload(
   }
 }
 
+export async function reopenRequestOfRemovedFile(deps: Deps, removed: { itemId: string }): Promise<void> {
+  const now = Date.now()
+  for (const request of await deps.requestsRepo.completedForItem(removed.itemId)) {
+    const kind = kindOfRequest(deps.mediaKinds.request, request)
+    const [held] = await deps.libraryCatalog.holdsItems([request.itemId])
+    const also = kind.alsoCompletedBy(request)
+    if (held || (also.length > 0 && (await deps.libraryCatalog.holds(also)).some(Boolean))) continue
+    if (!(await deps.requestsRepo.transition(request.id, 'completed', { status: 'approved' }, now))) continue
+    await deps.requestsRepo.setFulfilment(
+      request.id,
+      { fulfilment: null, fulfilmentMessage: null, lastSearchedAt: null, nextSearchAt: now },
+      now,
+    )
+  }
+}
+
 export async function completeRequestOfFiledFile(deps: Deps, filed: { downloadId: string | null }): Promise<void> {
   if (!filed.downloadId) return
   const download = await deps.downloadsRepo.findById(filed.downloadId)

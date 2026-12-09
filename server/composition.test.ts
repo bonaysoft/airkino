@@ -1,7 +1,7 @@
 import type { ArchivedFile } from '@server/kernel/domain/media-file'
 import { downloadArchived, downloadCompleted, downloadFailed } from '@server/modules/acquisition'
 import { memberPurged, memberRemoved } from '@server/modules/identity'
-import { fileFiled } from '@server/modules/library'
+import { fileFiled, fileRemoved } from '@server/modules/library'
 import { createMemoryLibraryCatalog } from '@server/modules/library/testing'
 import { notify } from '@server/modules/notifications'
 import {
@@ -135,6 +135,7 @@ describe('event subscribers (ADR 0025)', () => {
       `${backgroundTaskFailed.name} → notifications.tell-background-task-failed`,
       `${downloadArchived.name} → library.file-downloaded-file`,
       `${fileFiled.name} → requests.complete-request-of-filed-file`,
+      `${fileRemoved.name} → requests.reopen-request-of-removed-file`,
       `${downloadCompleted.name} → requests.settle-request`,
       `${downloadFailed.name} → requests.notify-download-failed`,
       `${requestWithdrawn.name} → acquisition.forget-requester`,
