@@ -85,7 +85,6 @@ function jellyfinClient(deviceId: string) {
 
 async function signIn(label: string, role: 'admin' | 'user', userId: string = crypto.randomUUID()) {
   const token = crypto.randomUUID()
-  const _now = new Date().toISOString()
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO users
@@ -1251,6 +1250,41 @@ describe('web playback and Jellyfin clients', () => {
     const elsewhere = await apiFetch('/api/playback/series/1399/seasons/1/episodes/1', { cookie })
     expect(await elsewhere.json()).toMatchObject({ tracked: false, positionSeconds: 0 })
     expect(userId).toBeTruthy()
+  })
+
+  it("says where an episode's opening and credits are [spec: playback/markers-from-the-marker-source]", async () => {
+    stubUpstreams({}, (url) => {
+      if (url.hostname !== 'api.introdb.app') return null
+      if (url.searchParams.get('episode') === '2') return new Response(null, { status: 404 })
+      return Response.json({
+        intro: { start_sec: 30, end_sec: 95 },
+        outro: { start_sec: 3150, end_sec: 3240 },
+      })
+    })
+    const instance = await configureInstance()
+    for (const episode of [1, 2]) {
+      await fileVideo({
+        storageId: instance.storage.id,
+        tmdbId: 1399,
+        mediaType: 'series',
+        season: 1,
+        episode,
+        fileName: `Game of Thrones - S01E0${episode}.mkv`,
+      })
+    }
+    const at = async (episode: number) => {
+      const res = await apiFetch(`/api/playback/series/1399/seasons/1/episodes/${episode}`, {
+        cookie: instance.admin.cookie,
+      })
+      expect(res.status).toBe(200)
+      return res.json()
+    }
+
+    expect(await at(1)).toMatchObject({
+      intro: { start: 30, end: 95 },
+      credits: { start: 3150, end: 3240 },
+    })
+    expect(await at(2)).toMatchObject({ intro: null, credits: null })
   })
 
   it('keeps watched as one mark for the library and Jellyfin clients', async () => {

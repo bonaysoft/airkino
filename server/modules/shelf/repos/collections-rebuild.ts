@@ -1,14 +1,13 @@
-import { jfCustomLists, jfMediaItems, jfPlugins } from '@server/db/schema'
-import { createDefaultPluginRegistry, MemoryCache, TmdbClient } from '@tftt/airfin-core'
-import { eq, inArray, max } from 'drizzle-orm'
+import { jfCustomLists, jfMediaItems } from '@server/db/schema'
+import { MemoryCache, type PluginRegistry, TmdbClient } from '@tftt/airfin-core'
+import { eq, max } from 'drizzle-orm'
 import type { CollectionsRebuild } from '../ports'
 import type { Db } from './jf'
 
 const COLLECTION_PLUGINS = ['tmdb-boxsets', 'smart-collections'] as const
 
-export function createCollectionsRebuild(db: Db, fetchFn?: typeof fetch): CollectionsRebuild {
+export function createCollectionsRebuild(db: Db, plugins: PluginRegistry, fetchFn?: typeof fetch): CollectionsRebuild {
   const cache = new MemoryCache()
-  const plugins = createDefaultPluginRegistry({ cache, fetchFn })
   return {
     async reconcile(source, options) {
       if (options.onlyWhenChanged) {
@@ -26,19 +25,7 @@ export function createCollectionsRebuild(db: Db, fetchFn?: typeof fetch): Collec
         cache,
         fetchFn,
       })
-      const turnedOff = new Set(
-        (
-          await db
-            .select()
-            .from(jfPlugins)
-            .where(inArray(jfPlugins.pluginId, [...COLLECTION_PLUGINS]))
-        )
-          .filter((row) => row.isInstalled === false || row.isEnabled === false)
-          .map((row) => row.pluginId),
-      )
-      for (const pluginId of COLLECTION_PLUGINS) {
-        if (!turnedOff.has(pluginId)) await plugins.runPlugin(db, tmdb, pluginId)
-      }
+      for (const pluginId of COLLECTION_PLUGINS) await plugins.runPlugin(db, tmdb, pluginId)
       return true
     },
   }

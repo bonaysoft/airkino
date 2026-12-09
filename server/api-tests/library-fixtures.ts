@@ -13,13 +13,14 @@ import {
 } from '@server/modules/library'
 import { createLibrary } from '@server/modules/library/wiring'
 import { createShelf } from '@server/modules/shelf/wiring'
+import { createPlugins } from '@server/plugins'
 
 export function testLibrary() {
-  return createLibrary(createDb(env))
+  return createLibrary(createDb(env), createPlugins())
 }
 
 export function testShelf() {
-  return createShelf(createDb(env), testLibrary())
+  return createShelf(createDb(env), testLibrary(), undefined, createPlugins())
 }
 
 export async function fileObject(

@@ -1,5 +1,6 @@
 import type { createDb } from '@server/db/client'
 import type { Library } from '@server/modules/library'
+import type { PluginRegistry } from '@tftt/airfin-core'
 import type { Shelf } from './index'
 import { createAlbumCoversRepo } from './repos/album-covers'
 import { createBookAnnotationsRepo } from './repos/book-annotations'
@@ -15,7 +16,8 @@ import { createSongListsRepo } from './repos/song-lists'
 export function createShelf(
   db: ReturnType<typeof createDb>,
   library: Pick<Library, 'songsRepo' | 'catalogEntries'>,
-  fetchFn?: typeof fetch,
+  fetchFn: typeof fetch | undefined,
+  plugins: PluginRegistry,
 ): Shelf {
   return {
     memberStateRepo: createMemberStateRepo(db),
@@ -25,7 +27,7 @@ export function createShelf(
     listedSongsRepo: createListedSongsRepo(db, library.songsRepo),
     playlistsRepo: createPlaylistsRepo(db, library.catalogEntries),
     collectionsRepo: createCollectionsRepo(db, library.catalogEntries),
-    collectionsRebuild: createCollectionsRebuild(db, fetchFn),
+    collectionsRebuild: createCollectionsRebuild(db, plugins, fetchFn),
     albumCoversRepo: createAlbumCoversRepo(db),
     memberRowsRepo: createMemberRowsRepo(db),
   }
