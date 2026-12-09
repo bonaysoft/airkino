@@ -236,7 +236,9 @@ export function AddMemberDialog({
           <form noValidate onSubmit={submit} className="flex flex-col gap-4">
             <DialogHeader>
               <DialogTitle>{t('usersAddMember')}</DialogTitle>
-              <DialogDescription>{t('usersAddMemberLead')}</DialogDescription>
+              <DialogDescription>
+                {method === 'direct' ? t('usersAddMemberLead') : t('usersInviteLead')}
+              </DialogDescription>
             </DialogHeader>
             <Field data-invalid={errors.name ? true : undefined}>
               <FieldLabel htmlFor="member-name">{t('authName')}</FieldLabel>
@@ -290,9 +292,7 @@ export function AddMemberDialog({
                 onChange={(password) => setForm({ ...form, password })}
                 error={errors.password}
               />
-            ) : (
-              <p className="rounded-[10px] bg-glass px-4 py-3 text-[13px] text-ink-2">{t('usersInviteLead')}</p>
-            )}
+            ) : null}
             {errors.form ? (
               <p role="alert" className="text-danger text-sm">
                 {errors.form}

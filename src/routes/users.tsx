@@ -268,6 +268,7 @@ function MemberPanel({
   const admin = member.role === 'admin'
   const self = session.data?.user?.id === member.id
   const role = admin ? t('administrator') : t('usersRoleMember')
+  const invitation = member.invitation
   const devices = deviceLabels(member.devices, t('usersUnknownBrowser'))
 
   return (
@@ -315,19 +316,21 @@ function MemberPanel({
         <p className="px-5 pb-[18px] text-[13px] text-ink-3">{t('usersNoRequests')}</p>
       )}
 
-      <PanelRow
-        label={t('usersInvitePending')}
-        hint={
-          member.invitation
-            ? dayjs(member.invitation.expiresAt).isBefore(dayjs())
+      {invitation ? (
+        <PanelRow
+          label={t('usersInvitePending')}
+          hint={
+            dayjs(invitation.expiresAt).isBefore(dayjs())
               ? t('usersInviteExpired')
               : t('usersInviteExpires', {
-                  date: dayjs(member.invitation.expiresAt).locale(dateLocale(i18n.language)).format('L'),
+                  date: dayjs(invitation.expiresAt)
+                    .locale(dateLocale(i18n.language))
+                    .format(
+                      t(dayjs(invitation.expiresAt).isSame(dayjs(), 'year') ? 'usersDayFormat' : 'usersYearDayFormat'),
+                    ),
                 })
-            : undefined
-        }
-      >
-        {member.invitation ? (
+          }
+        >
           <div className="flex gap-2">
             <button
               type="button"
@@ -341,13 +344,13 @@ function MemberPanel({
               type="button"
               className={cn(buttonClass, buttonQuiet, 'text-danger')}
               disabled={cancelInvite.isPending}
-              onClick={() => cancelInvite.mutate((member.invitation as { id: string }).id)}
+              onClick={() => cancelInvite.mutate(invitation.id)}
             >
               {t('usersInviteCancel')}
             </button>
           </div>
-        ) : null}
-      </PanelRow>
+        </PanelRow>
+      ) : null}
 
       <PanelRow
         label={t('usersAutoApprove')}
