@@ -5,15 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { hashSecret } from '../domain/credentials'
 import type { Accounts, MemberRecord, MembersRepo, UserInvitationRecord, UserInvitationsRepo } from '../ports'
 import { createMemoryUserSettings } from '../testing'
-import {
-  acceptInvitation,
-  INVITATION_SECONDS,
-  InvitationUnusableError,
-  inviteMember,
-  MemberAlreadyExistsError,
-  readInvitation,
-  revokeInvitation,
-} from './invitations'
+import { acceptInvitation, INVITATION_SECONDS, inviteMember, readInvitation, revokeInvitation } from './invitations'
 
 const NOW = Date.parse('2026-12-09T10:00:00Z')
 const ORIGIN = 'https://app.test'
@@ -152,17 +144,29 @@ describe('inviting a member by email', () => {
   it('creates the member, mails one link, and returns the link and that it was mailed', async () => {
     const { deps, inviter, sent, members, invitations } = setup({ mailer: true })
 
-    const created = await invite(deps, inviter)
+    const created = await inviteMember(deps, inviter, { name: '  Mama  ', email: ' Mama@Example.Test ' }, ORIGIN, NOW)
 
     expect(created).toMatchObject({ email: 'mama@example.test', mailed: true })
     expect(created.expiresAt).toBe(new Date(NOW + INVITATION_SECONDS * 1000).toISOString())
     expect([...members.values()]).toEqual([
       expect.objectContaining({ name: 'Mama', email: 'mama@example.test', mustChangePassword: false }),
     ])
-    expect(sent).toHaveLength(1)
-    expect(sent[0]?.to).toBe('mama@example.test')
-    expect(sent[0]?.text).toContain(created.link)
     expect(created.link).toBe(`${ORIGIN}/join?token=${tokenOf(created.link)}`)
+    expect(sent).toEqual([
+      {
+        to: 'mama@example.test',
+        subject: '邀请你加入 Airtrove / You are invited to Airtrove',
+        text: [
+          `Saltbo 邀请你加入 Airtrove，一个私人的影音书库。打开下面的链接设置你自己的密码，链接 7 天内有效：`,
+          created.link,
+          '如果这封邮件不是给你的，忽略即可。',
+          '',
+          'Saltbo invited you to Airtrove, a private media library. Open the link below to choose your own password. It works for seven days:',
+          created.link,
+          'If this was not meant for you, ignore this email.',
+        ].join('\n'),
+      },
+    ])
 
     const [stored] = [...invitations.values()]
     expect(stored?.tokenHash).toBe(await hashSecret(tokenOf(created.link)))
@@ -220,10 +224,12 @@ describe('an invitation link is good once', () => {
     const created = await invite(deps, inviter)
     await acceptInvitation(deps, tokenOf(created.link), 'only-theirs-1', new Headers(), NOW + DAY)
 
-    await expect(readInvitation(deps, tokenOf(created.link), NOW + DAY)).rejects.toBeInstanceOf(InvitationUnusableError)
+    await expect(readInvitation(deps, tokenOf(created.link), NOW + DAY)).rejects.toThrow(
+      'This invitation has expired or was already used.',
+    )
     await expect(
       acceptInvitation(deps, tokenOf(created.link), 'only-theirs-1', new Headers(), NOW + DAY),
-    ).rejects.toBeInstanceOf(InvitationUnusableError)
+    ).rejects.toThrow('This invitation has expired or was already used.')
   })
 
   it('refuses a link after seven days, and opens it one moment before', async () => {
@@ -234,7 +240,9 @@ describe('an invitation link is good once', () => {
     await expect(readInvitation(deps, tokenOf(created.link), sevenDays - 1)).resolves.toMatchObject({
       email: 'mama@example.test',
     })
-    await expect(readInvitation(deps, tokenOf(created.link), sevenDays)).rejects.toBeInstanceOf(InvitationUnusableError)
+    await expect(readInvitation(deps, tokenOf(created.link), sevenDays)).rejects.toThrow(
+      'This invitation has expired or was already used.',
+    )
   })
 
   it('refuses the replaced link when the administrator sends the invitation again, keeping one member', async () => {
@@ -245,7 +253,9 @@ describe('an invitation link is good once', () => {
     expect(members.size).toBe(1)
     expect(second.memberId).toBe(first.memberId)
     expect(invitationsRepo.revoke).toHaveBeenCalledWith(first.id, NOW + DAY)
-    await expect(readInvitation(deps, tokenOf(first.link), NOW + DAY)).rejects.toBeInstanceOf(InvitationUnusableError)
+    await expect(readInvitation(deps, tokenOf(first.link), NOW + DAY)).rejects.toThrow(
+      'This invitation has expired or was already used.',
+    )
     await expect(readInvitation(deps, tokenOf(second.link), NOW + DAY)).resolves.toMatchObject({
       memberId: first.memberId,
     })
@@ -283,8 +293,24 @@ describe('who may be invited [spec: users/invite-pro]', () => {
       ],
     })
 
-    await expect(invite(deps, inviter)).rejects.toBeInstanceOf(MemberAlreadyExistsError)
+    await expect(invite(deps, inviter)).rejects.toThrow('That address already belongs to a member who can sign in.')
     expect(deps.accounts.createMember).not.toHaveBeenCalled()
+  })
+})
+
+describe('an invitation whose member is gone', () => {
+  it('sets no password and says the invitation is no longer usable', async () => {
+    const { deps, inviter, members } = setup()
+    const created = await invite(deps, inviter)
+    members.delete(created.memberId)
+
+    await expect(readInvitation(deps, tokenOf(created.link), NOW)).rejects.toThrow(
+      'This invitation has expired or was already used.',
+    )
+    await expect(acceptInvitation(deps, tokenOf(created.link), 'only-theirs-1', new Headers(), NOW)).rejects.toThrow(
+      'This invitation has expired or was already used.',
+    )
+    expect(deps.accounts.replacePassword).not.toHaveBeenCalled()
   })
 })
 
@@ -305,8 +331,8 @@ describe('cancelling an invitation', () => {
     const created = await invite(deps, inviter)
     await acceptInvitation(deps, tokenOf(created.link), 'only-theirs-1', new Headers(), NOW + DAY)
 
-    await expect(revokeInvitation({ ...deps, events }, 'saltbo', created.id, NOW + DAY)).rejects.toBeInstanceOf(
-      InvitationUnusableError,
+    await expect(revokeInvitation({ ...deps, events }, 'saltbo', created.id, NOW + DAY)).rejects.toThrow(
+      'That invitation is no longer waiting.',
     )
   })
 })

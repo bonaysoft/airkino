@@ -104,7 +104,13 @@ describe('members', () => {
     const members = await listMembers(deps, now)
     expect(requestsRepo.countMadeSinceByUser).toHaveBeenCalledWith(Date.UTC(2026, 11, 1))
     expect(members).toEqual([
-      expect.objectContaining({ id: 'admin', autoApprove: true, weeklyQuotas: NO_WEEKLY_QUOTAS, monthRequests: 0 }),
+      expect.objectContaining({
+        id: 'admin',
+        autoApprove: true,
+        weeklyQuotas: NO_WEEKLY_QUOTAS,
+        monthRequests: 0,
+        invitation: null,
+      }),
       expect.objectContaining({
         id: 'mama',
         autoApprove: true,
@@ -121,6 +127,22 @@ describe('members', () => {
         },
       }),
     ])
+  })
+
+  it('shows the invitation a member has not used yet, and none for a member who joined', async () => {
+    const { deps, membersRepo } = await createDeps()
+    const mama = (await vi.mocked(membersRepo.list)()).find((member) => member.id === 'mama') as MemberRecord
+    mama.invitation = { id: 'inv-1', userId: 'mama', expiresAt: now + 7 * DAY, createdAt: now }
+
+    const listed = await listMembers(deps, now)
+    expect(listed.find((member) => member.id === 'mama')?.invitation).toEqual({
+      id: 'inv-1',
+      expiresAt: new Date(now + 7 * DAY).toISOString(),
+    })
+    expect(listed.find((member) => member.id === 'admin')?.invitation).toBeNull()
+    await expect(getMember(deps, 'mama', now)).resolves.toMatchObject({
+      invitation: { id: 'inv-1', expiresAt: new Date(now + 7 * DAY).toISOString() },
+    })
   })
 
   it('details a member with this month, recent requests and devices', async () => {
