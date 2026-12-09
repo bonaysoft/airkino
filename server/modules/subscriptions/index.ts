@@ -7,4 +7,9 @@ export { matchMusicTracks } from './usecases/music-matching'
 export { disablePlaylistRequests, enablePlaylistRequests, PlaylistRequestsError } from './usecases/playlist-requests'
 export { checkSubscriptions } from './usecases/subscription-check'
 export { getSubscription } from './usecases/subscriptions'
-export { listSyncedPlaylists, type SyncedPlaylist, syncedPlaylistOfList } from './usecases/synced-playlists'
+export {
+  listSyncedPlaylists,
+  removeSyncedPlaylist,
+  type SyncedPlaylist,
+  syncedPlaylistOfList,
+} from './usecases/synced-playlists'

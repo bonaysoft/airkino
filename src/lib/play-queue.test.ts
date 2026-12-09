@@ -1,8 +1,8 @@
-import type { PlaylistEntry } from '@shared/types/shelf'
+import type { PlaylistOtherEntry, PlaylistVideoEntry } from '@shared/types/shelf'
 import { afterEach, describe, expect, it } from 'vitest'
 import { entryWatchPath, nextInQueue, queueItems, startQueue } from './play-queue'
 
-function entry(overrides: Partial<PlaylistEntry> & Pick<PlaylistEntry, 'entryId'>): PlaylistEntry {
+function entry(overrides: Partial<PlaylistVideoEntry> & Pick<PlaylistVideoEntry, 'entryId'>): PlaylistVideoEntry {
   return {
     kind: 'movie',
     tmdbId: 550,
@@ -15,15 +15,17 @@ function entry(overrides: Partial<PlaylistEntry> & Pick<PlaylistEntry, 'entryId'
     rating: null,
     posterUrl: null,
     backdropUrl: 'https://img/fc.jpg',
-    runtimeSeconds: null,
+    durationSeconds: null,
     ...overrides,
   }
 }
 
+const OTHER: PlaylistOtherEntry = { entryId: 'c', kind: 'other', title: 'Severance' }
+
 const ENTRIES = [
   entry({ entryId: 'a' }),
   entry({ entryId: 'b', kind: 'episode', tmdbId: 95396, seasonNumber: 1, episodeNumber: 2, title: 'Severance' }),
-  entry({ entryId: 'c', kind: 'other', tmdbId: null }),
+  OTHER,
   entry({ entryId: 'd', tmdbId: 27205, title: 'Inception' }),
 ]
 

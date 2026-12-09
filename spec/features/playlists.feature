@@ -1,7 +1,7 @@
 Feature: Playlists
-  Playlists are personal, ordered lists of what the library holds. They are the built-in
-  Jellyfin server's playlists, so one made on the web is in every Jellyfin client and one made in
-  Infuse is on the web. They live under Mine → Playlists.
+  Playlists are personal, ordered lists of what the library holds, films and series or songs.
+  They are the built-in Jellyfin server's playlists, so one made on the web is in every Jellyfin
+  client and one made in Infuse is on the web. They live under Mine → Playlists.
 
   @playlists/jellyfin-shared @unit
   Scenario: A playlist made on the web is in Jellyfin clients, and the other way round
@@ -22,6 +22,19 @@ Feature: Playlists
     When they open Playlists
     Then each playlist shows a mosaic of its first entries, its name and what it holds
     And All, Films & Series and Music filter them, and New playlist makes one by name
+
+  @playlists/music-entries @unit
+  Scenario: A playlist of songs reads back what each song is
+    Given a playlist holding songs the library has
+    When a member opens it
+    Then each entry carries the song's title, artists, album, cover and length, and opens the song's page
+    And an entry the library cannot describe is kept, named by what the catalog calls it
+
+  @playlists/removed-stops-syncing @unit
+  Scenario: Removing a playlist stops the platform syncing into it
+    Given a playlist synced from a music platform
+    When the member deletes it
+    Then the playlist is gone, and the platform no longer syncs into it
 
   @playlists/play-reorder-remove @web
   Scenario: A playlist plays all, shuffles, reorders and removes

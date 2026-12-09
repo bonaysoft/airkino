@@ -1,13 +1,17 @@
 import type { PageOf, PageWindow } from '@server/kernel/domain/page-window'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { imageUrl } from '@server/modules/library'
-import type { PlaylistDetails, PlaylistEntry, PlaylistSummary, PlaylistTitle } from '@shared/types/shelf'
+import { defineEvent } from '@server/modules/platform'
+import type { PlaylistDetails, PlaylistEntry, PlaylistMedia, PlaylistSummary, PlaylistTitle } from '@shared/types/shelf'
 import { AUDIO_ITEM_TYPES, moveEntry } from '../domain/collections'
 import { TICKS_PER_SECOND } from '../domain/play-state'
 import type { PlaylistEntryRecord, PlaylistFilter, PlaylistRecord } from '../ports'
 import type { ShelfDeps } from './deps'
 
 type StoredPlaylist = PlaylistRecord & { entries: PlaylistEntryRecord[] }
+type TrackSource = Awaited<ReturnType<ShelfDeps['songListsRepo']['entries']>>[number]['song']
+
+export const playlistRemoved = defineEvent<{ listId: string; userId: string }>('playlist.removed')
 
 export async function listPlaylists(
   deps: ShelfDeps,
@@ -20,7 +24,7 @@ export async function listPlaylists(
 }
 
 export async function getPlaylist(deps: ShelfDeps, userId: string, id: string): Promise<PlaylistDetails> {
-  return details(await visiblePlaylist(deps, userId, id))
+  return detailsOf(deps, await visiblePlaylist(deps, userId, id))
 }
 
 export async function createPlaylist(
@@ -36,6 +40,7 @@ export async function createPlaylist(
 export async function deletePlaylist(deps: ShelfDeps, userId: string, id: string): Promise<void> {
   await visiblePlaylist(deps, userId, id)
   await deps.playlistsRepo.delete(id)
+  await deps.events.publish(playlistRemoved({ listId: id, userId }))
 }
 
 export async function addPlaylistTitles(
@@ -99,13 +104,20 @@ async function titleItems(deps: ShelfDeps, titles: PlaylistTitle[]): Promise<str
   return itemIds
 }
 
+const AUDIO_TYPES: ReadonlySet<string> = new Set(AUDIO_ITEM_TYPES)
+
+function media(playlist: StoredPlaylist): PlaylistMedia {
+  return playlist.entries.some((entry) => AUDIO_TYPES.has(entry.item.type)) ? 'music' : 'video'
+}
+
 function summary(playlist: StoredPlaylist): PlaylistSummary {
-  const audio = playlist.entries.filter((entry) => AUDIO_TYPES.has(entry.item.type)).length
+  const audio = playlist.entries.filter((entry) => AUDIO_TYPES.has(entry.item.type))
   return {
     id: playlist.id,
     name: playlist.name,
-    videoCount: playlist.entries.length - audio,
-    audioCount: audio,
+    media: media(playlist),
+    videoCount: playlist.entries.length - audio.length,
+    audioCount: audio.length,
     covers: playlist.entries.slice(0, 4).flatMap((entry) => {
       const url = imageUrl(entry.item.backdropPath ?? entry.item.posterPath, 'w780')
       return url ? [url] : []
@@ -115,26 +127,53 @@ function summary(playlist: StoredPlaylist): PlaylistSummary {
   }
 }
 
-function details(playlist: StoredPlaylist): PlaylistDetails {
-  const entries = playlist.entries.map(entry)
-  const runtimes = entries.flatMap((item) => (item.runtimeSeconds === null ? [] : [item.runtimeSeconds]))
+async function detailsOf(deps: ShelfDeps, playlist: StoredPlaylist): Promise<PlaylistDetails> {
+  const songs =
+    media(playlist) === 'music'
+      ? new Map((await deps.songListsRepo.entries(playlist.id)).map((entry) => [entry.entryId, entry.song]))
+      : new Map<string, TrackSource>()
+  const entries = playlist.entries.map((entry) => {
+    const song = songs.get(entry.entryId)
+    if (song) return trackEntry(entry.entryId, song)
+    const video = videoEntry(entry)
+    return video ?? { entryId: entry.entryId, kind: 'other' as const, title: entry.item.title }
+  })
+  const duration = entries.flatMap((entry) =>
+    entry.kind === 'other' || entry.durationSeconds === null ? [] : [entry.durationSeconds],
+  )
   return {
     ...summary(playlist),
     entries,
-    runtimeSeconds: runtimes.length > 0 ? runtimes.reduce((total, seconds) => total + seconds, 0) : null,
+    durationSeconds: duration.length > 0 ? duration.reduce((total, seconds) => total + seconds, 0) : null,
   }
 }
 
-const AUDIO_TYPES: ReadonlySet<string> = new Set(AUDIO_ITEM_TYPES)
-
-function entry({ entryId, item }: PlaylistEntryRecord): PlaylistEntry {
-  const kind = item.type === 'Movie' ? 'movie' : item.type === 'Episode' ? 'episode' : 'other'
+function videoEntry({ entryId, item }: PlaylistEntryRecord): PlaylistEntry | null {
+  if (item.tmdbId === null) return null
+  if (item.type === 'Movie') {
+    return {
+      entryId,
+      kind: 'movie',
+      tmdbId: item.tmdbId,
+      seasonNumber: null,
+      episodeNumber: null,
+      title: item.title,
+      episodeTitle: null,
+      releaseYear: item.year ? String(item.year) : null,
+      overview: item.overview,
+      rating: item.rating ? Math.round(item.rating * 10) / 10 : null,
+      posterUrl: imageUrl(item.posterPath, 'w185'),
+      backdropUrl: imageUrl(item.backdropPath, 'w780'),
+      durationSeconds: item.runtimeTicks ? Math.round(item.runtimeTicks / TICKS_PER_SECOND) : null,
+    }
+  }
+  if (item.type !== 'Episode') return null
   return {
     entryId,
-    kind,
+    kind: 'episode',
     tmdbId: item.tmdbId,
-    seasonNumber: kind === 'episode' ? item.seasonNumber : null,
-    episodeNumber: kind === 'episode' ? item.episodeNumber : null,
+    seasonNumber: item.seasonNumber,
+    episodeNumber: item.episodeNumber,
     title: item.title,
     episodeTitle: item.episodeTitle,
     releaseYear: item.year ? String(item.year) : null,
@@ -142,6 +181,20 @@ function entry({ entryId, item }: PlaylistEntryRecord): PlaylistEntry {
     rating: item.rating ? Math.round(item.rating * 10) / 10 : null,
     posterUrl: imageUrl(item.posterPath, 'w185'),
     backdropUrl: imageUrl(item.backdropPath, 'w780'),
-    runtimeSeconds: item.runtimeTicks ? Math.round(item.runtimeTicks / TICKS_PER_SECOND) : null,
+    durationSeconds: item.runtimeTicks ? Math.round(item.runtimeTicks / TICKS_PER_SECOND) : null,
+  }
+}
+
+function trackEntry(entryId: string, song: TrackSource): PlaylistEntry {
+  return {
+    entryId,
+    kind: 'track',
+    mediaKey: song.mediaKey,
+    title: song.title,
+    artists: song.artists,
+    album: song.album ? { mediaKey: song.musicbrainz.albumKey, title: song.album.title } : null,
+    coverUrl: imageUrl(song.coverUrl, 'w500'),
+    durationSeconds: song.durationMs === null ? null : Math.round(song.durationMs / 1000),
+    held: song.held,
   }
 }

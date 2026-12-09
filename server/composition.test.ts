@@ -16,6 +16,7 @@ import {
 import { createMemoryJobQueue, createMemoryJobsRepo } from '@server/modules/platform/testing'
 import { requestedItem, requestWithdrawn } from '@server/modules/requests'
 import { createMemoryRequestsRepo } from '@server/modules/requests/testing'
+import { playlistRemoved } from '@server/modules/shelf'
 import { testMediaKinds } from '@server/test-support/media-kinds'
 import { describe, expect, it, vi } from 'vitest'
 import { type AppDeps, eventSubscribers } from './composition'
@@ -142,6 +143,7 @@ describe('event subscribers (ADR 0025)', () => {
       `${requestWithdrawn.name} → requests.announce-request-changed`,
       `${memberRemoved.name} → requests.withdraw-removed-member`,
       `${memberPurged.name} → shelf.forget-member`,
+      `${playlistRemoved.name} → subscriptions.forget-removed-playlist`,
       `${memberPurged.name} → acquisition.forget-member`,
     ])
   })

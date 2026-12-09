@@ -52,3 +52,8 @@ export async function syncedPlaylistOfList(deps: Deps, userId: string, listId: s
   const connector = subscription.connectorId ? await deps.connectorsRepo.get(userId, subscription.connectorId) : null
   return syncedPlaylist(subscription, connector ?? undefined)
 }
+
+export async function removeSyncedPlaylist(deps: Deps, listId: string): Promise<void> {
+  const subscription = await deps.subscriptionsRepo.findByList(listId)
+  if (subscription) await deps.subscriptionsRepo.remove(subscription.id)
+}

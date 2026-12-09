@@ -124,6 +124,7 @@ function syncedPlaylist(collection: MusicCollectionSummary): ListedPlaylist {
   return {
     id: `synced:${collection.id}`,
     name: collection.title,
+    media: 'music',
     videoCount: 0,
     audioCount: collection.trackCount,
     covers: collection.coverUrl ? [collection.coverUrl] : [],

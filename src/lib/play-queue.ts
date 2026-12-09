@@ -15,12 +15,15 @@ interface StoredQueue {
 }
 
 export function entryWatchPath(entry: PlaylistEntry): string | null {
-  if (entry.tmdbId === null) return null
   if (entry.kind === 'movie') return `/watch/movie/${entry.tmdbId}`
   if (entry.kind === 'episode' && entry.seasonNumber !== null && entry.episodeNumber !== null) {
     return episodeWatchPath(entry.tmdbId, entry.seasonNumber, entry.episodeNumber)
   }
   return null
+}
+
+function stillUrl(entry: PlaylistEntry): string | null {
+  return entry.kind === 'movie' || entry.kind === 'episode' ? entry.backdropUrl : null
 }
 
 export function queueItems(
@@ -31,7 +34,7 @@ export function queueItems(
 ): QueueItem[] {
   const items = entries.flatMap((entry) => {
     const path = entryWatchPath(entry)
-    return path ? [{ path, label: label(entry), stillUrl: entry.backdropUrl }] : []
+    return path ? [{ path, label: label(entry), stillUrl: stillUrl(entry) }] : []
   })
   if (!shuffle) return items
   for (let index = items.length - 1; index > 0; index -= 1) {

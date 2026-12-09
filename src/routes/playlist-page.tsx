@@ -48,11 +48,14 @@ function formatDuration(seconds: number, t: Translate): string {
 }
 
 function entryHref(entry: PlaylistEntry): string | null {
-  if (entry.tmdbId === null) return null
   if (entry.kind === 'movie') return `/movies/${entry.tmdbId}`
   if (entry.kind === 'episode')
     return `/series/${entry.tmdbId}${entry.seasonNumber !== null ? `?s=${entry.seasonNumber}` : ''}`
   return null
+}
+
+function videoEntry(entry: PlaylistEntry) {
+  return entry.kind === 'movie' || entry.kind === 'episode' ? entry : null
 }
 
 export function PlaylistPage() {
@@ -95,8 +98,8 @@ function PlaylistView({ playlist }: { playlist: PlaylistDetails }) {
     )
     if (path) navigate(path)
   }
-  const playable = playlist.entries.some((entry) => entry.kind !== 'other' && entry.tmdbId !== null)
-  const duration = playlist.runtimeSeconds ? formatDuration(playlist.runtimeSeconds, t) : null
+  const playable = playlist.entries.some((entry) => videoEntry(entry) !== null)
+  const duration = playlist.durationSeconds ? formatDuration(playlist.durationSeconds, t) : null
 
   return (
     <div className="relative pb-16">
@@ -292,6 +295,7 @@ function PlaylistEntries({ playlist }: { playlist: PlaylistDetails }) {
           const dragging = drag?.entryId === entry.entryId
           const href = entryHref(entry)
           const label = entryLabel(entry, t)
+          const video = videoEntry(entry)
           return (
             <li
               key={entry.entryId}
@@ -329,8 +333,8 @@ function PlaylistEntries({ playlist }: { playlist: PlaylistDetails }) {
               <span className="text-center font-bold text-[18px] text-ink-3 tabular-nums">{index + 1}</span>
               <EntryLink href={href}>
                 <span className="block aspect-[2/3] overflow-hidden rounded-[7px] bg-ground-raise">
-                  {entry.posterUrl ? (
-                    <img src={entry.posterUrl} alt="" loading="lazy" className="size-full object-cover" />
+                  {video?.posterUrl ? (
+                    <img src={video.posterUrl} alt="" loading="lazy" className="size-full object-cover" />
                   ) : null}
                 </span>
               </EntryLink>
@@ -345,21 +349,21 @@ function PlaylistEntries({ playlist }: { playlist: PlaylistDetails }) {
                         title: entry.episodeTitle ?? '',
                       })}
                     </span>
-                  ) : entry.releaseYear ? (
-                    <span className="ml-2 font-medium text-[14px] text-ink-3 tabular-nums">{entry.releaseYear}</span>
+                  ) : video?.releaseYear ? (
+                    <span className="ml-2 font-medium text-[14px] text-ink-3 tabular-nums">{video.releaseYear}</span>
                   ) : null}
                 </h3>
-                {entry.overview ? (
+                {video?.overview ? (
                   <p className="mt-1.5 line-clamp-2 max-w-[72ch] text-[14px] text-ink-2 leading-[1.6] max-sm:hidden">
-                    {entry.overview}
+                    {video.overview}
                   </p>
                 ) : null}
               </div>
               <div className="flex items-center gap-2.5 text-[13px] text-ink-3">
-                {entry.rating ? (
+                {video?.rating ? (
                   <span className="mr-2 inline-flex items-center gap-1 text-ink-2 tabular-nums max-sm:hidden">
                     <Star className="size-[13px] fill-in-flight text-in-flight" aria-hidden="true" />
-                    {entry.rating.toFixed(1)}
+                    {video.rating.toFixed(1)}
                   </span>
                 ) : null}
                 <button
