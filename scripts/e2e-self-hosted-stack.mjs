@@ -143,7 +143,7 @@ async function main() {
 
   const e2eVars = {
     PUBLIC_APP_ORIGIN: appOrigin,
-    INSTANCE_SECRET: 'e2e-instance-secret-at-least-32-characters',
+    CRYPTO_SECRET: 'e2e-instance-secret-at-least-32-characters',
   }
   log('Applying local D1 migrations to isolated persist dir...')
   runSync('pnpm', ['exec', 'wrangler', 'd1', 'migrations', 'apply', 'DB', '--local', '--persist-to', persistPath], {

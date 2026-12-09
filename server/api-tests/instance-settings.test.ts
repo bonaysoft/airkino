@@ -2,7 +2,7 @@ import { env } from 'cloudflare:test'
 import type { RawEnv } from '@server/env'
 import worker from '@server/worker'
 import { describe, expect, it } from 'vitest'
-import { sessionCookie, sessionInsert, TEST_AUTH_SECRET } from './sessions'
+import { sessionCookie, sessionInsert } from './sessions'
 
 const executionContext = { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as ExecutionContext
 
@@ -174,14 +174,12 @@ describe('Admin › Instance', () => {
     expect(tooLong.status).toBe(422)
   })
 
-  it('keeps the generated instance secret in D1 when INSTANCE_SECRET is unset', async () => {
-    const testEnv = rawEnv({ PUBLIC_APP_ORIGIN: 'https://app.test', INSTANCE_SECRET: '' })
-    const authSecret = await derivedAuthSecret(testEnv, 'https://app.test')
-    expect(authSecret).not.toBe(TEST_AUTH_SECRET)
-    const row = await env.DB.prepare(`SELECT value FROM site_settings WHERE key = 'instance_secret'`).first<{
-      value: string
-    }>()
-    expect(JSON.parse(row?.value ?? 'null')).toMatch(/^[0-9a-f]{64}$/)
-    expect(await derivedAuthSecret(testEnv, 'https://app.test')).toBe(authSecret)
+  it('refuses to serve without CRYPTO_SECRET, instead of making one of its own', async () => {
+    const testEnv = rawEnv({ PUBLIC_APP_ORIGIN: 'https://app.test', CRYPTO_SECRET: '' })
+    await expect(worker.fetch(new Request('https://app.test/api/health'), testEnv, executionContext)).rejects.toThrow(
+      'CRYPTO_SECRET is not set',
+    )
+    const row = await env.DB.prepare(`SELECT value FROM site_settings WHERE key = 'instance_secret'`).first()
+    expect(row).toBeNull()
   })
 })

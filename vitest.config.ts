@@ -9,7 +9,7 @@ import { defineConfig } from 'vitest/config'
 import { deriveSecret } from './server/modules/platform/domain/instance-secret'
 import { bookReaderCommands } from './src/test/book-reader-commands'
 
-const TEST_INSTANCE_SECRET = 'api-test-instance-secret-0123456789abcdef'
+const TEST_CRYPTO_SECRET = 'api-test-instance-secret-0123456789abcdef'
 
 function mockServiceWorker(): Plugin {
   const script = readFileSync(path.resolve(__dirname, 'node_modules/msw/lib/mockServiceWorker.js'))
@@ -95,10 +95,10 @@ export default defineConfig({
               bindings: {
                 TEST_MIGRATIONS: await readD1Migrations(path.join(__dirname, 'migrations')),
                 PUBLIC_APP_ORIGIN: 'https://app.test',
-                INSTANCE_SECRET: TEST_INSTANCE_SECRET,
-                authSecret: await deriveSecret(TEST_INSTANCE_SECRET, 'better-auth'),
-                connectorCredentialsSecret: await deriveSecret(TEST_INSTANCE_SECRET, 'connector-credentials'),
-                downloadResourceRefSecret: await deriveSecret(TEST_INSTANCE_SECRET, 'download-resource-ref'),
+                CRYPTO_SECRET: TEST_CRYPTO_SECRET,
+                authSecret: await deriveSecret(TEST_CRYPTO_SECRET, 'better-auth'),
+                connectorCredentialsSecret: await deriveSecret(TEST_CRYPTO_SECRET, 'connector-credentials'),
+                downloadResourceRefSecret: await deriveSecret(TEST_CRYPTO_SECRET, 'download-resource-ref'),
                 settings: {
                   mailFrom: null,
                   trakt: null,

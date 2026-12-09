@@ -47,7 +47,7 @@ if (!/compatibility_flags\s*=\s*\[[^\]]*"global_fetch_strictly_public"/s.test(wo
 }
 
 const e2eStack = readFileSync(join(root, 'e2e/support/stack.ts'), 'utf8')
-for (const variable of ['PUBLIC_APP_ORIGIN', 'INSTANCE_SECRET']) {
+for (const variable of ['PUBLIC_APP_ORIGIN', 'CRYPTO_SECRET']) {
   if (!new RegExp(`\\b${variable}:`).test(e2eStack)) fail(`The hermetic E2E stack must override ${variable}.`)
 }
 const ciWorkflow = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8')
@@ -64,18 +64,29 @@ console.log(
   `Quality inventory verified: ${scenarios.size} scenarios, ${references.size} traced IDs, ${testFiles.length} native test files, ${goTestFiles.length} Go test files; changed production profiles ${[...changedProfiles].sort().join(', ')}.`,
 )
 
-function verifyVitestReport(reportPath: string) {
-  const report = JSON.parse(readFileSync(join(root, reportPath), 'utf8')) as {
-    numTotalTests: number
-    numPassedTests: number
-    numFailedTests: number
-    numPendingTests: number
-    testResults: Array<{
-      name: string
-      status: string
-      assertionResults: Array<{ fullName: string; status: string }>
-    }>
+function readReport<T>(reportPath: string): T {
+  const text = readFileSync(join(root, reportPath), 'utf8')
+  try {
+    return JSON.parse(text) as T
+  } catch {
+    fail(`The report ${reportPath} is not JSON.`)
   }
+}
+
+interface VitestReport {
+  numTotalTests: number
+  numPassedTests: number
+  numFailedTests: number
+  numPendingTests: number
+  testResults: Array<{
+    name: string
+    status: string
+    assertionResults: Array<{ fullName: string; status: string }>
+  }>
+}
+
+function verifyVitestReport(reportPath: string) {
+  const report = readReport<VitestReport>(reportPath)
   if (report.numFailedTests !== 0 || report.numPendingTests !== 0 || report.numPassedTests !== report.numTotalTests) {
     fail(
       `Vitest report is not clean: ${report.numPassedTests}/${report.numTotalTests} passed, ${report.numFailedTests} failed, ${report.numPendingTests} pending.`,
@@ -110,11 +121,13 @@ function verifyVitestReport(reportPath: string) {
   console.log(`Vitest report verified: ${report.numPassedTests} tests across ${reported.length} files, no failed or pending tests.`)
 }
 
+interface PlaywrightReport {
+  suites: PlaywrightSuite[]
+  stats: { expected: number; unexpected: number; flaky: number; skipped: number }
+}
+
 function verifyPlaywrightReport(reportPath: string) {
-  const report = JSON.parse(readFileSync(join(root, reportPath), 'utf8')) as {
-    suites: PlaywrightSuite[]
-    stats: { expected: number; unexpected: number; flaky: number; skipped: number }
-  }
+  const report = readReport<PlaywrightReport>(reportPath)
   const { expected, unexpected, flaky, skipped } = report.stats
   if (unexpected !== 0 || flaky !== 0 || skipped !== 0 || expected === 0) {
     fail(`Playwright report is not clean: ${expected} expected, ${unexpected} unexpected, ${flaky} flaky, ${skipped} skipped.`)

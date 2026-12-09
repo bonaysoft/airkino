@@ -70,7 +70,7 @@ You need a GitHub account, a Cloudflare account and a cloud drive Airtrove can w
 3. Open [Create a Worker](https://dash.cloudflare.com/?to=/:account/workers-and-pages/create), choose **Connect GitHub**, and pick your fork.
 4. Clear the **Build command**, set the **Deploy command** to `pnpm run deploy`, and deploy. The first deploy creates the D1 database, R2 bucket and queue, applies migrations, and deploys the Worker.
 
-No secret is required: the instance secret is generated on first use and kept in D1. To keep it out of D1, add an `INSTANCE_SECRET` secret of at least 32 random characters to the Worker before its first visit.
+No secret is required: the deploy sets the instance secret as the Worker secret `CRYPTO_SECRET`, makes one on a fork's first deploy, and says so in the build log. Keep that value: a Worker secret cannot be read back, and every session and stored credential is derived from it. To choose it yourself, set `CRYPTO_SECRET` of at least 32 random characters with `wrangler secret put CRYPTO_SECRET` before the first deploy.
 
 ### 2. Set up the instance
 

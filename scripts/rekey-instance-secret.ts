@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { decryptConnectorPayload, encryptConnectorPayload } from '../server/modules/platform/domain/connector-credentials'
-import { deriveSecret, generateInstanceSecret, validateInstanceSecret } from '../server/modules/platform/domain/instance-secret'
+import { deriveSecret, validateInstanceSecret } from '../server/modules/platform/domain/instance-secret'
 
 const SEALED_COLUMNS = [
   ['connectors', 'credentials_encrypted'],
@@ -25,23 +25,20 @@ const oldSecret = process.env.OLD_CONNECTOR_CREDENTIALS_SECRET?.trim()
 if (!oldSecret) fail('Set OLD_CONNECTOR_CREDENTIALS_SECRET to the secret the values are sealed with now.')
 
 const statements: string[] = []
-const fromEnvironment = process.env.INSTANCE_SECRET?.trim()
+const fromEnvironment = process.env.CRYPTO_SECRET?.trim()
 const useStored = process.argv.includes('--stored-secret')
 if (Boolean(fromEnvironment) === useStored) {
   fail(
-    'Say which instance secret the Worker uses: set INSTANCE_SECRET to the value of its INSTANCE_SECRET, or pass --stored-secret when it has none and keeps its secret in D1.',
+    'Say which instance secret the Worker uses: set CRYPTO_SECRET to its Worker secret, or pass --stored-secret when it has none and still keeps its secret in D1.',
   )
 }
 let instanceSecret = fromEnvironment
 if (!instanceSecret) {
-  wrangler([
-    `INSERT INTO site_settings (key, value, created_at, updated_at) VALUES ('instance_secret', ${quote(JSON.stringify(generateInstanceSecret()))}, ${Date.now()}, ${Date.now()}) ON CONFLICT(key) DO NOTHING`,
-  ])
   const [stored] = wrangler<{ value: string }>([
     "SELECT value FROM site_settings WHERE key = 'instance_secret' AND deleted_at IS NULL",
   ])
-  instanceSecret = stored ? (JSON.parse(stored.value) as string) : undefined
-  if (!instanceSecret) fail('The stored instance secret could not be read.')
+  instanceSecret = stored ? parseStoredSecret(stored.value) : undefined
+  if (!instanceSecret) fail('No CRYPTO_SECRET was given and D1 keeps no instance secret.')
 }
 validateInstanceSecret(instanceSecret)
 const newSecret = await deriveSecret(instanceSecret, 'connector-credentials')
@@ -84,7 +81,21 @@ function wrangler<T>(command: string[], file?: string): T[] {
   const args = ['exec', 'wrangler', 'd1', 'execute', 'DB', ...location, '--json']
   args.push(...(file ? ['--file', file] : ['--command', command[0]]))
   const output = execFileSync('pnpm', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
-  return (JSON.parse(output) as Array<{ results: T[] }>).flatMap((result) => result.results ?? [])
+  return parseJson<Array<{ results: T[] }>>(output, 'wrangler d1 execute').flatMap((result) => result.results ?? [])
+}
+
+function parseStoredSecret(stored: string): string {
+  const value = parseJson<unknown>(stored, 'The instance secret D1 keeps')
+  if (typeof value !== 'string' || !value) fail('The instance secret D1 keeps is not a string.')
+  return value
+}
+
+function parseJson<T>(text: string, source: string): T {
+  try {
+    return JSON.parse(text) as T
+  } catch {
+    fail(`${source} did not answer with JSON.`)
+  }
 }
 
 function quote(value: string): string {

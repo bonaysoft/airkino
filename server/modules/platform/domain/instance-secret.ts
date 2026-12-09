@@ -2,13 +2,9 @@ export const MIN_INSTANCE_SECRET_LENGTH = 32
 
 export type DerivedSecretPurpose = 'better-auth' | 'connector-credentials' | 'download-resource-ref'
 
-export function generateInstanceSecret(): string {
-  return toHex(crypto.getRandomValues(new Uint8Array(32)))
-}
-
 export function validateInstanceSecret(secret: string): void {
   if (secret.length < MIN_INSTANCE_SECRET_LENGTH) {
-    throw new Error(`INSTANCE_SECRET must be at least ${MIN_INSTANCE_SECRET_LENGTH} characters.`)
+    throw new Error(`CRYPTO_SECRET must be at least ${MIN_INSTANCE_SECRET_LENGTH} characters.`)
   }
 }
 
