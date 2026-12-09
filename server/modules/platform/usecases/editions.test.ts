@@ -44,7 +44,7 @@ async function rulesCertificate(
     .setIssuer('https://cloud.test')
     .setSubject('ins_1')
     .setIssuedAt(NOW / 1000)
-    .setExpirationTime(NOW / 1000 + 7 * 24 * 60 * 60)
+    .setExpirationTime(Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60)
     .sign(signingKey)
 }
 
@@ -152,12 +152,12 @@ describe('the rules an instance verified decide what it may do [spec: editions/v
       await new SignJWT({ product_line: PRODUCT_LINE, baseline: { quotas: {} }, editions: [] })
         .setProtectedHeader({ alg: 'EdDSA', typ: 'rules+jwt' })
         .setSubject('ins_other')
-        .setExpirationTime(NOW / 1000 + 60)
+        .setExpirationTime(Math.floor(Date.now() / 1000) + 60)
         .sign(signingKey),
       await new SignJWT({ product_line: PRODUCT_LINE, baseline: { quotas: {} }, editions: [] })
         .setProtectedHeader({ alg: 'EdDSA', typ: 'rules+jwt' })
         .setSubject('ins_1')
-        .setExpirationTime(NOW / 1000 - 60)
+        .setExpirationTime(Math.floor(Date.now() / 1000) - 60)
         .sign(signingKey),
       'not-a-jwt',
     ]) {
