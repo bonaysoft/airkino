@@ -156,13 +156,22 @@ export async function updateSubtitleSource(
         : 'assrt.net needs an API token before it can be turned on.',
     )
   }
+  let verification: Pick<SubtitleSourceRecord, 'status' | 'message' | 'resetAt'> | null = null
+  if (changed && complete && credentials) {
+    try {
+      await deps.subtitleProviders[id].verify(credentials)
+    } catch (error) {
+      if (!(error instanceof SubtitleQuotaError)) throw error
+      verification = { status: 'quota', message: error.message, resetAt: error.resetAt }
+    }
+  }
   const record: SubtitleSourceRecord = {
     id,
     enabled,
     credentials: credentials?.apiKey ? credentials : null,
-    status: changed ? null : (current?.status ?? null),
-    message: changed ? null : (current?.message ?? null),
-    resetAt: changed ? null : (current?.resetAt ?? null),
+    status: verification?.status ?? (changed ? null : (current?.status ?? null)),
+    message: verification?.message ?? (changed ? null : (current?.message ?? null)),
+    resetAt: verification?.resetAt ?? (changed ? null : (current?.resetAt ?? null)),
   }
   await deps.subtitleSettingsRepo.saveSource(record)
   const counts = await deps.fetchedSubtitlesRepo.countSince(Date.now() - 7 * DAY_MS)

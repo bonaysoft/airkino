@@ -4,7 +4,13 @@ import type { SubtitleSourceCredentials } from '@server/modules/metadata'
 import type { SubtitleLanguage } from '@shared/types/library'
 import type { SubtitleSourceId } from '@shared/types/metadata'
 import { subtitleFormatOf, subtitleLanguageOf } from '../domain/subtitle-search'
-import { type SubtitleCandidate, type SubtitleProvider, type SubtitleQuery, SubtitleQuotaError } from '../ports'
+import {
+  type SubtitleCandidate,
+  SubtitleCredentialsRejectedError,
+  type SubtitleProvider,
+  type SubtitleQuery,
+  SubtitleQuotaError,
+} from '../ports'
 
 const ASSRT_BASE = 'https://api.assrt.net/v1'
 const OPENSUBTITLES_BASE = 'https://api.opensubtitles.com/api/v1'
@@ -75,7 +81,7 @@ async function assrt(token: string, endpoint: string, params: Record<string, str
   if (body.status === 30900 || response.status === 509) {
     throw new SubtitleQuotaError('assrt.net: over 20 calls a minute.', new Date(Date.now() + 60_000).toISOString())
   }
-  if (body.status === 20001) throw new ResourceUpstreamError('assrt.net does not know this API token.')
+  if (body.status === 20001) throw new SubtitleCredentialsRejectedError('assrt.net does not know this API token.')
   if (body.status !== 0) {
     throw new ResourceUpstreamError(`assrt.net answered ${body.errmsg ?? `status ${body.status ?? response.status}`}.`)
   }
@@ -130,6 +136,10 @@ export function pickAssrtFile(
 }
 
 const assrtProvider: SubtitleProvider = {
+  async verify(credentials) {
+    await assrt(credentials.apiKey, 'user/quota', {})
+  },
+
   async search(credentials, query) {
     const tag = query.kind === 'episode' ? episodeTagOf(query.seasonNumber, query.episodeNumber) : null
     for (const params of assrtQueries(query)) {
@@ -191,6 +201,11 @@ interface OpenSubtitlesDownload {
   reset_time_utc?: string
 }
 
+async function isExpiredSession(response: Response): Promise<boolean> {
+  if (response.status === 401) return true
+  return response.status === 500 && /invalid/iu.test(await response.clone().text())
+}
+
 function openSubtitlesHeaders(apiKey: string, token?: string): Record<string, string> {
   return {
     'Api-Key': apiKey,
@@ -208,7 +223,7 @@ async function openSubtitlesError(response: Response): Promise<never> {
     throw new SubtitleQuotaError(`OpenSubtitles: ${message}`, body.reset_time_utc ?? null)
   }
   if (response.status === 401 || response.status === 403) {
-    throw new ResourceUpstreamError(`OpenSubtitles refused the API key or account: ${message}`)
+    throw new SubtitleCredentialsRejectedError(`OpenSubtitles refused the API key or account: ${message}`)
   }
   throw new ResourceUpstreamError(`OpenSubtitles answered ${message}.`)
 }
@@ -231,8 +246,10 @@ export function openSubtitlesSearchUrl(query: SubtitleQuery): string {
 
 function createOpenSubtitlesProvider(): SubtitleProvider {
   const sessions = new Map<string, Promise<{ token: string; base: string }>>()
+  const sessionKey = (credentials: SubtitleSourceCredentials) =>
+    `${credentials.apiKey}:${credentials.username}:${credentials.password}`
   const signIn = (credentials: SubtitleSourceCredentials) => {
-    const key = `${credentials.apiKey}:${credentials.username}`
+    const key = sessionKey(credentials)
     let session = sessions.get(key)
     if (!session) {
       session = (async () => {
@@ -251,8 +268,25 @@ function createOpenSubtitlesProvider(): SubtitleProvider {
     }
     return session
   }
+  const forget = (credentials: SubtitleSourceCredentials) => {
+    sessions.delete(sessionKey(credentials))
+  }
+
+  const downloadWith = async (credentials: SubtitleSourceCredentials, candidate: SubtitleCandidate) => {
+    const session = await signIn(credentials)
+    return call('OpenSubtitles', `${session.base}/download`, {
+      method: 'POST',
+      headers: openSubtitlesHeaders(credentials.apiKey, session.token),
+      body: JSON.stringify({ file_id: Number(candidate.ref) }),
+    })
+  }
 
   return {
+    async verify(credentials) {
+      forget(credentials)
+      await signIn(credentials)
+    },
+
     async search(credentials, query) {
       const response = await call('OpenSubtitles', openSubtitlesSearchUrl(query), {
         headers: openSubtitlesHeaders(credentials.apiKey),
@@ -285,12 +319,11 @@ function createOpenSubtitlesProvider(): SubtitleProvider {
       if (!credentials.username || !credentials.password) {
         throw new ResourceUpstreamError('OpenSubtitles needs an account to download subtitles.')
       }
-      const session = await signIn(credentials)
-      const response = await call('OpenSubtitles', `${session.base}/download`, {
-        method: 'POST',
-        headers: openSubtitlesHeaders(credentials.apiKey, session.token),
-        body: JSON.stringify({ file_id: Number(candidate.ref) }),
-      })
+      let response = await downloadWith(credentials, candidate)
+      if (await isExpiredSession(response)) {
+        forget(credentials)
+        response = await downloadWith(credentials, candidate)
+      }
       if (!response.ok) return openSubtitlesError(response)
       const body = (await response.json()) as OpenSubtitlesDownload
       if (!body.link) throw new ResourceUpstreamError('OpenSubtitles gave no download link.')

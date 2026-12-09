@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { type SubtitleQuery, SubtitleQuotaError } from '../ports'
+import { SubtitleCredentialsRejectedError, type SubtitleQuery, SubtitleQuotaError } from '../ports'
 import { createSubtitleProviders, episodeTagOf, openSubtitlesSearchUrl, pickAssrtFile } from './subtitle-sources'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -35,6 +35,19 @@ const episode: SubtitleQuery = {
 
 describe('assrt.net', () => {
   const { assrt } = createSubtitleProviders()
+
+  it('checks the token before it is trusted', async () => {
+    const { assrt } = createSubtitleProviders()
+    const fetch = stubFetch(() => Response.json({ user: { result: 'succeed', quota: 5 }, status: 0 }))
+    await expect(assrt.verify({ apiKey: 'token' })).resolves.toBeUndefined()
+    expect(new URL(String(fetch.mock.calls[0][0])).pathname).toBe('/v1/user/quota')
+    expect(fetch.mock.calls[0][1]?.headers).toMatchObject({ Authorization: 'Bearer token' })
+
+    stubFetch(() => Response.json({ errmsg: 'invalid token', status: 20001 }, { status: 400 }))
+    const rejected = await assrt.verify({ apiKey: 'bad' }).catch((error: unknown) => error)
+    expect(rejected).toBeInstanceOf(SubtitleCredentialsRejectedError)
+    expect((rejected as Error).message).toBe('assrt.net does not know this API token.')
+  })
 
   it('searches by release name, then by title, and reads the languages', async () => {
     const fetch = stubFetch((url) => {
@@ -214,6 +227,19 @@ describe('OpenSubtitles', () => {
     expect(fetch.mock.calls.some(([url]) => url === 'https://vip-api.opensubtitles.com/api/v1/download')).toBe(true)
   })
 
+  it('asks the account whether it takes these credentials before they are kept', async () => {
+    const fetch = stubFetch(() => Response.json({ token: 'jwt', base_url: 'vip-api.opensubtitles.com' }))
+    await expect(createSubtitleProviders().opensubtitles.verify(credentials)).resolves.toBeUndefined()
+    expect(String(fetch.mock.calls[0][0])).toBe('https://api.opensubtitles.com/api/v1/login')
+    expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({ username: 'me', password: 'secret' })
+
+    stubFetch(() => Response.json({ message: 'You cannot consume this service' }, { status: 403 }))
+    const rejected = await createSubtitleProviders()
+      .opensubtitles.verify(credentials)
+      .catch((error: unknown) => error)
+    expect(rejected).toBeInstanceOf(SubtitleCredentialsRejectedError)
+  })
+
   it('says when the daily downloads are used up, and when it needs an account', async () => {
     const { opensubtitles } = createSubtitleProviders()
     stubFetch((url) =>
@@ -244,5 +270,38 @@ describe('OpenSubtitles', () => {
     await expect(opensubtitles.download({ apiKey: 'key' }, candidate)).rejects.toThrow('needs an account')
     stubFetch(() => Response.json({ message: 'Invalid API key' }, { status: 403 }))
     await expect(opensubtitles.search(credentials, movie)).rejects.toThrow('refused the API key')
+  })
+
+  it('signs in again when the site has let the session expire [spec: subtitles/session-renewed]', async () => {
+    const { opensubtitles } = createSubtitleProviders()
+    let signIns = 0
+    let downloads = 0
+    stubFetch((url, init) => {
+      if (url.startsWith('https://dl.opensubtitles.test/'))
+        return new Response('1\n00:00:01,000 --> 00:00:02,000\n你好\n')
+      if (url.endsWith('/login')) {
+        signIns += 1
+        return Response.json({ token: `jwt-${signIns}` })
+      }
+      downloads += 1
+      if (downloads === 2) return Response.json({ message: 'invalid token' }, { status: 500 })
+      expect(init?.headers).toMatchObject({ Authorization: `Bearer jwt-${signIns}` })
+      return Response.json({ link: 'https://dl.opensubtitles.test/101', file_name: 'Dune.srt' })
+    })
+    const candidate = {
+      source: 'opensubtitles' as const,
+      ref: '101',
+      episodeTag: null,
+      language: 'zh-Hans' as const,
+      bilingual: false,
+      releaseName: null,
+      exactMatch: false,
+      downloads: 0,
+      machineTranslated: false,
+    }
+
+    await opensubtitles.download(credentials, candidate)
+    await expect(opensubtitles.download(credentials, candidate)).resolves.toMatchObject({ fileName: 'Dune.srt' })
+    expect(signIns).toBe(2)
   })
 })
