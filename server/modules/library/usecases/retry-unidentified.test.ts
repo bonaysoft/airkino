@@ -1,3 +1,4 @@
+import { MetadataBusyError } from '@server/kernel/errors'
 import { encryptConnectorPayload } from '@server/modules/platform/domain/connector-credentials'
 import type { StorageRecord } from '@server/modules/storage'
 import { testMediaKinds } from '@server/test-support/media-kinds'
@@ -133,6 +134,19 @@ describe('retrying unidentified files', () => {
       error: 'Complete album details are unavailable.',
     })
     expect(byKey.get('music/Adele/19 (2008)/01 - Daydreamer.flac')).toMatchObject({ reason: 'no_match', updatedAt: 1 })
+  })
+
+  it('stops for the catalog to clear instead of marking the file failed [spec: metadata/busy-pauses-background-work]', async () => {
+    const busy = new MetadataBusyError(60)
+    const { deps, byKey } = await depsWith([file('Adele/21 (2011)/01 - Rolling in the Deep.flac')], async () => {
+      throw busy
+    })
+
+    await expect(retryUnidentifiedFiles(deps, SECRET, () => NOW)).rejects.toBe(busy)
+    expect(byKey.get('music/Adele/21 (2011)/01 - Rolling in the Deep.flac')).toMatchObject({
+      reason: 'failed',
+      updatedAt: 1,
+    })
   })
 
   it('keeps a file the catalog answers for as one it has no match for', async () => {
