@@ -7,7 +7,8 @@
 # administrator can change it in Admin -> Instance.
 PUBLIC_APP_ORIGIN=
 
-# The instance secret, at least 32 random characters. Empty, one is generated on first use and
-# kept in D1. Session cookies, encrypted credentials and download references each use a secret
-# derived from it, so changing it signs everyone out and makes stored credentials unreadable.
-INSTANCE_SECRET=
+# The instance secret, at least 32 random characters, which `pnpm run deploy` sets as the Worker secret
+# CRYPTO_SECRET of a deployment. `pnpm dev` writes one here when this is empty, because nothing else
+# makes it up. Session cookies, encrypted credentials and download references each use a secret derived
+# from it, so changing it signs everyone out and makes stored credentials unreadable.
+CRYPTO_SECRET=

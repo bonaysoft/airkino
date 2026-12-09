@@ -63,6 +63,9 @@ jobs:
       - name: BDD and native evidence inventory
         run: pnpm quality:inventory
 
+      - name: The deploy places the instance secret
+        run: node --test scripts/deploy-worker.test.mjs
+
       - name: Validate migration history
         run: pnpm db:check
 

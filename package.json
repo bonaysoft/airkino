@@ -6,11 +6,11 @@
   "type": "module",
   "packageManager": "pnpm@10.30.2",
   "scripts": {
-    "predev": "pnpm db:migrate:local && pnpm dev:admin",
+    "predev": "node scripts/ensure-dev-secret.mjs && pnpm db:migrate:local && pnpm dev:admin",
     "dev": "vite dev",
     "dev:admin": "tsx --env-file-if-exists=.dev.vars scripts/dev-admin.ts",
     "build": "vite build",
-    "deploy": "pnpm run build && node scripts/ensure-cloudflare-resources.mjs && pnpm db:migrate:remote && wrangler deploy",
+    "deploy": "pnpm run build && node scripts/ensure-cloudflare-resources.mjs && pnpm db:migrate:remote && node scripts/deploy-worker.mjs",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
     "db:generate": "drizzle-kit generate && node scripts/prune-snapshots.mjs",

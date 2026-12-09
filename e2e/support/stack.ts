@@ -7,7 +7,7 @@ import { readD1Migrations } from '@cloudflare/vitest-pool-workers'
 import { getPlatformProxy } from 'wrangler'
 import { type HeldPort, holdPort } from './held-port'
 
-export const E2E_INSTANCE_SECRET = 'e2e-instance-secret-at-least-32-characters'
+const E2E_CRYPTO_SECRET = 'e2e-instance-secret-at-least-32-characters'
 
 export interface Stack {
   origin: string
@@ -31,7 +31,7 @@ export async function startStack(): Promise<Stack> {
     envFile,
     Object.entries({
       PUBLIC_APP_ORIGIN: origin,
-      INSTANCE_SECRET: E2E_INSTANCE_SECRET,
+      CRYPTO_SECRET: E2E_CRYPTO_SECRET,
       AIRMETA_ORIGIN: outsideOrigin,
       AIRMETA_LISTING_CACHE: 'off',
       CLOUD_ORIGIN: `http://localhost:${cloud.port}`,

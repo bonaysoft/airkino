@@ -5,6 +5,7 @@ import { createMemorySiteSettingsRepo } from '../testing'
 import {
   adoptSiteOrigin,
   InvalidInstanceSettingError,
+  MissingInstanceSecretError,
   readSettings,
   resolveRuntime,
   SiteOriginFromEnvironmentError,
@@ -32,44 +33,42 @@ function memoryRepo() {
 }
 
 const NOW = 1_700_000_000_000
-const INSTANCE_SECRET = 'configured-instance-secret-0123456789abcdef'
+const CRYPTO_SECRET = 'configured-instance-secret-0123456789abcdef'
 const ORDER_A = '00000000-0000-4000-8000-00000000000a'
 const ORDER_B = '00000000-0000-4000-8000-00000000000b'
 
 describe('resolveRuntime', () => {
-  it('generates an instance secret once and derives an independent secret per purpose [spec: instance/secret-generated]', async () => {
+  it('refuses to run without a secret, and keeps none of its own [spec: instance/secret-required]', async () => {
     const store = memoryRepo()
-    const first = await resolveRuntime(store.deps, {}, undefined, NOW)
-    const generated = JSON.parse(store.plain('instance_secret') ?? 'null')
-    expect(generated).toMatch(/^[0-9a-f]{64}$/)
+    await expect(resolveRuntime(store.deps, {}, undefined)).rejects.toThrow(MissingInstanceSecretError)
+    await expect(resolveRuntime(store.deps, {}, undefined)).rejects.toThrow('CRYPTO_SECRET is not set')
+    expect(store.has('instance_secret')).toBe(false)
+  })
+
+  it('derives an independent secret per purpose from the one configured [spec: instance/secret-per-purpose]', async () => {
+    const store = memoryRepo()
+    const first = await resolveRuntime(store.deps, { instanceSecret: CRYPTO_SECRET }, undefined)
     const secrets = [first.authSecret, first.connectorCredentialsSecret, first.downloadResourceRefSecret]
     expect(new Set(secrets).size).toBe(3)
     for (const secret of secrets) {
       expect(secret).toMatch(/^[0-9a-f]{64}$/)
-      expect(secret).not.toBe(generated)
+      expect(secret).not.toBe(CRYPTO_SECRET)
     }
-
-    const again = await resolveRuntime(store.deps, {}, undefined, NOW)
-    expect(again).toEqual(first)
-    expect(JSON.parse(store.plain('instance_secret') ?? 'null')).toBe(generated)
-  })
-
-  it('derives from INSTANCE_SECRET without storing a secret, and the same secret derives the same keys', async () => {
-    const store = memoryRepo()
-    const first = await resolveRuntime(store.deps, { instanceSecret: INSTANCE_SECRET }, undefined, NOW)
     expect(store.has('instance_secret')).toBe(false)
-    const elsewhere = await resolveRuntime(memoryRepo().deps, { instanceSecret: INSTANCE_SECRET }, undefined, NOW)
+    const again = await resolveRuntime(store.deps, { instanceSecret: CRYPTO_SECRET }, undefined)
+    expect(again).toEqual(first)
+    const elsewhere = await resolveRuntime(memoryRepo().deps, { instanceSecret: CRYPTO_SECRET }, undefined)
     expect(elsewhere.connectorCredentialsSecret).toBe(first.connectorCredentialsSecret)
   })
 
-  it('refuses an INSTANCE_SECRET shorter than 32 characters', async () => {
-    await expect(resolveRuntime(memoryRepo().deps, { instanceSecret: 'short' }, undefined, NOW)).rejects.toThrow(
-      'INSTANCE_SECRET must be at least 32 characters.',
+  it('refuses a CRYPTO_SECRET shorter than 32 characters', async () => {
+    await expect(resolveRuntime(memoryRepo().deps, { instanceSecret: 'short' }, undefined)).rejects.toThrow(
+      'CRYPTO_SECRET must be at least 32 characters.',
     )
   })
 
   it('uses defaults until an administrator sets anything', async () => {
-    const runtime = await resolveRuntime(memoryRepo().deps, { instanceSecret: INSTANCE_SECRET }, undefined, NOW)
+    const runtime = await resolveRuntime(memoryRepo().deps, { instanceSecret: CRYPTO_SECRET }, undefined)
     expect(runtime.settings).toEqual({
       mailFrom: null,
       trakt: null,
@@ -83,26 +82,35 @@ describe('resolveRuntime', () => {
 
   it('uses a request origin unsaved until an administrator adopts one, then keeps it [spec: instance/site-origin-from-first-administrator]', async () => {
     const store = memoryRepo()
-    const anonymous = await resolveRuntime(store.deps, {}, 'https://stray.example', NOW)
+    const anonymous = await resolveRuntime(store.deps, { instanceSecret: CRYPTO_SECRET }, 'https://stray.example')
     expect(anonymous).toMatchObject({ siteOrigin: 'https://stray.example', siteOriginSource: 'request' })
     expect(store.has('site_origin')).toBe(false)
     expect(await adoptSiteOrigin(store.deps, 'https://first.example', NOW)).toBe('https://first.example')
     expect(await adoptSiteOrigin(store.deps, 'https://late.example', NOW)).toBe('https://first.example')
-    expect(await resolveRuntime(store.deps, {}, 'https://second.example', NOW)).toMatchObject({
-      siteOrigin: 'https://first.example',
-      siteOriginSource: 'setting',
-    })
-    expect((await resolveRuntime(store.deps, {}, undefined, NOW)).siteOrigin).toBe('https://first.example')
-    const fixed = await resolveRuntime(store.deps, { siteOrigin: 'https://env.example' }, 'https://x.example', NOW)
+    expect(await resolveRuntime(store.deps, { instanceSecret: CRYPTO_SECRET }, 'https://second.example')).toMatchObject(
+      {
+        siteOrigin: 'https://first.example',
+        siteOriginSource: 'setting',
+      },
+    )
+    expect((await resolveRuntime(store.deps, { instanceSecret: CRYPTO_SECRET }, undefined)).siteOrigin).toBe(
+      'https://first.example',
+    )
+    const fixed = await resolveRuntime(
+      store.deps,
+      { instanceSecret: CRYPTO_SECRET, siteOrigin: 'https://env.example' },
+      'https://x.example',
+    )
     expect(fixed).toMatchObject({ siteOrigin: 'https://env.example', siteOriginSource: 'environment' })
   })
 
   it('leaves the origin unknown without a request, and never saves an unusable request origin', async () => {
     const store = memoryRepo()
-    expect((await resolveRuntime(store.deps, {}, undefined, NOW)).siteOrigin).toBeUndefined()
-    expect((await resolveRuntime(store.deps, {}, 'http://plain.example', NOW)).siteOrigin).toBeUndefined()
+    const configured = { instanceSecret: CRYPTO_SECRET }
+    expect((await resolveRuntime(store.deps, configured, undefined)).siteOrigin).toBeUndefined()
+    expect((await resolveRuntime(store.deps, configured, 'http://plain.example')).siteOrigin).toBeUndefined()
     expect(store.has('site_origin')).toBe(false)
-    expect((await resolveRuntime(store.deps, {}, 'http://localhost:7171', NOW)).siteOrigin).toBe(
+    expect((await resolveRuntime(store.deps, configured, 'http://localhost:7171')).siteOrigin).toBe(
       'http://localhost:7171',
     )
   })
@@ -110,7 +118,7 @@ describe('resolveRuntime', () => {
 
 describe('updateInstanceSettings', () => {
   async function context(store: ReturnType<typeof memoryRepo>) {
-    const runtime = await resolveRuntime(store.deps, { instanceSecret: INSTANCE_SECRET }, undefined, NOW)
+    const runtime = await resolveRuntime(store.deps, { instanceSecret: CRYPTO_SECRET }, undefined)
     store.sealWith(runtime.connectorCredentialsSecret)
     return {
       connectorCredentialsSecret: runtime.connectorCredentialsSecret,
@@ -184,7 +192,6 @@ describe('updateInstanceSettings', () => {
       store.deps,
       { instanceSecret: 'another-instance-secret-0123456789abcdef' },
       undefined,
-      NOW,
     )
     expect(other.settings.trakt).toBeNull()
   })

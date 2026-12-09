@@ -7,16 +7,11 @@ import {
   type SiteSettingValues,
   type TraktApp,
 } from '@shared/settings'
-import { ConnectorCredentialsUnreadableError, isSealedPayload } from '../domain/connector-credentials'
-import {
-  type DerivedSecretPurpose,
-  deriveSecret,
-  generateInstanceSecret,
-  validateInstanceSecret,
-} from '../domain/instance-secret'
-import type { SecretSealer, SiteSettings, SiteSettingsRepo } from '../ports'
+import { ConnectorCredentialsUnreadableError } from '../domain/connector-credentials'
+import { type DerivedSecretPurpose, deriveSecret, validateInstanceSecret } from '../domain/instance-secret'
+import type { SiteSettings, SiteSettingsRepo } from '../ports'
 import { createSecretSealer } from './secret-sealer'
-import { createSiteSettings, decodeSiteSetting } from './site-settings'
+import { decodeSiteSetting } from './site-settings'
 
 export type SiteOriginSource = 'environment' | 'setting' | 'request'
 
@@ -69,34 +64,23 @@ export class SiteOriginFromEnvironmentError extends Error {
   }
 }
 
-const NO_SEALER: SecretSealer = {
-  seal: () => Promise.reject(new Error('The credentials secret is not resolved yet.')),
-  open: () => Promise.reject(new Error('The credentials secret is not resolved yet.')),
-  isSealed: isSealedPayload,
+export class MissingInstanceSecretError extends Error {
+  constructor() {
+    super('CRYPTO_SECRET is not set, and nothing else can stand in for it: the deploy sets it as a Worker secret.')
+    this.name = 'MissingInstanceSecretError'
+  }
 }
 
 export async function resolveRuntime(
   deps: { siteSettingsRepo: SiteSettingsRepo },
   configured: ConfiguredRuntime,
   requestOrigin: string | undefined,
-  now: number,
 ): Promise<ResolvedRuntime> {
   const rows = new Map(
-    (await deps.siteSettingsRepo.getMany(['instance_secret', 'trakt_app', ...PLAIN_RUNTIME_KEYS])).map((row) => [
-      row.key,
-      row,
-    ]),
+    (await deps.siteSettingsRepo.getMany(['trakt_app', ...PLAIN_RUNTIME_KEYS])).map((row) => [row.key, row]),
   )
-  const storedSecret = rows.get('instance_secret')
-  const instanceSecret =
-    configured.instanceSecret ??
-    (storedSecret
-      ? await decodeSiteSetting('instance_secret', storedSecret, NO_SEALER)
-      : await createSiteSettings(deps.siteSettingsRepo, NO_SEALER).getOrInsert(
-          'instance_secret',
-          generateInstanceSecret(),
-          now,
-        ))
+  const instanceSecret = configured.instanceSecret
+  if (!instanceSecret) throw new MissingInstanceSecretError()
   validateInstanceSecret(instanceSecret)
   const [authSecret, connectorCredentialsSecret, downloadResourceRefSecret] = await Promise.all([
     derivedSecret(instanceSecret, 'better-auth'),

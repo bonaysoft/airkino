@@ -38,11 +38,17 @@ Feature: Instance
     When the next request comes in
     Then it uses them, without a redeploy
 
-  @instance/secret-generated @unit
-  Scenario: An instance runs without any secret configured
-    Given an instance deployed without a secret of its own
-    When it first needs a secret
-    Then it makes one once and keeps it, and every request derives the same independent secret for each purpose from it
+  @instance/secret-required @unit
+  Scenario: An instance runs only on the secret its deploy set
+    Given an instance whose Worker carries no CRYPTO_SECRET
+    When it answers an API request
+    Then the request fails with an error that names CRYPTO_SECRET, instead of the instance making a secret of its own
+
+  @instance/secret-per-purpose @unit
+  Scenario: Every purpose derives its own secret from the one the deploy set
+    Given an instance whose Worker carries CRYPTO_SECRET
+    When it answers requests
+    Then the session, credential and download-reference secrets are each derived from it, differ from each other, and stay the same from one request to the next
 
   @instance/overview-marks-missing-setup @web
   Scenario: The overview shows each service's state and leads to setup for a missing one

@@ -173,11 +173,10 @@ export async function resolveRuntimeEnv(env: RawEnv, requestOrigin?: string): Pr
   const runtime = await resolveRuntime(
     { siteSettingsRepo: createSiteSettingsRepo(createDb(env)) },
     {
-      instanceSecret: env.INSTANCE_SECRET?.trim() || undefined,
+      instanceSecret: env.CRYPTO_SECRET?.trim() || undefined,
       siteOrigin: env.PUBLIC_APP_ORIGIN?.trim() || undefined,
     },
     requestOrigin,
-    Date.now(),
   )
   return {
     ...env,

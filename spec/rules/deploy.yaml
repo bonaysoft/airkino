@@ -8,9 +8,30 @@
 - id: app/deploy-creates-missing-resources
   level: error
   source: adr:0029
-  message: pnpm run deploy creates the resources wrangler.toml names before it applies migrations.
+  message: pnpm run deploy creates the resources wrangler.toml names before it applies migrations, then publishes the Worker.
   scope: {include: ["package.json"]}
-  check: {engine: grep, pattern: "\"deploy\": \"[^\"]*ensure-cloudflare-resources\\.mjs && pnpm db:migrate:remote && wrangler deploy\"", require: true}
+  check: {engine: grep, pattern: "\"deploy\": \"[^\"]*ensure-cloudflare-resources\\.mjs && pnpm db:migrate:remote && node scripts/deploy-worker\\.mjs\"", require: true}
+
+- id: app/the-instance-secret-is-a-worker-secret
+  level: error
+  source: adr:0031
+  message: The deploy carries the instance secret into the version it publishes as the Worker secret CRYPTO_SECRET, and deletes the copy an older instance kept in D1 only once that version is live.
+  scope: {include: ["scripts/deploy-worker.mjs"]}
+  check: {engine: grep, pattern: "--secrets-file", require: true}
+
+- id: app/deploy-leaves-no-instance-secret-in-d1
+  level: error
+  source: adr:0031
+  message: The instance secret is kept in the Worker, never written into D1 by the deploy; the copy an older instance kept there is only read and then deleted.
+  scope: {include: ["scripts/deploy-worker.mjs"]}
+  check: {engine: grep, pattern: "INSERT INTO site_settings"}
+
+- id: app/one-maker-of-the-instance-secret
+  level: error
+  source: adr:0031
+  message: Only the deploy makes the instance secret; the runtime refuses to serve without CRYPTO_SECRET instead of generating or storing one of its own.
+  scope: {include: ["server/**"]}
+  check: {engine: grep, pattern: "generateInstanceSecret|getOrInsert\\(\\s*'instance_secret'"}
 
 - id: app/wrangler-config-has-no-account-ids
   level: error
