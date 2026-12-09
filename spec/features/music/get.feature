@@ -25,6 +25,13 @@ Feature: Getting music
     And the album, its artist and its songs are listed in Music → Library and play from the storage
     And the request is completed
 
+  @music/get/track-by-number-only @unit
+  Scenario: A file is placed on a numbered track only when it carries no name of its own
+    Given an album in the library whose tracks are known
+    When an audio file named after another song is filed into it
+    Then it is kept under its own name, not placed on the track its number points at
+    And a file that carries only a number, such as 03.flac or Track 03.mp3, is placed on that track
+
   @music/get/song-requested @unit
   Scenario: A song is got by requesting its MusicBrainz recording
     Given a song on MusicBrainz, found by search, on an album page or in a synced playlist

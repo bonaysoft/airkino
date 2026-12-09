@@ -153,6 +153,30 @@ describe('book index', () => {
     expect(await book.acquisition.archiveSubject(deps, download(null, 'tmdb:movie:1'))).toBeNull()
   })
 
+  it('files only the downloaded files that name the book [spec: books/file-names-the-book]', async () => {
+    const { rows, file } = fakeDeps()
+    expect(await file(archived())).toBe(true)
+    expect(
+      await file(
+        archived({
+          category: 'media:audiobook',
+          objectKey: 'Audiobooks/Jane Austen/Pride and Prejudice (1853)/Austen, Jane -- Emma -- Disc 01 of 13.mp3',
+          fileName: 'Austen, Jane -- Emma -- Disc 01 of 13.mp3',
+          contentType: 'audio/mpeg',
+        }),
+      ),
+    ).toBe(false)
+    expect(
+      await file(
+        archived({
+          objectKey: 'Ebooks/余华/活着 (2012)/Dungeon Crawler Carl by Matt Dinniman.epub',
+          fileName: 'Dungeon Crawler Carl by Matt Dinniman.epub',
+        }),
+      ),
+    ).toBe(false)
+    expect(rows).toHaveLength(1)
+  })
+
   it('searches for the asked-for format, and names its folder though the catalog cannot keep the book', async () => {
     const { deps } = fakeDeps()
     const request = { mediaKey: BOOK_KEY } as Parameters<typeof book.acquisition.searchPlan>[1]

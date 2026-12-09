@@ -1,6 +1,7 @@
 import type { BookFormat, StorageScanFileGuess } from '@shared/types/library'
 import type { StorageDirectories } from '@shared/types/storage'
 import { readTrackPosition, readTrackTitle } from './music-file'
+import { normalizeTitle } from './scan-match'
 import {
   extensionOf,
   fileNameOf,
@@ -39,6 +40,36 @@ export function placeBookFile(path: string, requested: BookFormat): BookFilePlac
     partNumber: readPartNumber(path),
     title: readPartTitle(fileName),
   }
+}
+
+export function bookFileNamesItsFolders(path: string, requested: BookFormat): boolean {
+  if (requested === 'ebook') return namesItsFolders(path, [stemOf(fileNameOf(path))])
+  return namesItsFolders(path, titleParts(fileNameOf(path)))
+}
+
+const POSITION_ONLY = /^(?:(?:track|disc|disk|cd|part|pt|chapter|ch)?\d{1,4}(?:of\d{1,4})?|第\d{1,4}[章回集节部卷])$/u
+
+function namesItsFolders(path: string, names: readonly string[]): boolean {
+  const wanted = names
+    .map((name) => normalizeTitle(name))
+    .filter((name) => name.length > 0 && !POSITION_ONLY.test(name.replaceAll(' ', '')))
+  if (wanted.length === 0) return true
+  const folders = foldersBelow(path, '')
+    .slice(-2)
+    .map((folder) => normalizeTitle(readNamedTitle(folder).title))
+  return wanted.some((name) => folders.some((folder) => namesFolder(name, folder)))
+}
+
+function namesFolder(name: string, folder: string): boolean {
+  if (!folder) return false
+  if (name === folder) return true
+  return Math.min(name.length, folder.length) >= 4 && (name.includes(folder) || folder.includes(name))
+}
+
+function titleParts(fileName: string): string[] {
+  const name = stemOf(fileName)
+  const parts = name.split(/\s+(?:--|—|–)\s+/u).map((part) => part.trim())
+  return parts.length > 1 ? parts : []
 }
 
 export function readPartNumber(path: string): number | null {

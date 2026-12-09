@@ -110,15 +110,16 @@ export function placeAudioFile(path: string, tracks: readonly AlbumTrack[]): Mus
           })
         : undefined))
     : undefined
-  const byNumber = position
-    ? tracks.find(
-        (track) =>
-          track.trackNumber === position.trackNumber &&
-          (position.discNumber === null
-            ? discs.size === 1 || track.discNumber === 1
-            : track.discNumber === position.discNumber),
-      )
-    : undefined
+  const byNumber =
+    position && !namesATrack(title)
+      ? tracks.find(
+          (track) =>
+            track.trackNumber === position.trackNumber &&
+            (position.discNumber === null
+              ? discs.size === 1 || track.discNumber === 1
+              : track.discNumber === position.discNumber),
+        )
+      : undefined
   const track = byTitle ?? byNumber
   const format = audioFormat(fileName)
   if (track) {
@@ -147,6 +148,13 @@ function normalize(value: string): string {
     .toLowerCase()
     .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
     .replace(/[\p{P}\p{S}\s]+/gu, '')
+}
+
+const POSITION_ONLY = /^(?:track)?\d{1,4}$/u
+
+function namesATrack(title: string): boolean {
+  const name = normalize(title)
+  return name.length > 0 && !POSITION_ONLY.test(name)
 }
 
 const DISC_FOLDER = /^(?:cd|disc|disk)[\s._-]*\d{1,2}$/iu

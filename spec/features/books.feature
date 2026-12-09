@@ -100,6 +100,13 @@ Feature: Books
     And once a format arrives the request is done, and the format still missing is looked for until a month after
     And each format's files are filed under Ebooks or Audiobooks/Author/Title (Year)
 
+  @books/file-names-the-book @unit
+  Scenario: A file is filed with the book it names, and not with the one it was downloaded for
+    Given a book the library is filing a download of
+    When the download holds files named after another book, such as the discs of three novels in one release
+    Then only the files that name that book are filed with it, and the others are left out
+    And a part named only by its number or chapter is filed with the book whose folder it is in
+
   @books/discover-rails-and-grid @web
   Scenario: Discover shows book charts as rails, and becomes a grid once a chart, subject or language is chosen
     Given a member on the Books Discover tab

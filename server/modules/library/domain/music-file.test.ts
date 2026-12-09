@@ -74,16 +74,26 @@ describe('placeAudioFile [spec: music/get/album-filed]', () => {
     })
   })
 
-  it('matches by number when the name is not a listed title', () => {
+  it('places a named file by its title, never by the number in its name [spec: music/get/track-by-number-only]', () => {
     expect(placeAudioFile('03 - Subterranean Homesick Alien (Remastered).mp3', okComputer).recordingKey).toBe(
       'musicbrainz:recording:c',
     )
-    expect(placeAudioFile('01 track one.flac', okComputer).title).toBe('Airbag')
+    expect(placeAudioFile('01 track one.flac', okComputer)).toMatchObject({
+      trackNumber: 1,
+      title: 'track one',
+      recordingKey: null,
+    })
+    expect(placeAudioFile('CD2/01 Something.flac', twoDiscs)).toMatchObject({
+      discNumber: 2,
+      trackNumber: 1,
+      title: 'Something',
+      recordingKey: null,
+    })
   })
 
-  it('places a disc folder on its disc', () => {
-    expect(placeAudioFile('CD2/01 Something.flac', twoDiscs).title).toBe('Uno')
-    expect(placeAudioFile('01 Something.flac', twoDiscs).title).toBe('One')
+  it('places a file named only by its number on that track', () => {
+    expect(placeAudioFile('01.flac', twoDiscs).title).toBe('One')
+    expect(placeAudioFile('Track 03.mp3', okComputer).title).toBe('Subterranean Homesick Alien')
   })
 
   it('keeps an unmatched file under its own name and number', () => {
