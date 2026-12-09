@@ -1,7 +1,9 @@
+import { foldHanScript } from './han-script'
+
 const BRACKETED = /\s*[([（【][^)\]）】]*[)\]）】]/gu
 
 export function musicNameKey(name: string): string {
-  return name
+  return foldHanScript(name)
     .normalize('NFKC')
     .toLowerCase()
     .replace(BRACKETED, '')

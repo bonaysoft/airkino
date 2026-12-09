@@ -73,7 +73,7 @@ Feature: Library
   Scenario: A scan identifies albums and books by their folder and file names
     Given a storage with albums laid out as "Artist/Album/track" or "Artist - Album (Year)/track", and books named "Title - Author", by title alone, or with an ISBN
     When an administrator scans the storage
-    Then an album is filed when the catalog has one of that title by that artist, and each track takes its place on it
+    Then an album is filed when the catalog has one of that title by that artist, whether the two are written in simplified or traditional Chinese, and each track takes its place on it
     And a book is filed by its ISBN, or by its title with its author, and the audio files of an audiobook folder are one book
     And a file its names do not settle is kept unidentified with the title and artist or author they give
 
