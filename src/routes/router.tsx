@@ -23,7 +23,6 @@ import { FilmsLibraryPage } from '@/routes/films-library'
 import { FilmsSavedPage } from '@/routes/films-saved'
 import { HomePage } from '@/routes/home'
 import { IndexersPage } from '@/routes/indexers'
-import { MusicCollectionDetailPage } from '@/routes/library-music'
 import { MediaSourcesPage } from '@/routes/media-sources'
 import { MusicLibraryPage, MusicSavedPage } from '@/routes/music'
 import { MusicAlbumAddress, MusicArtistAddress, MusicEditionAddress, MusicSongAddress } from '@/routes/music-addresses'
@@ -198,23 +197,19 @@ export const appRoutes: RouteObject[] = [
           },
           {
             path: 'library/music',
-            element: <Navigate to="/music/saved?view=playlists" replace />,
+            element: <Navigate to="/music/saved" replace />,
           },
           {
             path: 'library/music/playlists',
-            element: <Navigate to="/music/saved?view=playlists" replace />,
+            element: <Navigate to="/playlists" replace />,
           },
           {
             path: 'library/music/playlists/:collectionId',
-            element: <MusicCollectionDetailPage />,
+            element: <PlaylistRedirect />,
           },
           {
             path: 'library/music/albums',
             element: <Navigate to="/music/saved" replace />,
-          },
-          {
-            path: 'library/music/albums/:collectionId',
-            element: <MusicCollectionDetailPage />,
           },
           {
             path: 'collections/tmdb/:tmdbId',
@@ -369,6 +364,11 @@ export const appRoutes: RouteObject[] = [
 ]
 
 export const router = createBrowserRouter(appRoutes)
+
+function PlaylistRedirect() {
+  const { collectionId = '' } = useParams()
+  return <Navigate to={`/playlists/${encodeURIComponent(collectionId)}`} replace />
+}
 
 function SeasonRedirect() {
   const { id, seasonNumber } = useParams()

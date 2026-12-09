@@ -3,10 +3,11 @@ Feature: Synced playlists
   are matched to MusicBrainz, and a matched song can be requested and filed in the library.
 
   @music/playlists/synced @web
-  Scenario: Playlists synced from NetEase are in Music → Saved
+  Scenario: Playlists synced from NetEase are in Mine → Playlists
     Given a member whose NetEase playlists are synced
-    When they open Saved → Playlists
-    Then each playlist is listed with its song count and owner, and opens its track list
+    When they open Playlists
+    Then each playlist is listed with its song count and owner, and opens its tracks
+    And it says which platform it comes from and when it last synced
 
   @music/playlists/linked-by-public-profile @unit
   Scenario: A member links a music service by their public profile, never by signing in

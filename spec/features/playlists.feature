@@ -45,6 +45,14 @@ Feature: Playlists
     And dragging an entry, or moving it with the keyboard, changes its place
     And removing an entry takes it out of the playlist
 
+  @playlists/songs-play @web
+  Scenario: A playlist of songs plays all, shuffles, reorders and removes
+    Given a member's playlist of songs the library has
+    When they open it
+    Then Play all plays them in order in the player, and Shuffle plays them in a random order
+    And each entry opens its song's page
+    And dragging an entry changes its place, and removing one takes it out of the playlist
+
   @playlists/add-from-title @web
   Scenario: A title in the library can be added to a playlist from its page
     Given a film or series in the library

@@ -14,7 +14,6 @@ import type {
   LibraryMediaPage,
   LibraryPageInput,
   LibraryStateItem,
-  MusicCollectionSummary,
   MusicFavoriteTrackInput,
 } from '@shared/types/shelf'
 import type { MusicAutomaticRequestsResult } from '@shared/types/subscriptions'
@@ -83,13 +82,6 @@ export async function removeLibraryResource(input: LibraryResourceInput) {
   )
 }
 
-export function listMusicCollections(page: number) {
-  return apiRequest<Paged<MusicCollectionSummary>>(
-    `/api/library/music/collections${query({ page, pageSize: 50 })}`,
-    'Failed to load music collections.',
-  )
-}
-
 export async function listSavedWorks(kind: 'music' | 'book'): Promise<LibraryMediaItem[]> {
   const saved: LibraryMediaItem[] = []
   for (let page = 1; ; page += 1) {
@@ -101,12 +93,6 @@ export async function listSavedWorks(kind: 'music' | 'book'): Promise<LibraryMed
 
 export async function getMusicCollection(id: string) {
   return apiRequest<MusicCollectionDetails>(`/api/library/music/collections/${id}`, 'Failed to load music collection.')
-}
-
-export async function removeMusicCollection(id: string) {
-  return apiRequest<void>(`/api/library/music/collections/${id}`, 'Failed to remove music collection.', {
-    method: 'DELETE',
-  })
 }
 
 export async function enablePlaylistRequests(id: string) {

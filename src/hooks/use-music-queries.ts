@@ -15,7 +15,6 @@ import {
   listLibraryAlbums,
   listLibraryArtists,
   listLibraryTracks,
-  listMusicCollections,
   listSavedWorks,
   nextPage,
   RECORDING_KEYS_PER_PAGE,
@@ -107,13 +106,6 @@ export function useMusicSourceItem(source: MusicIdSource, type: MusicIdType, id:
 
 export function albumKeyOf(album: Pick<MusicAlbumDetails, 'releaseGroupMbid'>): string {
   return `musicbrainz:release-group:${album.releaseGroupMbid}`
-}
-
-export function useImportedPlaylists() {
-  return useQuery({
-    queryKey: queryKeys.music.library('playlist'),
-    queryFn: () => apiEveryPage(listMusicCollections),
-  })
 }
 
 export function useSavedAlbums() {

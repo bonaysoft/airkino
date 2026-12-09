@@ -1,6 +1,5 @@
 import type { LibraryAlbum, LibraryArtist, LibraryTrack } from '@shared/types/library'
 import type { RequestSummary } from '@shared/types/requests'
-import type { MusicCollectionSummary, MusicLibraryTrack } from '@shared/types/shelf'
 import type { Subscription } from '@shared/types/subscriptions'
 import type { MusicCollectionDetails } from '@shared/types/views'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
@@ -133,24 +132,6 @@ function favorites(tracks: MusicCollectionDetails['tracks']): MusicCollectionDet
     tracks,
     automaticRequests: { enabled: false, checkedAt: null },
   }
-}
-
-function collection(overrides: Partial<MusicCollectionSummary> & Pick<MusicCollectionSummary, 'id' | 'title'>) {
-  return {
-    kind: 'playlist',
-    provider: 'netease',
-    externalId: overrides.id,
-    description: null,
-    coverUrl: null,
-    ownerName: 'saltbo',
-    trackCount: 12,
-    libraryAddedAt: '2026-12-01T00:00:00.000Z',
-    remoteUpdatedAt: null,
-    lastSyncedAt: null,
-    createdAt: '2026-12-01T00:00:00.000Z',
-    updatedAt: '2026-12-01T00:00:00.000Z',
-    ...overrides,
-  } as MusicCollectionSummary
 }
 
 const played: string[] = []
@@ -646,180 +627,6 @@ describe('Music', () => {
       'href',
       '/music/artists/9055fca5-69bc-4d47-b569-ab2012a19565',
     )
-  })
-
-  it('lists playlists synced from Netease in Saved [spec: music/playlists/synced]', async () => {
-    serveLibrary()
-    const { router } = renderApp('/music/saved?view=playlists', { role: 'user' })
-    server.use(
-      http.get('/api/library/music/collections', ({ request }) =>
-        HttpResponse.json(
-          paged({
-            items: new URL(request.url).searchParams.has('kind')
-              ? []
-              : [collection({ id: 'np-1', title: '跑步歌单', trackCount: 30 })],
-          }),
-        ),
-      ),
-    )
-
-    const lists = await screen.findByRole('region', { name: 'Playlists' })
-    const link = (await within(lists).findAllByRole('link', { name: '跑步歌单' }))[0]
-    expect(link).toHaveAttribute('href', '/library/music/playlists/np-1')
-    expect(within(lists).getByText('30 songs · saltbo')).toBeInTheDocument()
-
-    server.use(http.get('/api/playlists', () => HttpResponse.json(pageOf([]))))
-    await act(() => router.navigate('/playlists?kind=music'))
-    const mine = await screen.findByRole('region', { name: 'Playlists' })
-    expect(await within(mine).findByRole('link', { name: /跑步歌单/ })).toHaveAttribute(
-      'href',
-      '/library/music/playlists/np-1',
-    )
-  })
-
-  it('marks a playlist song that is not on MusicBrainz, offers a matched one Get it and shows where a request stands [spec: music/playlists/unmatched-shown]', async () => {
-    serveLibrary()
-    const song = (
-      id: string,
-      title: string,
-      musicbrainz: MusicLibraryTrack['musicbrainz'],
-      request: MusicLibraryTrack['request'] = null,
-    ): MusicLibraryTrack => ({
-      id,
-      provider: 'netease',
-      externalId: id,
-      mediaKey: `netease:track:${id}`,
-      title,
-      artists: ['Radiohead'],
-      release: null,
-      coverUrl: null,
-      durationMs: 383_000,
-      isrcs: [],
-      musicbrainz,
-      downloadStatus: 'available',
-      downloadReason: null,
-      downloadProviderCode: '200',
-      downloadCheckedAt: null,
-      position: Number(id),
-      addedAt: null,
-      held: false,
-      request,
-    })
-    const matched = (mbid: string) => ({
-      status: 'matched' as const,
-      recordingKey: `musicbrainz:recording:${mbid}`,
-      albumKey: 'musicbrainz:release-group:g',
-    })
-    const asked: unknown[] = []
-    renderApp('/library/music/playlists/np-1', { role: 'user' })
-    server.use(
-      http.get('/api/library/music/collections/np-1', () =>
-        HttpResponse.json({
-          ...collection({ id: 'np-1', title: '跑步歌单', trackCount: 3 }),
-          automaticRequests: { enabled: false, checkedAt: null },
-          tracks: [
-            song('1', 'Paranoid Android', matched('r1')),
-            song('2', '无人知晓', { status: 'not_found', recordingKey: null, albumKey: null }),
-            song('3', 'Airbag', matched('r3'), { id: 'req-3', stage: 'downloading' }),
-          ],
-        }),
-      ),
-      http.get('/api/connectors', () =>
-        HttpResponse.json({
-          items: [
-            { id: 'c1', kind: 'netease', enabled: true, status: 'connected', capabilities: ['music.tracks.download'] },
-          ],
-        }),
-      ),
-      http.post('/api/requests', async ({ request }) => {
-        asked.push(await request.json())
-        return HttpResponse.json({ id: 'r1' }, { status: 201 })
-      }),
-    )
-
-    expect(await screen.findByText('Not on MusicBrainz')).toBeInTheDocument()
-    const getButtons = screen.getAllByRole('button', { name: 'Request' })
-    expect(getButtons).toHaveLength(1)
-    expect(screen.getByText('Arriving')).toBeInTheDocument()
-    fireEvent.click(getButtons[0])
-    await waitFor(() => expect(asked).toEqual([{ mediaKey: 'musicbrainz:recording:r1' }]))
-  })
-
-  it('downloads a playlist song through the music source, and says when the administrator has not set one up [spec: music/get/playlist-song-from-source]', async () => {
-    serveLibrary()
-    const asked: unknown[] = []
-    let configured = true
-    renderApp('/library/music/playlists/np-1', { role: 'user' })
-    server.use(
-      http.get('/api/library/music/collections/np-1', () =>
-        HttpResponse.json({
-          ...collection({ id: 'np-1', title: '跑步歌单', trackCount: 1 }),
-          automaticRequests: { enabled: false, checkedAt: null },
-          tracks: [
-            {
-              id: '1',
-              provider: 'netease',
-              externalId: '1',
-              mediaKey: 'netease:track:1',
-              title: 'Paranoid Android',
-              artists: ['Radiohead'],
-              release: null,
-              coverUrl: null,
-              durationMs: 383_000,
-              isrcs: [],
-              musicbrainz: { status: 'matched', recordingKey: 'musicbrainz:recording:r1', albumKey: null },
-              downloadStatus: 'available',
-              downloadReason: null,
-              downloadProviderCode: '200',
-              downloadCheckedAt: null,
-              position: 1,
-              addedAt: null,
-              held: false,
-              request: null,
-            } satisfies MusicLibraryTrack,
-          ],
-        }),
-      ),
-      http.get('/api/connectors', () =>
-        HttpResponse.json({
-          items: [
-            { id: 'c1', kind: 'netease', enabled: true, status: 'connected', capabilities: ['music.tracks.download'] },
-          ],
-        }),
-      ),
-      http.post('/api/downloads', async ({ request }) => {
-        asked.push(await request.json())
-        if (configured) {
-          return HttpResponse.json(
-            { id: 'local-1', kind: 'file', href: '/api/downloads/local-1/content', filename: 'a.mp3', links: {} },
-            { status: 201 },
-          )
-        }
-        return HttpResponse.json(
-          {
-            type: 'https://app.test/problems/music-source-not-configured',
-            title: 'No music source is set up',
-            status: 409,
-            detail: 'No music source is set up for netease.',
-          },
-          { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
-        )
-      }),
-    )
-
-    const download = await screen.findByRole('button', { name: 'Download locally' })
-    fireEvent.click(download)
-    await waitFor(() => expect(asked).toEqual([{ resourceRef: 'music-track:netease:track:1' }]))
-
-    configured = false
-    await waitFor(() => expect(download).toBeEnabled())
-    fireEvent.click(download)
-    expect(
-      await screen.findByText(
-        "The administrator hasn't set up a music source for this service yet, so it can't be downloaded.",
-      ),
-    ).toBeInTheDocument()
-    expect(screen.queryByText(/netease\./)).not.toBeInTheDocument()
   })
 
   it('says how far the request for an album has come', async () => {
@@ -1567,48 +1374,6 @@ describe('Music addresses', () => {
 
     await act(() => router.navigate(`/music/artists/${RADIOHEAD_ID}`))
     expect(await screen.findByRole('heading', { level: 1, name: 'Radiohead' })).toBeInTheDocument()
-  })
-
-  it('links a synced playlist song MusicBrainz knows to its page [spec: music/discover/one-address]', async () => {
-    serveLibrary()
-    const song = (id: string, title: string, recordingKey: string | null): MusicLibraryTrack => ({
-      id,
-      provider: 'netease',
-      externalId: id,
-      mediaKey: `netease:track:${id}`,
-      title,
-      artists: ['Radiohead'],
-      release: null,
-      coverUrl: null,
-      durationMs: 383_000,
-      isrcs: [],
-      musicbrainz: recordingKey
-        ? { status: 'matched', recordingKey, albumKey: okKey }
-        : { status: 'not_found', recordingKey: null, albumKey: null },
-      downloadStatus: 'available',
-      downloadReason: null,
-      downloadProviderCode: '200',
-      downloadCheckedAt: null,
-      position: Number(id),
-      addedAt: null,
-      held: false,
-      request: null,
-    })
-    server.use(
-      http.get('/api/library/music/collections/np-1', () =>
-        HttpResponse.json({
-          ...collection({ id: 'np-1', title: 'Running', trackCount: 2 }),
-          automaticRequests: { enabled: false, checkedAt: null },
-          tracks: [song('1', 'Paranoid Android', paranoidKey), song('2', 'Unknown Demo', null)],
-        }),
-      ),
-    )
-    renderApp('/library/music/playlists/np-1', { role: 'user' })
-    expect(await screen.findByRole('link', { name: 'Paranoid Android' })).toHaveAttribute(
-      'href',
-      `/music/songs/${PARANOID}`,
-    )
-    expect(screen.getByText('Unknown Demo').closest('a')).toBeNull()
   })
 
   it("opens music MusicBrainz does not know yet by its service's id [spec: music/discover/not-yet-in-musicbrainz]", async () => {

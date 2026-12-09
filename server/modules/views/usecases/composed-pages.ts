@@ -2,46 +2,22 @@ import type { MusicLibraryLinks, SongRecord } from '@server/modules/library'
 import type { RequestRecord } from '@server/modules/requests'
 import { requestStage } from '@server/modules/requests'
 import {
-  deleteSongList,
   type ListSource,
   likedSongsListId,
-  listSongLists,
   readMusicLibraryState,
   readSongList,
   type SongFetchState,
   songListSummary,
   songListTrack,
 } from '@server/modules/shelf'
-import {
-  getSubscription,
-  listSyncedPlaylists,
-  type SyncedPlaylist,
-  syncedPlaylistOfList,
-} from '@server/modules/subscriptions'
+import { getSubscription, type SyncedPlaylist, syncedPlaylistOfList } from '@server/modules/subscriptions'
 import { parseMusicBrainzArtistKey } from '@shared/media-key'
 import type { LibraryBook } from '@shared/types/library'
 import type { MusicTrackRequest } from '@shared/types/requests'
-import type { MusicCollectionSummary } from '@shared/types/shelf'
 import type { MusicCollectionDetails } from '@shared/types/views'
 import type { Deps } from './deps'
 
 const iso = (at: number | null) => (at === null ? null : new Date(at).toISOString())
-
-export async function listMusicCollections(deps: Deps, userId: string): Promise<MusicCollectionSummary[]> {
-  const [lists, playlists, likedId] = await Promise.all([
-    listSongLists(deps, userId),
-    listSyncedPlaylists(deps, userId),
-    likedSongsListId(userId),
-  ])
-  const byList = new Map(
-    playlists.flatMap((playlist) => (playlist.subscription.listId ? [[playlist.subscription.listId, playlist]] : [])),
-  )
-  return lists.flatMap((list) => {
-    const playlist = byList.get(list.id) ?? null
-    if (!playlist && list.id !== likedId) return []
-    return [songListSummary(list, list.songCount, sourceOf(playlist))]
-  })
-}
 
 export async function getMusicCollection(
   deps: Deps,
@@ -82,14 +58,6 @@ export async function getMusicCollection(
 
 export async function getFavoriteSongs(deps: Deps, userId: string): Promise<MusicCollectionDetails | null> {
   return getMusicCollection(deps, userId, await likedSongsListId(userId))
-}
-
-export async function removeMusicCollection(deps: Deps, userId: string, id: string): Promise<boolean> {
-  const list = await deps.songListsRepo.get(userId, id)
-  if (!list) return false
-  const playlist = await deps.subscriptionsRepo.findByList(id)
-  if (playlist) await deps.subscriptionsRepo.remove(playlist.id)
-  return deleteSongList(deps, userId, id)
 }
 
 function sourceOf(playlist: SyncedPlaylist | null): ListSource | null {
