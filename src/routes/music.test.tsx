@@ -434,6 +434,14 @@ describe('Music', () => {
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Now playing' })).toBeNull())
   })
 
+  it('sends a saved playlists address to Mine → Playlists [spec: music/playlists/synced]', async () => {
+    serveLibrary()
+    server.use(http.get('/api/playlists', () => HttpResponse.json(pageOf([]))))
+    const { router } = renderApp('/music/saved?view=playlists', { role: 'user' })
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/playlists'))
+  })
+
   it('lists a liked song in Saved and plays it from there [spec: music/library/liked-songs]', async () => {
     const { likes } = serveLibrary()
     server.use(
