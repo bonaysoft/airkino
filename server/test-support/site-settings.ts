@@ -7,6 +7,7 @@ export function registrationWith(
 ): CloudRegistration {
   return {
     instanceId: 'ins_test',
+    rules: null,
     license: license && { id: 'lic_test', edition: 'pro', status: 'active', entitlements: [], limits: {}, ...license },
     account: null,
     services: [],

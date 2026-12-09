@@ -104,6 +104,7 @@ function setup(options: { mailer?: boolean; pro?: boolean; members?: MemberRecor
       : {
           cloud_registration: {
             instanceId: 'ins_1',
+            rules: null,
             license: proLicense,
             account: null,
             services: [],

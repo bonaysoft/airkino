@@ -118,6 +118,7 @@ export interface CloudSync {
   services: CloudService[]
   links: CloudLinks | null
   license: CloudLicense | null
+  rules: { certificate: string; refreshAfter: string } | null
 }
 
 export interface CloudClaim {
@@ -215,6 +216,7 @@ export interface ReleaseCatalog {
 
 export interface Platform {
   siteSettings: SiteSettings
+  licenseRulesKey?: string
   siteSettingsRepo: SiteSettingsRepo
   secretSealer: SecretSealer
   jobsRepo: JobsRepo

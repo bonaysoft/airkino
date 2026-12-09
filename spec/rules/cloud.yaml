@@ -18,3 +18,17 @@
   message: No deployment sets the cloud's or AirMeta's origin; only tests and the e2e stack stand them in.
   scope: {include: ["wrangler.toml", "wrangler.json", "wrangler.jsonc", ".dev.vars.example", ".github/workflows/**"]}
   check: {engine: grep, pattern: "CLOUD_ORIGIN|AIRMETA_ORIGIN"}
+
+- id: app/rules-are-verified
+  level: error
+  source: adr:0033
+  message: The rules an instance enforces are read from a document it verified, never from the sync response as it arrived.
+  scope: {include: ["server/modules/platform/usecases/editions.ts"]}
+  check: {engine: grep, pattern: "verifyRules\\(", require: true}
+
+- id: app/rules-key-is-pinned
+  level: error
+  source: adr:0033
+  message: The key rules are verified with is a constant in the build, so a rewritten response cannot name its own.
+  scope: {include: ["server/modules/platform/usecases/license-rules.ts"]}
+  check: {engine: grep, pattern: "(?m)^export const PINNED_RULES_KEY = '[A-Za-z0-9_-]+'$", require: true}

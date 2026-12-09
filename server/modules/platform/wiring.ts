@@ -18,11 +18,13 @@ export function createPlatform(
   jobQueue: JobQueue,
   live?: LiveEventsGateway,
   releases?: ReleaseCatalog,
+  licenseRulesKey?: string,
 ): Platform {
   const siteSettingsRepo = createSiteSettingsRepo(db)
   const secretSealer = createSecretSealer(credentialsSecret)
   return {
     siteSettings: createSiteSettings(siteSettingsRepo, secretSealer),
+    licenseRulesKey,
     siteSettingsRepo,
     secretSealer,
     jobsRepo: withLiveJobs(createJobsRepo(db), live),

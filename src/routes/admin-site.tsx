@@ -1,4 +1,4 @@
-import type { EditionSummary, EditionUsageItem } from '@shared/editions'
+import { COMMUNITY_EDITION, type EditionSummary, type EditionUpgrade, type EditionUsageItem } from '@shared/editions'
 import type { InstanceSettings, InstanceSettingsPatch, InstanceVersion } from '@shared/types/platform'
 import { SYNC_FORK_DOCS_URL } from '@shared/version'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -27,8 +27,6 @@ import {
 } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
-
-const PRO_OFFER = ['proOfferLimits', 'proOfferVersions', 'proOfferTranslation', 'proOfferQuotas', 'proOfferHosted']
 
 export function AdminSitePage() {
   const { t } = useTranslation()
@@ -102,11 +100,11 @@ function maskClientId(id: string): string {
   return id.length > 12 ? `${id.slice(0, 4)}…${id.slice(-4)}` : id
 }
 
-function ProCrest() {
+function EditionCrest({ name }: { name: string }) {
   return (
     <span className="site-pro-crest inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full px-2.5 font-bold text-[11px] tracking-[0.08em]">
       <Star className="size-2.5 fill-current" aria-hidden="true" />
-      PRO
+      {name.toUpperCase()}
     </span>
   )
 }
@@ -116,7 +114,9 @@ function EditionCard({ summary, version }: { summary: EditionSummary; version?: 
   const sync = useLicenseSync()
   const [certificateOpen, setCertificateOpen] = useState(false)
   const account = summary.account
-  const isPro = summary.edition === 'pro'
+  const paid = summary.edition !== COMMUNITY_EDITION
+  const editionName = summary.editionName ?? summary.edition
+  const unlocked = summary.features.length > 0
   const certificateSha = summary.license?.certificateImageSha256 ?? null
   const { claim, clearClaim, start } = useCloudClaim(Boolean(account))
   const full = summary.usage.filter((item) => item.max !== null && item.used >= item.max).length
@@ -127,7 +127,7 @@ function EditionCard({ summary, version }: { summary: EditionSummary; version?: 
   return (
     <section
       aria-labelledby="site-edition-title"
-      className={cn('overflow-hidden rounded-2xl border border-line bg-ground-raise', isPro && 'site-edition-pro')}
+      className={cn('overflow-hidden rounded-2xl border border-line bg-ground-raise', paid && 'site-edition-pro')}
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-4 px-5 py-5 sm:px-6">
         <BrandMark className="size-12" />
@@ -139,8 +139,8 @@ function EditionCard({ summary, version }: { summary: EditionSummary; version?: 
             >
               Airtrove
             </h2>
-            {isPro ? (
-              <ProCrest />
+            {paid ? (
+              <EditionCrest name={editionName} />
             ) : (
               <span className="inline-flex h-[22px] items-center rounded-full bg-glass-hover px-2.5 font-semibold text-[11.5px] text-ink-2">
                 {t('editionCommunity')}
@@ -161,8 +161,10 @@ function EditionCard({ summary, version }: { summary: EditionSummary; version?: 
               <>
                 {t('cloudAccount')} <strong className="font-semibold text-ink-2">{account.name}</strong>
                 {' · '}
-                {isPro
-                  ? t('siteProUnlocked')
+                {paid
+                  ? unlocked
+                    ? t('siteProUnlocked')
+                    : t('siteEditionConnected', { edition: editionName })
                   : `${t('editionCommunityLead', { count: summary.usage.length })}${
                       full > 0 ? t('editionCommunityFull', { count: full }) : ''
                     }`}
@@ -170,7 +172,8 @@ function EditionCard({ summary, version }: { summary: EditionSummary; version?: 
               </>
             ) : (
               <>
-                {t('cloudAccountNotConnected')} · {isPro ? t('siteProUnlocked') : t('cloudAccountLead')}
+                {t('cloudAccountNotConnected')} ·{' '}
+                {paid ? t('siteEditionConnected', { edition: editionName }) : t('cloudAccountLead')}
               </>
             )}
           </p>
@@ -225,11 +228,11 @@ function EditionCard({ summary, version }: { summary: EditionSummary; version?: 
 
       <ul className="grid grid-cols-2 border-line border-t sm:grid-cols-3 lg:grid-cols-6">
         {summary.usage.map((item) => (
-          <UsageCell key={item.limit} item={item} unlimited={isPro} />
+          <UsageCell key={item.limit} item={item} />
         ))}
       </ul>
 
-      {isPro ? null : <ProOffer summary={summary} />}
+      {unlocked && summary.upgrades.length === 0 ? null : <EditionOffer summary={summary} />}
 
       {certificateSha && summary.license ? (
         <CertificateCardModal
@@ -245,8 +248,9 @@ function EditionCard({ summary, version }: { summary: EditionSummary; version?: 
   )
 }
 
-function UsageCell({ item, unlimited }: { item: EditionUsageItem; unlimited: boolean }) {
+function UsageCell({ item }: { item: EditionUsageItem }) {
   const { t } = useTranslation()
+  const unlimited = item.max === null
   const isFull = !unlimited && item.max !== null && item.used >= item.max
   const ratio = item.max ? Math.min(1, item.used / item.max) : 0
   const detail = item.names.join(t('listSeparator'))
@@ -289,42 +293,46 @@ function UsageCell({ item, unlimited }: { item: EditionUsageItem; unlimited: boo
   )
 }
 
-function ProOffer({ summary }: { summary: EditionSummary }) {
+function EditionOffer({ summary }: { summary: EditionSummary }) {
   const { t } = useTranslation()
   const sync = useLicenseSync()
+  if (summary.upgrades.length === 0) return null
   return (
     <section
-      aria-labelledby="pro-offer-title"
+      aria-labelledby="edition-offer-title"
       className="site-pro-band grid gap-x-8 gap-y-5 px-5 py-5 sm:px-6 lg:grid-cols-[minmax(0,1fr)_248px] lg:items-center"
     >
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2.5">
-          <ProCrest />
-          <h2 id="pro-offer-title" className="font-bold text-[16px] text-ink tracking-[-0.015em]">
-            {t('siteProOfferTitle')}
+          <Star className="size-3.5 fill-current text-pro" aria-hidden="true" />
+          <h2 id="edition-offer-title" className="font-bold text-[16px] text-ink tracking-[-0.015em]">
+            {t('editionOfferTitle')}
           </h2>
-          <span className="text-[12.5px] text-ink-3">{t('proOfferLead')}</span>
+          <span className="text-[12.5px] text-ink-3">{t('editionOfferLead')}</span>
         </div>
-        <ul className="mt-3.5 grid gap-x-6 gap-y-2 sm:grid-cols-2">
-          {PRO_OFFER.map((key) => (
-            <li key={key} className="flex items-start gap-2 text-[13px] text-ink-2 leading-snug">
-              <AdminGlyph name="check" className="mt-0.5 shrink-0 text-pro" />
-              <span>{t(key)}</span>
+        <ul className="mt-3.5 grid gap-2 sm:grid-cols-2">
+          {summary.upgrades.map((upgrade) => (
+            <li key={upgrade.key} className="rounded-xl border border-line px-3.5 py-2.5">
+              <p className="font-semibold text-[13.5px] text-ink">{upgrade.name}</p>
+              <p className="mt-0.5 text-[12px] text-ink-3 leading-snug">{upgradeLead(upgrade, t)}</p>
             </li>
           ))}
         </ul>
       </div>
       <div className="flex flex-col gap-2">
-        {summary.proPurchaseUrl ? (
-          <a
-            href={summary.proPurchaseUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex h-10 w-full items-center justify-center rounded-[10px] bg-pro px-4 font-bold text-[14px] text-pro-ink transition-opacity hover:opacity-90"
-          >
-            {t('proBuy')}
-          </a>
-        ) : null}
+        {summary.upgrades.map((upgrade) =>
+          upgrade.purchaseUrl ? (
+            <a
+              key={upgrade.key}
+              href={upgrade.purchaseUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-10 w-full items-center justify-center rounded-[10px] bg-pro px-4 font-bold text-[14px] text-pro-ink transition-opacity hover:opacity-90"
+            >
+              {t('editionBuy', { edition: upgrade.name })}
+            </a>
+          ) : null,
+        )}
         <p className="text-center text-[11.5px] text-ink-3 leading-snug">{t('proBuyHint')}</p>
         <button
           type="button"
@@ -337,6 +345,12 @@ function ProOffer({ summary }: { summary: EditionSummary }) {
       </div>
     </section>
   )
+}
+
+function upgradeLead(upgrade: EditionUpgrade, t: (key: string, options?: Record<string, unknown>) => string): string {
+  const caps = Object.entries(upgrade.quotas).filter(([, cap]) => typeof cap === 'number')
+  if (caps.length === 0) return t('editionUpgradeAllLimits')
+  return caps.map(([limit, cap]) => `${t(`editionLimit_${limit}`)} ${cap}`).join(' · ')
 }
 
 function SiteSettings({ settings }: { settings: InstanceSettings }) {

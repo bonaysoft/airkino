@@ -1,13 +1,13 @@
 import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createFakeCloud, type FakeCloud } from '../../scripts/fake-cloud/cloud'
+import { createFakeCloud, FAKE_RULES_KEY, type FakeCloud } from '../../scripts/fake-cloud/cloud'
 import { nodeKey, nodeProof } from './node-session'
 import { sessionCookie, sessionInsert } from './sessions'
 
 const ORIGIN = 'https://app.test'
 const CLOUD = 'https://cloud.test'
-const cloudAt = (origin: string) => ({ CLOUD_ORIGIN: origin })
+const cloudAt = (origin: string) => ({ CLOUD_ORIGIN: origin, LICENSE_RULES_KEY: FAKE_RULES_KEY.public })
 const ACCOUNT = { id: 'acc_1', name: 'Saltbo' }
 
 interface Harness {
@@ -55,6 +55,9 @@ async function edition(testEnv: Cloudflare.Env, cookie: string) {
   expect(response.status).toBe(200)
   return (await response.json()) as {
     edition: string
+    editionName: string | null
+    features: string[]
+    upgrades: Array<{ key: string; name: string; quotas: Record<string, number | null>; purchaseUrl: string | null }>
     license: { id: string; edition: string; syncedAt: string | null; certificateImageSha256?: string | null } | null
     usage: Array<{ limit: string; used: number; max: number | null }>
     hostedDownload: { usedBytes: number; downloadedBytes: number; uploadedBytes: number; allowanceBytes: number | null }
@@ -124,6 +127,37 @@ describe('editions (ADR 0011)', () => {
     expect(pro.usage.every((item) => item.max === null)).toBe(true)
     expect((await addNode(h.env, cookie)).status).toBe(201)
     expect(h.cloud.attachmentRequests).toHaveLength(0)
+  })
+
+  it('shows a Plus instance the caps Plus sets, refuses a Pro feature and offers Pro alone [spec: editions/plus-from-sync]', async () => {
+    const h = withCloud()
+    const { cookie } = await createUser('admin')
+    const { instanceId } = await sync(h.env, cookie)
+
+    h.cloud.grant(instanceId, [], { edition: 'plus' })
+    await sync(h.env, cookie)
+
+    const plus = await edition(h.env, cookie)
+    expect(plus.edition).toBe('plus')
+    expect(plus.editionName).toBe('Plus')
+    expect(plus.features).toEqual([])
+    expect(Object.fromEntries(plus.usage.map((item) => [item.limit, item.max]))).toEqual({
+      storages: 3,
+      downloadNodes: 2,
+      members: 15,
+      indexers: 3,
+      notificationChannels: 3,
+      listLinks: 5,
+    })
+    expect(plus.upgrades.map((upgrade) => upgrade.key)).toEqual(['pro'])
+
+    const invited = await apiFetch(h.env, '/api/invitations', {
+      method: 'POST',
+      cookie,
+      body: JSON.stringify({ name: 'Mama', email: 'mama@app.test' }),
+    })
+    expect(invited.status).toBe(403)
+    expect(await invited.json()).toMatchObject({ feature: 'emailInvites', edition: 'pro' })
   })
 
   it('connects the instance to an account with a claim the administrator approves in the cloud [spec: downloads/hosted/already-connected]', async () => {

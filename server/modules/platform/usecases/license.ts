@@ -86,7 +86,7 @@ export async function syncLicense(deps: LicenseDeps, now = Date.now()): Promise<
   const synced = await withRegistration(deps, licensing, key, registration, now, () =>
     licensing.cloud.sync(key, { instanceUrl: licensing.instanceUrl, version: licensing.version }),
   )
-  await saveRegistration(deps, { ...synced, syncedAt: now }, now)
+  await saveRegistration(deps, { ...synced, rules: synced.rules?.certificate ?? null, syncedAt: now }, now)
   if (synced.license?.certificateImage) {
     await refreshCertificateImage(deps, key, synced.license.certificateImage, now).catch((error) => {
       console.warn(
@@ -224,6 +224,7 @@ export async function startClaim(deps: RecordingDeps, now = Date.now()): Promise
 
 const UNREGISTERED: CloudRegistration = {
   instanceId: null,
+  rules: null,
   license: null,
   account: null,
   services: [],

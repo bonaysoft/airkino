@@ -3,7 +3,7 @@ import type { InstanceSettings, InstanceSettingsPatch } from '@shared/types/plat
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
-import { editionSummary } from '@/test/edition'
+import { editionSummary, editionUpgrade } from '@/test/edition'
 import { server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
 
@@ -24,6 +24,17 @@ const pro = editionSummary({
   used: full,
   account: ACCOUNT,
   license: { id: 'lic_pro', edition: 'pro', syncedAt: new Date().toISOString() },
+})
+
+const plus = editionSummary({
+  edition: 'plus',
+  editionName: 'Plus',
+  features: [],
+  used: full,
+  account: ACCOUNT,
+  limits: { storages: 3, downloadNodes: 2, members: 15, indexers: 3, notificationChannels: 3, listLinks: 5 },
+  upgrades: [editionUpgrade('pro', 'Pro')],
+  license: { id: 'lic_plus', edition: 'plus', syncedAt: new Date().toISOString() },
 })
 
 function serveSettings(initial: InstanceSettings) {
@@ -209,17 +220,50 @@ describe('Admin › Site', () => {
     expect(within(lists).getByText('0 / 1')).toBeInTheDocument()
     expect(lists).not.toHaveAttribute('data-full')
 
-    const offer = screen.getByRole('region', { name: 'Unlock everything' })
-    expect(within(offer).getByRole('link', { name: 'Buy Pro' })).toHaveAttribute('href', 'https://cloud.test/billing')
-    expect(within(offer).getByText('Machine-translated subtitles')).toBeInTheDocument()
-    expect(within(offer).getByText(/Buy Pro for this instance in your cloud account/u)).toBeInTheDocument()
+    const offer = screen.getByRole('region', { name: 'Upgrade' })
+    expect(within(offer).getByText('No cap on any limit')).toBeInTheDocument()
+    expect(within(offer).getByRole('link', { name: 'Buy Pro' })).toHaveAttribute('href', 'https://cloud.test/buy-pro')
+    expect(within(offer).getByText(/Buy it for this instance in your cloud account/u)).toBeInTheDocument()
     expect(within(offer).queryByRole('textbox')).not.toBeInTheDocument()
 
     state.edition = pro
     fireEvent.click(within(offer).getByRole('button', { name: 'Bought it? Sync now' }))
     await screen.findByText(/Everything unlocked/u)
     expect(state.syncs).toBe(1)
-    expect(screen.queryByRole('region', { name: 'Unlock everything' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Upgrade' })).not.toBeInTheDocument()
+  })
+
+  it('offers every edition above a Community instance, each with what it allows [spec: editions/upgrade-choices]', async () => {
+    serveSettings(defaults)
+    serveEdition(
+      editionSummary({
+        used: full,
+        account: ACCOUNT,
+        upgrades: [editionUpgrade('plus', 'Plus', { storages: 3, members: 15 }), editionUpgrade('pro', 'Pro')],
+      }),
+    )
+    renderApp('/admin/site')
+
+    const offer = await screen.findByRole('region', { name: 'Upgrade' })
+    expect(within(offer).getByText('Plus')).toBeInTheDocument()
+    expect(within(offer).getByText(/Storages 3 · .*Members 15/u)).toBeInTheDocument()
+    expect(within(offer).getByRole('link', { name: 'Buy Plus' })).toHaveAttribute('href', 'https://cloud.test/buy-plus')
+    expect(within(offer).getByRole('link', { name: 'Buy Pro' })).toHaveAttribute('href', 'https://cloud.test/buy-pro')
+  })
+
+  it('shows a Plus card with its badge, caps and the one edition above it [spec: editions/upgrade-choices]', async () => {
+    serveSettings(defaults)
+    serveEdition(plus)
+    renderApp('/admin/site')
+
+    const card = await screen.findByRole('region', { name: 'Airtrove' })
+    expect(within(card).getByText('PLUS')).toBeInTheDocument()
+    expect(card).toHaveTextContent('Plus edition')
+    const storages = within(card).getByText('Storages').closest('li') as HTMLElement
+    expect(within(storages).getByText('1 / 3')).toBeInTheDocument()
+    const offer = await screen.findByRole('region', { name: 'Upgrade' })
+    expect(within(offer).queryByText('Plus')).not.toBeInTheDocument()
+    expect(within(offer).getByRole('link', { name: 'Buy Pro' })).toBeInTheDocument()
   })
 
   it('shows the Pro edition card with the PRO badge, cloud account and unlimited usage [spec: editions/license-page]', async () => {

@@ -8,7 +8,7 @@ import {
   StaleWriteError,
 } from '@server/kernel/errors'
 import { problem, type RouteEnv, requireAdminMiddleware } from '@server/kernel/http'
-import { COMMUNITY_LIMITS, PRO_REQUIRED_PROBLEM } from '@shared/editions'
+import { PRO_REQUIRED_PROBLEM } from '@shared/editions'
 import { Hono, type MiddlewareHandler } from 'hono'
 import { type AppDeps, createDeps } from './composition'
 import {
@@ -241,11 +241,11 @@ app.onError(async (error, c) => {
       c,
       403,
       PRO_REQUIRED_PROBLEM,
-      'Airtrove Pro is required',
+      'A higher edition is required',
       error.message,
       requirement.kind === 'limit'
-        ? { limit: requirement.limit, max: COMMUNITY_LIMITS[requirement.limit] }
-        : { feature: requirement.feature },
+        ? { limit: requirement.limit, max: requirement.max, edition: requirement.edition }
+        : { feature: requirement.feature, edition: requirement.edition },
     )
   }
   if (error instanceof ManagedDownloaderError) {

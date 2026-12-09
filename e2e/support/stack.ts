@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { readD1Migrations } from '@cloudflare/vitest-pool-workers'
 import { getPlatformProxy } from 'wrangler'
+import { FAKE_RULES_KEY } from '../../scripts/fake-cloud/cloud'
 import { type HeldPort, holdPort } from './held-port'
 
 const E2E_CRYPTO_SECRET = 'e2e-instance-secret-at-least-32-characters'
@@ -35,6 +36,7 @@ export async function startStack(): Promise<Stack> {
       AIRMETA_ORIGIN: outsideOrigin,
       AIRMETA_LISTING_CACHE: 'off',
       CLOUD_ORIGIN: `http://localhost:${cloud.port}`,
+      LICENSE_RULES_KEY: FAKE_RULES_KEY.public,
     })
       .map(([name, value]) => `${name}=${value}\n`)
       .join(''),
