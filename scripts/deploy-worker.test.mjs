@@ -6,6 +6,7 @@ import {
   isProductionDeploy,
   MIN_SECRET_LENGTH,
   validateSecret,
+  withHiddenBanner,
 } from './deploy-worker.mjs'
 
 const STORED = 'a-secret-d1-kept-0123456789abcdef'
@@ -55,6 +56,12 @@ describe('isProductionDeploy', () => {
     assert.equal(isProductionDeploy(undefined), true)
     assert.equal(isProductionDeploy('main'), true)
     assert.equal(isProductionDeploy('t3/instance-secret-install-script'), false)
+  })
+})
+
+describe('withHiddenBanner', () => {
+  it('hides the banner with the value wrangler reads as a boolean', () => {
+    assert.equal(withHiddenBanner().WRANGLER_HIDE_BANNER, 'true')
   })
 })
 
