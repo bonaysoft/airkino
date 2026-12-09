@@ -4,6 +4,7 @@ import type { Identity } from './index'
 import type { Mailer } from './ports'
 import { createAccounts } from './repos/accounts'
 import { createAppPasswordsRepo } from './repos/app-passwords'
+import { createUserInvitationsRepo } from './repos/invitations'
 import { createMembersRepo } from './repos/members'
 import { createUserSettingsRepo } from './repos/user-settings'
 import { createUserSettings } from './usecases/user-settings'
@@ -19,8 +20,10 @@ export function createIdentity(
   return {
     accounts: createAccounts(db, config, mailer, userSettings),
     membersRepo: createMembersRepo(db),
+    invitationsRepo: createUserInvitationsRepo(db),
     appPasswordsRepo: createAppPasswordsRepo(db),
     userSettings,
+    mailer,
   }
 }
 export { createCloudflareMailer } from './gateways/mailer'

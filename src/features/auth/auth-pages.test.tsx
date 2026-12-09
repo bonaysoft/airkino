@@ -207,6 +207,44 @@ describe('forgotten password', () => {
   })
 })
 
+describe('an invitation link', () => {
+  const expiresAt = new Date(Date.now() + 7 * 86_400_000).toISOString()
+
+  it('shows the invited address, sets the password and enters Airtrove', async () => {
+    let state: Record<string, unknown> = signedOut
+    let posted: unknown
+    server.use(
+      http.get('/auth/invitations/invite-token', () =>
+        HttpResponse.json({ memberId: 'm1', name: 'Mama', email: 'mama@example.com', expiresAt }),
+      ),
+      http.post('/auth/invitations/invite-token/password', async ({ request }) => {
+        posted = await request.json()
+        state = { ...admin, user: { ...admin.user, name: 'Mama', email: 'mama@example.com', role: 'user' } }
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    const { router } = renderApp('/join?token=invite-token', { session: () => state })
+
+    expect(await screen.findByText(/Set a password for mama@example.com/)).toBeInTheDocument()
+    await fill('New password', 'orbit-lamp-77')
+    fireEvent.click(await screen.findByRole('button', { name: 'Set password and enter' }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'))
+    expect(posted).toEqual({ password: 'orbit-lamp-77' })
+    expect(await screen.findByRole('link', { name: /Airtrove/ })).toBeInTheDocument()
+  })
+
+  it('says an expired link cannot set a password', async () => {
+    server.use(
+      http.get('/auth/invitations/spent-token', () =>
+        HttpResponse.json({ type: 'https://app.test/problems/invitation-not-found' }, { status: 404 }),
+      ),
+    )
+    renderApp('/join?token=spent-token', { session: signedOut })
+    expect(await screen.findByText(/This invitation link no longer works/)).toBeInTheDocument()
+  })
+})
+
 describe('first sign-in of a member', () => {
   it('asks for a new password and refuses the initial one', async () => {
     let state: Record<string, unknown> = { ...admin, user: { ...admin.user, role: 'user', mustChangePassword: true } }

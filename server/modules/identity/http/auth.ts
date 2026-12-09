@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { MIN_PASSWORD_LENGTH } from '../domain/credentials'
 import { getInterfaceLanguage } from '../usecases/account'
 import { chooseOwnPassword, SamePasswordError, setUpFirstAdministrator } from '../usecases/accounts'
+import { acceptInvitation, InvitationUnusableError, readInvitation } from '../usecases/invitations'
 import { countedMembers } from '../usecases/members'
 import type { IdentityEnv } from './env'
 
@@ -15,6 +16,7 @@ const setupSchema = z
   .object({ name: z.string().trim().min(1).max(100), email: z.string().trim().email().max(254), password })
   .strict()
 const choosePasswordSchema = z.object({ password }).strict()
+const invitationParamsSchema = z.object({ token: z.string().trim().min(1).max(200) })
 
 export const authRoutes = new Hono<IdentityEnv>()
 
@@ -66,5 +68,43 @@ authRoutes.post('/auth/password/choose', zValidator('json', choosePasswordSchema
   }
   return c.body(null, 204)
 })
+
+authRoutes.get('/auth/invitations/:token', zValidator('param', invitationParamsSchema), async (c) => {
+  try {
+    const invitation = await readInvitation(c.get('deps'), c.req.valid('param').token, Date.now())
+    c.header('Cache-Control', 'private, no-store')
+    return c.json(invitation)
+  } catch (error) {
+    if (error instanceof InvitationUnusableError) {
+      return problem(c, 404, 'invitation-not-found', 'This invitation is no longer usable', error.message)
+    }
+    throw error
+  }
+})
+
+authRoutes.post(
+  '/auth/invitations/:token/password',
+  zValidator('param', invitationParamsSchema),
+  zValidator('json', choosePasswordSchema),
+  async (c) => {
+    if (c.req.header('Origin') !== readConfig(c.env).appOrigin) return c.body(null, 403)
+    try {
+      const cookies = await acceptInvitation(
+        c.get('deps'),
+        c.req.valid('param').token,
+        c.req.valid('json').password,
+        c.req.raw.headers,
+        Date.now(),
+      )
+      for (const cookie of cookies?.getSetCookie() ?? []) c.header('Set-Cookie', cookie, { append: true })
+      return c.body(null, 204)
+    } catch (error) {
+      if (error instanceof InvitationUnusableError) {
+        return problem(c, 404, 'invitation-not-found', 'This invitation is no longer usable', error.message)
+      }
+      throw error
+    }
+  },
+)
 
 authRoutes.on(['GET', 'POST'], '/auth/*', (c) => c.get('deps').accounts.handle(c.req.raw))

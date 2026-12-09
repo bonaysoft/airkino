@@ -9,13 +9,14 @@ import { LibraryProvider } from '@/contexts/library'
 import {
   ChoosePasswordPage,
   ForgotPasswordPage,
+  JoinPage,
   LoginPage,
   ResetPasswordPage,
   SetupPage,
 } from '@/features/auth/auth-pages'
 import { useSession } from '@/lib/identity'
 
-const SIGNED_OUT_PATHS = new Set(['/login', '/forgot-password', '/reset-password'])
+const SIGNED_OUT_PATHS = new Set(['/login', '/forgot-password', '/reset-password', '/join'])
 
 export function AuthGate() {
   const { t } = useTranslation()
@@ -42,6 +43,7 @@ export function AuthGate() {
     if (setupRequired) return <SetupPage />
     if (location.pathname === '/forgot-password') return <ForgotPasswordPage passwordReset={passwordReset} />
     if (location.pathname === '/reset-password') return <ResetPasswordPage />
+    if (location.pathname === '/join') return <JoinPage />
     if (location.pathname !== '/login') return <Navigate to="/login" replace state={{ from: location.pathname }} />
     return <LoginPage />
   }

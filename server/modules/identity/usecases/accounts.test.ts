@@ -10,6 +10,8 @@ function fakeAccounts(overrides: Partial<Accounts> = {}): Accounts {
     getSession: vi.fn(),
     setupRequired: vi.fn(),
     createFirstAdministrator: vi.fn(async () => new Headers({ 'set-cookie': 'session=1' })),
+    createMember: vi.fn(async () => 'member-1'),
+    signIn: vi.fn(async () => new Headers({ 'set-cookie': 'session=1' })),
     replacePassword: vi.fn(async () => true),
     ...overrides,
   }

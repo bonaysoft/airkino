@@ -1,6 +1,6 @@
 # Accounts
 
-People sign in to Airtrove's own accounts, built on [Better Auth](https://better-auth.com): an email and password, or a passkey. There is no self-registration. The first visitor of a fresh instance creates its administrator, and the administrator adds everyone else from Admin › Users with an initial password the member replaces at their first sign-in. The product behavior is specified in [`spec/features/auth.feature`](../spec/features/auth.feature).
+People sign in to Airtrove's own accounts, built on [Better Auth](https://better-auth.com): an email and password, or a passkey. There is no self-registration. The first visitor of a fresh instance creates its administrator, and the administrator adds everyone else from Admin › Users: either with an initial password the member replaces at their first sign-in, or, on Pro, by an email invite whose link lets the member choose their own password ([ADR 0031](adr/0031-an-invitation-is-an-emailed-link-that-spends-itself.md)). The product behavior is specified in [`spec/features/auth.feature`](../spec/features/auth.feature) and [`spec/features/users.feature`](../spec/features/users.feature).
 
 `/api` accepts only these accounts' sessions ([ADR 0009](adr/0009-own-accounts-on-better-auth.md)).
 

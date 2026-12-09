@@ -833,6 +833,22 @@ const sessionOperations: SessionOperation[] = [
     'configuration',
     'admin',
   ],
+  [
+    'post',
+    '/invitations',
+    'createMemberInvitation',
+    'Add someone by email invite, so they choose their own password',
+    'configuration',
+    'admin',
+  ],
+  [
+    'delete',
+    '/invitations/{invitationId}',
+    'deleteMemberInvitation',
+    'Cancel an invitation and the member it made',
+    'configuration',
+    'admin',
+  ],
 
   ['get', '/media-sources', 'listMediaSources', 'List media sources', 'configuration', 'admin'],
   ['get', '/media-sources/{id}', 'getMediaSource', 'Get a media source', 'configuration', 'admin'],
@@ -985,6 +1001,14 @@ function sessionApiPaths() {
       }
     }
     if (policy === 'admin') operation['x-local-role'] = 'admin'
+    if (operationId === 'createMemberInvitation') {
+      operation.description =
+        'Creates the invited member and mails a link that lets them choose their own password, valid for seven days and once. The link is returned too, and mailed says whether this instance has a mail sender. On Community the answer is 403 with the problem type pro-required and feature emailInvites; an address that already belongs to a member answers 409 member-exists; inviting a member whose invitation is still waiting replaces that invitation.'
+    }
+    if (operationId === 'deleteMemberInvitation') {
+      operation.description =
+        'Cancels an invitation that is still waiting and removes the member it made, who never joined. A member who accepted their invitation is removed with deleteMember.'
+    }
     if (operationId === 'listAlbums') {
       operation.description =
         'At least one of q, artist, title, genre, or year is required. Returns albums, independently of their release editions.'
@@ -1023,6 +1047,7 @@ function sessionSuccessStatus(operationId: string, method: SessionOperation[0]) 
     deleteIndexer: '204',
     deleteMusicSource: '204',
     deleteMember: '204',
+    deleteMemberInvitation: '204',
     deletePlaylist: '204',
     deletePlaylistEntry: '204',
     updatePlaylistEntry: '200',
@@ -1120,6 +1145,7 @@ const sessionResponseSchemaByOperation: Record<string, string> = {
   listMembers: 'MemberCollection',
   getMember: 'MemberDetail',
   updateMember: 'MemberDetail',
+  createMemberInvitation: 'MemberInvitation',
   listMetadataAddons: 'MetadataAddonCollection',
   updateMetadataAddon: 'MetadataAddon',
   getMetadataSample: 'MetadataSample',
@@ -1164,6 +1190,7 @@ const sessionRequestSchemaByOperation: Record<string, string> = {
   updateBookAnnotation: '#/components/schemas/BookAnnotationPatch',
   replaceRequestPolicy: '#/components/schemas/RequestPolicyInput',
   updateMember: '#/components/schemas/MemberPatch',
+  createMemberInvitation: '#/components/schemas/MemberInvitationInput',
   updateMetadataAddon: '#/components/schemas/MetadataAddonPatch',
   updateMetadataPreferences: '#/components/schemas/MetadataPreferencesPatch',
   createPlaylist: '#/components/schemas/PlaylistInput',
@@ -1727,6 +1754,13 @@ function schemas() {
     properties: { items: { type: 'array', items: { $ref: item } }, pagination },
   })
   const nullableString = { type: ['string', 'null'] }
+  const memberInvitationState = {
+    type: ['object', 'null'],
+    additionalProperties: false,
+    description: 'An invitation this member has not used yet; null when they joined or have none.',
+    required: ['id', 'expiresAt'],
+    properties: { id: { type: 'string' }, expiresAt: dateTime },
+  }
   const hostedRefusal = {
     type: 'string',
     enum: ['account-required', 'quota-exhausted'],
@@ -3649,6 +3683,7 @@ function schemas() {
         'lastActiveAt',
         'watching',
         'monthRequests',
+        'invitation',
       ],
       properties: {
         id: { type: 'string' },
@@ -3661,9 +3696,36 @@ function schemas() {
         lastActiveAt: { ...dateTime, type: ['string', 'null'] },
         watching: { $ref: '#/components/schemas/MemberWatching' },
         monthRequests: { type: 'integer', minimum: 0 },
+        invitation: memberInvitationState,
       },
     },
     MemberCollection: items('#/components/schemas/MemberSummary'),
+    MemberInvitationInput: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['name', 'email'],
+      properties: {
+        name: { type: 'string', minLength: 1, maxLength: 100 },
+        email: { type: 'string', format: 'email', maxLength: 254 },
+      },
+    },
+    MemberInvitation: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['id', 'memberId', 'email', 'expiresAt', 'link', 'mailed'],
+      properties: {
+        id: { type: 'string' },
+        memberId: { type: 'string' },
+        email: { type: 'string' },
+        expiresAt: dateTime,
+        link: {
+          type: 'string',
+          description:
+            'The link mailed to the address, so it can also be passed on by hand. It works once, for seven days.',
+        },
+        mailed: { type: 'boolean', description: 'Whether this instance has a mail sender and mailed the link.' },
+      },
+    },
     MemberDetail: {
       type: 'object',
       additionalProperties: false,
@@ -3678,6 +3740,7 @@ function schemas() {
         'lastActiveAt',
         'watching',
         'monthRequests',
+        'invitation',
         'monthWatched',
         'recentRequests',
         'devices',
@@ -3693,6 +3756,7 @@ function schemas() {
         lastActiveAt: { ...dateTime, type: ['string', 'null'] },
         watching: { $ref: '#/components/schemas/MemberWatching' },
         monthRequests: { type: 'integer', minimum: 0 },
+        invitation: memberInvitationState,
         monthWatched: { type: 'integer', minimum: 0 },
         recentRequests: {
           type: 'array',

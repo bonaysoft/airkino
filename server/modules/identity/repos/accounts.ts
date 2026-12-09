@@ -81,6 +81,37 @@ export function createAccounts(
       return signedIn.headers
     },
 
+    async createMember(input) {
+      const context = await instance().$context
+      const passwordHash = await context.password.hash(input.password)
+      const now = Date.now()
+      const id = generateUuidV7(now)
+      await db.$client.batch([
+        db.$client
+          .prepare(
+            `INSERT INTO users (id, name, email, email_verified, role, disabled, must_change_password, created_at, updated_at)
+             VALUES (?, ?, ?, 0, 'user', 0, 0, ?, ?)`,
+          )
+          .bind(id, input.name, input.email, now, now),
+        db.$client
+          .prepare(
+            `INSERT INTO accounts (id, account_id, provider_id, user_id, password, created_at, updated_at)
+             VALUES (?, ?, 'credential', ?, ?, ?, ?)`,
+          )
+          .bind(generateUuidV7(now), id, id, passwordHash, now, now),
+      ])
+      return id
+    },
+
+    async signIn(email, password, headers) {
+      const signedIn = await instance().api.signInEmail({
+        body: { email, password },
+        headers,
+        returnHeaders: true,
+      })
+      return signedIn.headers
+    },
+
     async replacePassword(userId, password) {
       const context = await instance().$context
       const credential = (await context.internalAdapter.findAccounts(userId)).find(
@@ -176,7 +207,7 @@ function createAuth(db: Db, config: AppConfig, mailer: Mailer | undefined, userS
     plugins: [
       admin({ schema: { user: { fields: { banned: 'disabled' } } } }),
       passkeyPlugin({
-        rpID: new URL(config.appOrigin).hostname,
+        rpID: config.appHostname,
         rpName: 'Airtrove',
         origin: config.appOrigin,
       }),

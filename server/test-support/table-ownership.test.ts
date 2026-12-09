@@ -20,6 +20,7 @@ const OWNERS: Record<string, string> = {
   app_passwords: 'identity',
   app_password_sessions: 'identity',
   user_settings: 'identity',
+  user_invitations: 'identity',
   notification_channels: 'notifications',
   notification_channel_deliveries: 'notifications',
   inbox_messages: 'notifications',

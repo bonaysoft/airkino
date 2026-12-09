@@ -1,3 +1,4 @@
+import { readResourceConfig } from '@server/config'
 import {
   MetadataBusyError,
   ResourceConflictError,
@@ -8,7 +9,7 @@ import {
 } from '@server/kernel/errors'
 import { problem, type RouteEnv, requireAdminMiddleware } from '@server/kernel/http'
 import { COMMUNITY_LIMITS, PRO_REQUIRED_PROBLEM } from '@shared/editions'
-import { type Context, Hono, type MiddlewareHandler } from 'hono'
+import { Hono, type MiddlewareHandler } from 'hono'
 import { type AppDeps, createDeps } from './composition'
 import {
   conditionalRequestMiddleware,
@@ -35,6 +36,7 @@ import {
   accountRoutes,
   appPasswordRoutes,
   authRoutes,
+  invitationRoutes,
   memberRemovalRoutes,
   requireAuthMiddleware,
 } from './modules/identity'
@@ -97,7 +99,7 @@ const app = new Hono<AppEnv>()
 
 app.use('*', requestBoundaryMiddleware)
 app.use('*', normalizeProblemMiddleware)
-function executionContextIfProvided(c: Context<AppEnv>): { waitUntil(promise: Promise<unknown>): void } | undefined {
+function executionContextIfProvided<T extends { executionCtx: unknown }>(c: T): T['executionCtx'] | undefined {
   try {
     return c.executionCtx
   } catch {
@@ -118,14 +120,13 @@ const routes = new Hono<AppEnv>()
 routes.use(
   '*',
   conditionalRequestMiddleware((c, request) => {
-    let execution: ExecutionContext | undefined
-    try {
-      execution = c.executionCtx as ExecutionContext
-    } catch {}
-    return Promise.resolve(app.fetch(request, c.env, execution))
+    const execution = executionContextIfProvided(c)
+    return Promise.resolve(app.fetch(request, c.env, execution as ExecutionContext | undefined))
   }),
 )
-routes.get('/', (c) => c.json({ resource: c.req.url, openapi: `${new URL(c.req.url).origin}/api/openapi.json` }))
+routes.get('/', (c) =>
+  c.json({ resource: c.req.url, openapi: `${readResourceConfig(c.env).resourceUrl}/openapi.json` }),
+)
 routes.get('/health', (c) => c.json({ ok: true, name: 'airtrove' }))
 routes.route('/', publicContractRoutes)
 routes.use('*', withDependencies)
@@ -149,6 +150,8 @@ routes.use('/fulfilment-rules/*', requireAdminMiddleware)
 routes.use('/request-policies/*', requireAdminMiddleware)
 routes.use('/members', requireAdminMiddleware)
 routes.use('/members/*', requireAdminMiddleware)
+routes.use('/invitations', requireAdminMiddleware)
+routes.use('/invitations/*', requireAdminMiddleware)
 routes.use('/media-sources', requireAdminMiddleware)
 routes.use('/media-sources/*', requireAdminMiddleware)
 routes.use('/metadata/*', requireAdminMiddleware)
@@ -195,6 +198,7 @@ routes.route('/', requestRoutes)
 routes.route('/', fulfilmentRuleRoutes)
 routes.route('/', memberRoutes)
 routes.route('/', memberRemovalRoutes)
+routes.route('/', invitationRoutes)
 routes.route('/', mediaFileRoutes)
 routes.route('/', availabilityRoutes)
 routes.route('/', playbackRoutes)

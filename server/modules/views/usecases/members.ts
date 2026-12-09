@@ -85,6 +85,9 @@ function summary(
     lastActiveAt: member.lastActiveAt === null ? null : new Date(member.lastActiveAt).toISOString(),
     watching,
     monthRequests,
+    invitation: member.invitation
+      ? { id: member.invitation.id, expiresAt: new Date(member.invitation.expiresAt).toISOString() }
+      : null,
   }
 }
 

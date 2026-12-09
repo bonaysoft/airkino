@@ -20,6 +20,7 @@ function member(id: string, role: 'admin' | 'user' = 'user'): MemberRecord {
     mustChangePassword: false,
     createdAt: now - 30 * DAY,
     lastActiveAt: id === 'mama' ? now - DAY : null,
+    invitation: null,
   }
 }
 

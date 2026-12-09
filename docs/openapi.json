@@ -12571,6 +12571,175 @@
         "x-local-role": "admin"
       }
     },
+    "/invitations": {
+      "post": {
+        "operationId": "createMemberInvitation",
+        "summary": "Add someone by email invite, so they choose their own password",
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberInvitation"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-local-role": "admin",
+        "description": "Creates the invited member and mails a link that lets them choose their own password, valid for seven days and once. The link is returned too, and mailed says whether this instance has a mail sender. On Community the answer is 403 with the problem type pro-required and feature emailInvites; an address that already belongs to a member answers 409 member-exists; inviting a member whose invitation is still waiting replaces that invitation.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberInvitationInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/invitations/{invitationId}": {
+      "delete": {
+        "operationId": "deleteMemberInvitation",
+        "summary": "Cancel an invitation and the member it made",
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "invitationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Resource deleted",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        },
+        "x-local-role": "admin",
+        "description": "Cancels an invitation that is still waiting and removes the member it made, who never joined. A member who accepted their invitation is removed with deleteMember."
+      }
+    },
     "/media-sources": {
       "get": {
         "operationId": "listMediaSources",
@@ -37806,7 +37975,8 @@
           "weeklyQuotas",
           "lastActiveAt",
           "watching",
-          "monthRequests"
+          "monthRequests",
+          "invitation"
         ],
         "properties": {
           "id": {
@@ -37847,6 +38017,27 @@
           "monthRequests": {
             "type": "integer",
             "minimum": 0
+          },
+          "invitation": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "description": "An invitation this member has not used yet; null when they joined or have none.",
+            "required": [
+              "id",
+              "expiresAt"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "expiresAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
           }
         }
       },
@@ -37896,6 +38087,61 @@
           }
         }
       },
+      "MemberInvitationInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "email"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
+          }
+        }
+      },
+      "MemberInvitation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "memberId",
+          "email",
+          "expiresAt",
+          "link",
+          "mailed"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "link": {
+            "type": "string",
+            "description": "The link mailed to the address, so it can also be passed on by hand. It works once, for seven days."
+          },
+          "mailed": {
+            "type": "boolean",
+            "description": "Whether this instance has a mail sender and mailed the link."
+          }
+        }
+      },
       "MemberDetail": {
         "type": "object",
         "additionalProperties": false,
@@ -37910,6 +38156,7 @@
           "lastActiveAt",
           "watching",
           "monthRequests",
+          "invitation",
           "monthWatched",
           "recentRequests",
           "devices"
@@ -37953,6 +38200,27 @@
           "monthRequests": {
             "type": "integer",
             "minimum": 0
+          },
+          "invitation": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "description": "An invitation this member has not used yet; null when they joined or have none.",
+            "required": [
+              "id",
+              "expiresAt"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "expiresAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
           },
           "monthWatched": {
             "type": "integer",

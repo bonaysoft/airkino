@@ -174,6 +174,29 @@ export const passkey = sqliteTable(
   (table) => [index('passkeys_user_idx').on(table.userId), index('passkeys_credential_idx').on(table.credentialID)],
 )
 
+export const userInvitations = sqliteTable(
+  'user_invitations',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull(),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+    acceptedAt: integer('accepted_at', { mode: 'timestamp_ms' }),
+    revokedAt: integer('revoked_at', { mode: 'timestamp_ms' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+    deletedAt: integer('deleted_at', { mode: 'timestamp_ms' }),
+  },
+  (table) => [
+    uniqueIndex('user_invitations_token_idx').on(table.tokenHash).where(sql`${table.deletedAt} IS NULL`),
+    uniqueIndex('user_invitations_live_user_idx')
+      .on(table.userId)
+      .where(sql`${table.deletedAt} IS NULL AND ${table.acceptedAt} IS NULL AND ${table.revokedAt} IS NULL`),
+  ],
+)
+
 export const signInLockouts = sqliteTable('sign_in_lockouts', {
   email: text('email').primaryKey(),
   failures: integer('failures').notNull(),

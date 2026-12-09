@@ -6,6 +6,7 @@ import { Plus } from 'lucide-react'
 import { type ReactNode, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
+import { toast } from 'sonner'
 import { AdminBar, AdminMain } from '@/components/admin/admin-ui'
 import { dateLocale } from '@/components/requests/request-status'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -17,7 +18,15 @@ import {
   ResetPasswordDialog,
   WeeklyQuotaDialog,
 } from '@/features/members/member-dialogs'
-import { getMember, listMembers, type MemberPatch, updateMember } from '@/lib/api'
+import {
+  ApiError,
+  cancelInvitation,
+  getMember,
+  inviteMember,
+  listMembers,
+  type MemberPatch,
+  updateMember,
+} from '@/lib/api'
 import { useSession } from '@/lib/identity'
 import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
@@ -168,6 +177,7 @@ function MemberRow({
           <b className="flex items-center font-semibold text-[15px]">
             <span className="truncate">{member.name}</span>
             {member.role === 'admin' ? <RoleChip>{t('administrator')}</RoleChip> : null}
+            {member.invitation ? <RoleChip>{t('usersInvitePending')}</RoleChip> : null}
           </b>
           <small
             className={cn(
@@ -175,7 +185,11 @@ function MemberRow({
               selected && 'text-ink-2',
             )}
           >
-            {member.mustChangePassword ? t('usersWaitingFirstSignIn') : lastActive(member, t, i18n.language)}
+            {member.invitation
+              ? t('usersInviteWaiting')
+              : member.mustChangePassword
+                ? t('usersWaitingFirstSignIn')
+                : lastActive(member, t, i18n.language)}
           </small>
         </span>
         <span className="text-right @min-[440px]:text-left">
@@ -217,6 +231,30 @@ function MemberPanel({
     onSuccess: (updated) => queryClient.setQueryData(queryKeys.members.detail(userId), updated),
     onError: (_, patch) => setChangeFailed(patch.role ? 'role' : 'autoApprove'),
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.members.root }),
+  })
+
+  const resendInvitation = useMutation({
+    mutationFn: () => {
+      const current = detail.data as MemberDetail
+      return inviteMember({ name: current.name, email: current.email })
+    },
+    onSuccess: async () => {
+      toast.success(t('usersInviteResent'))
+      await queryClient.invalidateQueries({ queryKey: queryKeys.members.root })
+    },
+    onError: (error: Error) => {
+      if (!(error instanceof ApiError && gate.explains(error))) toast.error(t('usersChangeFailed'))
+    },
+  })
+
+  const cancelInvite = useMutation({
+    mutationFn: (invitationId: string) => cancelInvitation(invitationId),
+    onSuccess: async () => {
+      toast.success(t('usersInviteCancelled'))
+      onRemoved()
+      await queryClient.invalidateQueries({ queryKey: queryKeys.members.root })
+    },
+    onError: () => toast.error(t('usersChangeFailed')),
   })
 
   const member = detail.data
@@ -276,6 +314,40 @@ function MemberPanel({
       ) : (
         <p className="px-5 pb-[18px] text-[13px] text-ink-3">{t('usersNoRequests')}</p>
       )}
+
+      <PanelRow
+        label={t('usersInvitePending')}
+        hint={
+          member.invitation
+            ? dayjs(member.invitation.expiresAt).isBefore(dayjs())
+              ? t('usersInviteExpired')
+              : t('usersInviteExpires', {
+                  date: dayjs(member.invitation.expiresAt).locale(dateLocale(i18n.language)).format('L'),
+                })
+            : undefined
+        }
+      >
+        {member.invitation ? (
+          <div className="flex gap-2">
+            <button
+              type="button"
+              className={cn(buttonClass, buttonQuiet)}
+              disabled={resendInvitation.isPending}
+              onClick={() => resendInvitation.mutate()}
+            >
+              {t('usersInviteResend')}
+            </button>
+            <button
+              type="button"
+              className={cn(buttonClass, buttonQuiet, 'text-danger')}
+              disabled={cancelInvite.isPending}
+              onClick={() => cancelInvite.mutate((member.invitation as { id: string }).id)}
+            >
+              {t('usersInviteCancel')}
+            </button>
+          </div>
+        ) : null}
+      </PanelRow>
 
       <PanelRow
         label={t('usersAutoApprove')}

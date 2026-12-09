@@ -109,6 +109,26 @@ export async function chooseOwnPassword(password: string) {
   await postAuth('/auth/password/choose', { password })
 }
 
+const invitationSchema = z.object({
+  memberId: z.string().min(1),
+  name: z.string(),
+  email: z.string(),
+  expiresAt: z.string().datetime(),
+})
+
+export type OpenInvitation = z.infer<typeof invitationSchema>
+
+export async function readInvitation(token: string): Promise<OpenInvitation | null> {
+  const response = await fetch(`/auth/invitations/${encodeURIComponent(token)}`, { credentials: 'include' })
+  if (response.status === 404) return null
+  if (!response.ok) throw new AuthRequestError(response.status, undefined)
+  return invitationSchema.parse(await response.json())
+}
+
+export async function acceptInvitation(token: string, password: string) {
+  await postAuth(`/auth/invitations/${encodeURIComponent(token)}/password`, { password })
+}
+
 export async function signOut(): Promise<void> {
   const { error } = await authClient.signOut()
   if (error) throw new AuthRequestError(error.status, error.code)

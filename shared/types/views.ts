@@ -244,6 +244,11 @@ export type MemberDevice =
   | { kind: 'browser'; userAgent: string | null; lastSeenAt: string }
   | { kind: 'app'; client: string; device: string; lastSeenAt: string }
 
+export interface MemberInvitationState {
+  id: string
+  expiresAt: string
+}
+
 export interface MemberSummary {
   id: string
   name: string
@@ -255,6 +260,7 @@ export interface MemberSummary {
   lastActiveAt: string | null
   watching: MemberWatching | null
   monthRequests: number
+  invitation: MemberInvitationState | null
 }
 
 export interface MemberDetail extends MemberSummary {

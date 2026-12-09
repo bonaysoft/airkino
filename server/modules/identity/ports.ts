@@ -28,6 +28,8 @@ export interface Accounts {
   getSession(headers: Headers): Promise<LocalSession | null>
   setupRequired(): Promise<boolean>
   createFirstAdministrator(account: NewAccount, headers: Headers): Promise<Headers | null>
+  createMember(account: NewAccount): Promise<string>
+  signIn(email: string, password: string, headers: Headers): Promise<Headers | null>
   replacePassword(userId: string, password: string): Promise<boolean>
   readonly passwordResetByEmail: boolean
 }
@@ -44,6 +46,7 @@ export interface MemberRecord {
   mustChangePassword: boolean
   createdAt: number
   lastActiveAt: number | null
+  invitation: UserInvitationRecord | null
 }
 
 export type MemberDeviceRecord =
@@ -53,10 +56,27 @@ export type MemberDeviceRecord =
 export interface MembersRepo {
   list(): Promise<MemberRecord[]>
   get(userId: string): Promise<MemberRecord | null>
+  findByEmail(email: string): Promise<MemberRecord | null>
   setRole(userId: string, role: 'admin' | 'user', now: number): Promise<boolean>
   remove(userId: string, now: number): Promise<boolean>
   purgeRemoved(before: number): Promise<string[]>
   listDevices(userId: string): Promise<MemberDeviceRecord[]>
+}
+
+export interface UserInvitationRecord {
+  id: string
+  userId: string
+  expiresAt: number
+  createdAt: number
+}
+
+export interface UserInvitationsRepo {
+  create(input: { id: string; userId: string; tokenHash: string; expiresAt: number }, now: number): Promise<void>
+  get(id: string): Promise<UserInvitationRecord | null>
+  findLiveByTokenHash(tokenHash: string): Promise<UserInvitationRecord | null>
+  findLiveForUser(userId: string): Promise<UserInvitationRecord | null>
+  accept(id: string, now: number): Promise<boolean>
+  revoke(id: string, now: number): Promise<boolean>
 }
 
 export interface MediaServerUser {
