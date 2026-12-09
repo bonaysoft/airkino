@@ -32,9 +32,21 @@ const listings = new Map<string, CachedListing>()
 
 export type MetadataBusyListener = (retryAfterSeconds: number) => Promise<void> | void
 
-export function metadataBusyError(response: Response): MetadataBusyError | null {
-  if (response.status !== 429) return null
+const UPSTREAM_BUSY = '/upstream-busy'
+
+export async function metadataBusyError(response: Response): Promise<MetadataBusyError | null> {
+  if (response.status === 429) return new MetadataBusyError(retryAfterSeconds(response.headers.get('Retry-After')))
+  if (response.status !== 503 || !(await namedProblem(response))?.endsWith(UPSTREAM_BUSY)) return null
   return new MetadataBusyError(retryAfterSeconds(response.headers.get('Retry-After')))
+}
+
+async function namedProblem(response: Response): Promise<string | null> {
+  try {
+    const { type } = (await response.clone().json()) as { type?: unknown }
+    return typeof type === 'string' ? type : null
+  } catch {
+    return null
+  }
 }
 
 export async function throwIfMetadataBusy(
@@ -43,8 +55,9 @@ export async function throwIfMetadataBusy(
   destination: MetadataDestination = AIRMETA_ORIGIN,
 ): Promise<void> {
   const origin = typeof destination === 'string' ? destination : destination.origin
-  const busy = metadataBusyError(response)
-  if (!busy || new URL(response.url || requestUrl).origin !== origin) return
+  if (new URL(response.url || requestUrl).origin !== origin) return
+  const busy = await metadataBusyError(response)
+  if (!busy) return
   await response.body?.cancel()
   throw busy
 }
@@ -147,8 +160,9 @@ async function readBatch(
   })
   const fromAirMeta = !response.url || new URL(response.url).origin === origin
   if (response.status !== 201) {
+    const busy = fromAirMeta ? await metadataBusyError(response) : null
     await response.body?.cancel()
-    throw new BatchRefused(response.status, fromAirMeta ? metadataBusyError(response)?.retryAfterSeconds : undefined)
+    throw new BatchRefused(response.status, busy?.retryAfterSeconds)
   }
   const payload = (await response.json()) as { responses?: unknown }
   const answers = Array.isArray(payload.responses) ? payload.responses : []
@@ -181,7 +195,7 @@ async function listProviders(
     })
     if (response.ok) providers = parseProviders(await response.json())
     else {
-      const busy = !response.url || new URL(response.url).origin === origin ? metadataBusyError(response) : null
+      const busy = !response.url || new URL(response.url).origin === origin ? await metadataBusyError(response) : null
       await response.body?.cancel()
       options?.signal?.throwIfAborted()
       if (busy) {

@@ -200,6 +200,34 @@ describe('AirMeta saying it is busy', () => {
     expect(onBusy).toHaveBeenCalledExactlyOnceWith(60)
   })
 
+  it('a batch refused for another reason answers without a cooldown', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const onBusy = vi.fn()
+    const fetch = vi.fn(async () => new Response(null, { status: 500 }))
+    const cloud = createMetadataCloud('https://metadata.app.test', fetch, Date.now, { onBusy })
+    expect(await cloud.batch([...reads])).toEqual([
+      { status: 500, body: null, unanswered: true },
+      { status: 500, body: null, unanswered: true },
+    ])
+    expect(onBusy).not.toHaveBeenCalled()
+  })
+
+  it('takes a refusal as a cooldown only when it comes from the cloud itself', async () => {
+    const elsewhere = new Response(null, { status: 429, headers: { 'Retry-After': '45' } })
+    Object.defineProperty(elsewhere, 'url', { value: 'https://elsewhere.test/api/mirrors/providers' })
+    const skipped = vi.fn()
+    const away = createMetadataCloud('https://away.test', async () => elsewhere, Date.now, { onBusy: skipped })
+    expect(await away.providers()).toEqual([])
+    expect(skipped).not.toHaveBeenCalled()
+
+    const own = new Response(null, { status: 429, headers: { 'Retry-After': '45' } })
+    Object.defineProperty(own, 'url', { value: 'https://own.test/api/mirrors/providers' })
+    const onBusy = vi.fn()
+    const cloud = createMetadataCloud('https://own.test', async () => own, Date.now, { onBusy })
+    expect(await cloud.providers()).toEqual([])
+    expect(onBusy).toHaveBeenCalledExactlyOnceWith(45)
+  })
+
   it('reports nothing when AirMeta answered every read', async () => {
     const onBusy = vi.fn()
     const fetch = vi.fn(async () =>
@@ -209,17 +237,17 @@ describe('AirMeta saying it is busy', () => {
     expect(onBusy).not.toHaveBeenCalled()
   })
 
-  it('turns a direct 429 into the busy error, a minute when Retry-After is missing', () => {
-    expect(metadataBusyError(new Response(null, { status: 429, headers: { 'Retry-After': '30' } }))).toEqual(
+  it('turns a direct 429 into the busy error, a minute when Retry-After is missing', async () => {
+    expect(await metadataBusyError(new Response(null, { status: 429, headers: { 'Retry-After': '30' } }))).toEqual(
       new MetadataBusyError(30),
     )
-    expect(metadataBusyError(new Response(null, { status: 429 }))?.retryAfterSeconds).toBe(60)
-    expect(metadataBusyError(new Response(null, { status: 503 }))).toBeNull()
+    expect((await metadataBusyError(new Response(null, { status: 429 })))?.retryAfterSeconds).toBe(60)
+    expect(await metadataBusyError(new Response(null, { status: 503 }))).toBeNull()
   })
 
-  it('caps a long Retry-After at fifteen minutes', () => {
+  it('caps a long Retry-After at fifteen minutes', async () => {
     const response = new Response(null, { status: 429, headers: { 'Retry-After': '999999' } })
-    expect(metadataBusyError(response)?.retryAfterSeconds).toBe(900)
+    expect((await metadataBusyError(response))?.retryAfterSeconds).toBe(900)
   })
 
   it('keeps the last listing across a 429 and reports the cooldown', async () => {
@@ -246,6 +274,30 @@ describe('AirMeta saying it is busy', () => {
       ['tmdb', 'musicbrainz'],
     ])
     expect(fetch).toHaveBeenCalledOnce()
+  })
+})
+
+describe('AirMeta refusing a read for its own upstream [spec: metadata/busy-pauses-background-work]', () => {
+  const refusal = (problem: string, retryAfter?: string) =>
+    Response.json(
+      { type: `https://airmeta.tftt.cc/problems/${problem}`, title: 'Upstream busy', status: 503 },
+      {
+        status: 503,
+        headers: { 'Content-Type': 'application/problem+json', ...(retryAfter ? { 'Retry-After': retryAfter } : {}) },
+      },
+    )
+
+  it('reads an upstream-busy answer as busy, for the time it names', async () => {
+    expect(await metadataBusyError(refusal('upstream-busy', '1'))).toEqual(new MetadataBusyError(1))
+    expect((await metadataBusyError(refusal('upstream-busy')))?.retryAfterSeconds).toBe(60)
+  })
+
+  it('leaves a 503 that names another problem, or none at all, for the caller', async () => {
+    expect(await metadataBusyError(refusal('resource-unavailable'))).toBeNull()
+    expect(await metadataBusyError(Response.json({ type: 503 }, { status: 503 }))).toBeNull()
+    expect(
+      await metadataBusyError(Response.json({ type: 'https://airmeta.tftt.cc/problems/upstream-busy' })),
+    ).toBeNull()
   })
 })
 

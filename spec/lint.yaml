@@ -56,6 +56,9 @@ waivers:
   - rule: testing/mutant-survives
     paths: ["server/modules/storage/usecases/authorization-transaction.ts"]
     reason: the two survivors there are equivalent mutants — a base64 payload only ever pads at its end, so stripping one run of "=" and stripping the trailing run keep the same string, and a decrypt that throws ends at the same null the catch returns
+  - rule: testing/mutant-survives
+    paths: ["server/modules/metadata/gateways/metadata-cloud.ts"]
+    reason: the survivor there is an equivalent mutant — the catch of a body that is not a problem document returns null, and the caller reads a body that returns nothing at all the same way
 openapi: docs/openapi.json
 openapi_prefix: [api]
 schema:
