@@ -1,4 +1,5 @@
 import type { RequestKind } from '@shared/types/common'
+import type { MemberInvitation } from '@shared/types/identity'
 import type { WeeklyQuotas } from '@shared/types/requests'
 import { MAX_WEEKLY_QUOTA, type MemberSummary } from '@shared/types/views'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -18,7 +19,7 @@ import {
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import type { ProGate } from '@/features/license/pro-gate'
-import { removeMember, updateMember } from '@/lib/api'
+import { ApiError, inviteMember, removeMember, updateMember } from '@/lib/api'
 import { authClient } from '@/lib/auth-client'
 import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
@@ -95,6 +96,26 @@ function CredentialsSummary({ email, password }: { email: string; password: stri
 
 type AddMethod = 'direct' | 'invite'
 
+function InviteLinkSummary({ link }: { link: string }) {
+  const { t } = useTranslation()
+  async function copy() {
+    await navigator.clipboard.writeText(link)
+    toast.success(t('copied'))
+  }
+  return (
+    <div className="flex items-center gap-3 rounded-[10px] bg-glass px-4 py-3">
+      <dl className="min-w-0 flex-1 text-[14px]">
+        <dt className="sr-only">{t('usersInviteLink')}</dt>
+        <dd className="break-all font-mono text-[12px] text-ink-2">{link}</dd>
+      </dl>
+      <Button type="button" variant="secondary" size="sm" onClick={() => void copy()}>
+        <Copy data-icon="inline-start" />
+        {t('copy')}
+      </Button>
+    </div>
+  )
+}
+
 export function AddMemberDialog({
   open,
   onOpenChange,
@@ -110,6 +131,7 @@ export function AddMemberDialog({
   const [form, setForm] = useState(() => ({ name: '', email: '', password: generateInitialPassword() }))
   const [errors, setErrors] = useState<Partial<Record<'name' | 'email' | 'password' | 'form', string>>>({})
   const [added, setAdded] = useState<{ name: string; email: string; password: string } | null>(null)
+  const [invited, setInvited] = useState<{ name: string; invitation: MemberInvitation } | null>(null)
 
   const create = useMutation({
     mutationFn: async (account: typeof form) => {
@@ -139,12 +161,27 @@ export function AddMemberDialog({
     },
   })
 
+  const invite = useMutation({
+    mutationFn: (account: typeof form) =>
+      inviteMember({ name: account.name.trim(), email: account.email.trim().toLowerCase() }),
+    onSuccess: async (invitation, account) => {
+      setInvited({ name: account.name.trim(), invitation })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.members.root })
+    },
+    onError: (error: Error) => {
+      if (error instanceof ApiError && gate.explains(error)) close(false)
+      else if (error instanceof ApiError && error.status === 409) setErrors({ email: t('usersMemberExists') })
+      else setErrors({ form: t('authSomethingWrong') })
+    },
+  })
+
   function close(next: boolean) {
     onOpenChange(next)
     if (!next) {
       setForm({ name: '', email: '', password: generateInitialPassword() })
       setErrors({})
       setAdded(null)
+      setInvited(null)
       setMethod('direct')
     }
   }
@@ -154,16 +191,35 @@ export function AddMemberDialog({
     const found = {
       ...(form.name.trim() ? {} : { name: t('authNameRequired') }),
       ...(EMAIL_PATTERN.test(form.email.trim()) ? {} : { email: t('authEmailInvalid') }),
-      ...(form.password.length >= 8 ? {} : { password: t('authPasswordTooShort') }),
+      ...(method === 'direct' && form.password.length < 8 ? { password: t('authPasswordTooShort') } : {}),
     }
     setErrors(found)
-    if (!Object.keys(found).length) create.mutate(form)
+    if (Object.keys(found).length) return
+    if (method === 'direct') create.mutate(form)
+    else invite.mutate(form)
   }
 
   return (
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="sm:max-w-md">
-        {added ? (
+        {invited ? (
+          <>
+            <DialogHeader>
+              <DialogTitle>{t('usersInviteSentTitle', { name: invited.name })}</DialogTitle>
+              <DialogDescription>
+                {invited.invitation.mailed
+                  ? t('usersInviteSentLead', { email: invited.invitation.email })
+                  : t('usersInviteNoMail', { email: invited.invitation.email })}
+              </DialogDescription>
+            </DialogHeader>
+            <InviteLinkSummary link={invited.invitation.link} />
+            <DialogFooter>
+              <Button type="button" onClick={() => close(false)}>
+                {t('done')}
+              </Button>
+            </DialogFooter>
+          </>
+        ) : added ? (
           <>
             <DialogHeader>
               <DialogTitle>{t('usersAddedTitle', { name: added.name })}</DialogTitle>
@@ -180,7 +236,9 @@ export function AddMemberDialog({
           <form noValidate onSubmit={submit} className="flex flex-col gap-4">
             <DialogHeader>
               <DialogTitle>{t('usersAddMember')}</DialogTitle>
-              <DialogDescription>{t('usersAddMemberLead')}</DialogDescription>
+              <DialogDescription>
+                {method === 'direct' ? t('usersAddMemberLead') : t('usersInviteLead')}
+              </DialogDescription>
             </DialogHeader>
             <Field data-invalid={errors.name ? true : undefined}>
               <FieldLabel htmlFor="member-name">{t('authName')}</FieldLabel>
@@ -234,9 +292,7 @@ export function AddMemberDialog({
                 onChange={(password) => setForm({ ...form, password })}
                 error={errors.password}
               />
-            ) : (
-              <p className="rounded-[10px] bg-glass px-4 py-3 text-[13px] text-ink-2">{t('usersInviteUnavailable')}</p>
-            )}
+            ) : null}
             {errors.form ? (
               <p role="alert" className="text-danger text-sm">
                 {errors.form}
@@ -246,8 +302,8 @@ export function AddMemberDialog({
               <Button type="button" variant="secondary" onClick={() => close(false)}>
                 {t('cancel')}
               </Button>
-              <Button type="submit" disabled={create.isPending || method === 'invite'}>
-                {t('usersCreateAccount')}
+              <Button type="submit" disabled={create.isPending || invite.isPending}>
+                {method === 'direct' ? t('usersCreateAccount') : t('usersSendInvite')}
               </Button>
             </DialogFooter>
           </form>

@@ -1,10 +1,17 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { KeyRound } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { authClient } from '@/lib/auth-client'
-import { AuthRequestError, chooseOwnPassword, sessionQueryKey, setUpAdministrator } from '@/lib/identity'
+import {
+  AuthRequestError,
+  acceptInvitation,
+  chooseOwnPassword,
+  readInvitation,
+  sessionQueryKey,
+  setUpAdministrator,
+} from '@/lib/identity'
 import { AuthField, AuthFoot, AuthForm, AuthLayout, AuthNotice, PasswordMeter, SubmitButton } from './auth-layout'
 
 const MIN_PASSWORD_LENGTH = 8
@@ -224,6 +231,71 @@ export function ResetPasswordPage() {
         <PasswordMeter password={password} />
         <span className={tooShort ? 'text-danger text-[12px]' : 'text-[12px] text-ink-3'}>{t('authPasswordHint')}</span>
         <SubmitButton pending={pending}>{t('authSaveNewPassword')}</SubmitButton>
+      </AuthForm>
+    </AuthLayout>
+  )
+}
+
+export function JoinPage() {
+  const { t } = useTranslation()
+  const refreshSession = useRefreshSession()
+  const token = new URLSearchParams(useLocation().search).get('token')
+  const invitation = useQuery({
+    queryKey: ['invitation', token] as const,
+    queryFn: () => readInvitation(token as string),
+    enabled: Boolean(token),
+    retry: false,
+  })
+  const [password, setPassword] = useState('')
+  const [tooShort, setTooShort] = useState(false)
+  const [spent, setSpent] = useState(false)
+  const [pending, setPending] = useState(false)
+  const open = invitation.data ?? null
+
+  if (spent || invitation.isError || (invitation.isSuccess && !open)) {
+    return (
+      <AuthLayout title={t('authJoinTitle')}>
+        <AuthNotice tone="error">{t('authJoinExpired')}</AuthNotice>
+        <AuthFoot>
+          {t('authJoinAskAdmin')}
+          <br />
+          <Link to="/login">{t('authBackToSignIn')}</Link>
+        </AuthFoot>
+      </AuthLayout>
+    )
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    setTooShort(password.length < MIN_PASSWORD_LENGTH)
+    if (password.length < MIN_PASSWORD_LENGTH) return
+    setPending(true)
+    try {
+      await acceptInvitation(token as string, password)
+      await refreshSession()
+    } catch (failure) {
+      if (failure instanceof AuthRequestError && failure.status === 404) setSpent(true)
+      else setTooShort(false)
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <AuthLayout title={t('authJoinTitle')} lead={open ? t('authJoinLead', { email: open.email }) : undefined}>
+      <AuthForm onSubmit={submit}>
+        <AuthField
+          label={t('authNewPassword')}
+          type="password"
+          autoComplete="new-password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+        />
+        <PasswordMeter password={password} />
+        <span className={tooShort ? 'text-danger text-[12px]' : 'text-[12px] text-ink-3'}>{t('authPasswordHint')}</span>
+        <SubmitButton pending={pending} disabled={!open}>
+          {t('authJoinSubmit')}
+        </SubmitButton>
       </AuthForm>
     </AuthLayout>
   )

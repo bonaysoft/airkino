@@ -1,7 +1,7 @@
 import type { createDb } from '@server/db/client'
-import { appPasswordSessions, appPasswords, session, user } from '@server/db/schema'
+import { appPasswordSessions, appPasswords, session, user, userInvitations } from '@server/db/schema'
 import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, max, sql } from 'drizzle-orm'
-import type { MemberDeviceRecord, MemberRecord, MembersRepo } from '../ports'
+import type { MemberDeviceRecord, MemberRecord, MembersRepo, UserInvitationRecord } from '../ports'
 
 type Db = ReturnType<typeof createDb>
 
@@ -16,6 +16,18 @@ export function createMembersRepo(db: Db): MembersRepo {
     .from(appPasswords)
     .groupBy(appPasswords.userId)
     .as('last_app')
+  const liveInvitation = db
+    .select({
+      id: userInvitations.id,
+      userId: userInvitations.userId,
+      expiresAt: userInvitations.expiresAt,
+      createdAt: userInvitations.createdAt,
+    })
+    .from(userInvitations)
+    .where(
+      and(isNull(userInvitations.deletedAt), isNull(userInvitations.acceptedAt), isNull(userInvitations.revokedAt)),
+    )
+    .as('live_invitation')
 
   const select = () =>
     db
@@ -28,10 +40,19 @@ export function createMembersRepo(db: Db): MembersRepo {
         createdAt: user.createdAt,
         sessionAt: lastSession.at,
         appAt: lastApp.at,
+        invitationId: liveInvitation.id,
+        invitationExpiresAt: liveInvitation.expiresAt,
+        invitationCreatedAt: liveInvitation.createdAt,
       })
       .from(user)
       .leftJoin(lastSession, eq(lastSession.userId, user.id))
       .leftJoin(lastApp, eq(lastApp.userId, user.id))
+      .leftJoin(liveInvitation, eq(liveInvitation.userId, user.id))
+
+  const selectOne = (match: ReturnType<typeof eq>) =>
+    select()
+      .where(and(match, isNull(user.removedAt)))
+      .limit(1)
 
   return {
     async list() {
@@ -42,9 +63,12 @@ export function createMembersRepo(db: Db): MembersRepo {
     },
 
     async get(userId) {
-      const rows = await select()
-        .where(and(eq(user.id, userId), isNull(user.removedAt)))
-        .limit(1)
+      const rows = await selectOne(eq(user.id, userId))
+      return rows[0] ? toRecord(rows[0]) : null
+    },
+
+    async findByEmail(email) {
+      const rows = await selectOne(eq(user.email, email))
       return rows[0] ? toRecord(rows[0]) : null
     },
 
@@ -129,6 +153,9 @@ function toRecord(row: {
   createdAt: Date
   sessionAt: Date | number | null
   appAt: number | null
+  invitationId: string | null
+  invitationExpiresAt: Date | null
+  invitationCreatedAt: Date | null
 }): MemberRecord {
   const sessionAt = row.sessionAt === null ? null : new Date(row.sessionAt).getTime()
   const lastActiveAt = Math.max(sessionAt ?? 0, row.appAt ?? 0)
@@ -140,6 +167,21 @@ function toRecord(row: {
     mustChangePassword: row.mustChangePassword,
     createdAt: row.createdAt.getTime(),
     lastActiveAt: lastActiveAt || null,
+    invitation: toInvitation(row),
+  }
+}
+
+function toInvitation(row: {
+  invitationId: string | null
+  invitationExpiresAt: Date | null
+  invitationCreatedAt: Date | null
+}): UserInvitationRecord | null {
+  if (!row.invitationId || !row.invitationExpiresAt || !row.invitationCreatedAt) return null
+  return {
+    id: row.invitationId,
+    userId: '',
+    expiresAt: row.invitationExpiresAt.getTime(),
+    createdAt: row.invitationCreatedAt.getTime(),
   }
 }
 

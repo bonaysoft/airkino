@@ -48,6 +48,7 @@ export const appRoutes: RouteObject[] = [
       { path: 'login', element: null },
       { path: 'forgot-password', element: null },
       { path: 'reset-password', element: null },
+      { path: 'join', element: null },
       {
         path: 'onboarding',
         element: (

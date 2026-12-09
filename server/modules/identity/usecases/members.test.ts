@@ -24,6 +24,7 @@ function setup() {
         mustChangePassword: false,
         createdAt: 0,
         lastActiveAt: null,
+        invitation: null,
       },
     ],
     [
@@ -36,12 +37,14 @@ function setup() {
         mustChangePassword: false,
         createdAt: 1,
         lastActiveAt: null,
+        invitation: null,
       },
     ],
   ])
   const membersRepo: MembersRepo = {
     list: vi.fn(async () => [...members.values()]),
     get: vi.fn(async (id) => members.get(id) ?? null),
+    findByEmail: vi.fn(async (email) => [...members.values()].find((member) => member.email === email) ?? null),
     setRole: vi.fn(async () => true),
     remove: vi.fn(async (id) => members.delete(id)),
     purgeRemoved: vi.fn(async () => ['gone-1', 'gone-2']),

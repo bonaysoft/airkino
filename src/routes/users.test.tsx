@@ -19,6 +19,7 @@ function summary(input: Partial<MemberSummary> & Pick<MemberSummary, 'id' | 'nam
     lastActiveAt: null,
     watching: null,
     monthRequests: 0,
+    invitation: null,
     ...input,
   }
 }
@@ -246,6 +247,111 @@ describe('Users', () => {
     expect(await within(panel).findByText('You cannot change your own role')).toBeInTheDocument()
     expect(within(panel).queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument()
     expect(within(panel).getByRole('switch', { name: 'Auto-approve' })).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('invites by email and shows the address and link it sent [spec: users/invite-dialog]', async () => {
+    const members = [admin]
+    let created: Record<string, unknown> | undefined
+    serveMembers(members)
+    server.use(
+      http.get('/api/edition', () => HttpResponse.json(editionSummary({ edition: 'pro' }))),
+      http.post('/api/invitations', async ({ request }) => {
+        created = (await request.json()) as Record<string, unknown>
+        if (created.email === 'mama@example.com') {
+          members.push(
+            summary({
+              id: 'm1',
+              name: 'Mama',
+              mustChangePassword: false,
+              invitation: { id: 'inv-1', expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString() },
+            }),
+          )
+        }
+        return HttpResponse.json(
+          {
+            id: 'inv-1',
+            memberId: 'm1',
+            email: 'mama@example.com',
+            expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+            link: 'https://app.test/join?token=invite-token-1',
+            mailed: false,
+          },
+          { status: 201 },
+        )
+      }),
+    )
+    renderApp('/admin/users')
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add member' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: /Email an invite/ }))
+    expect(within(dialog).queryByLabelText('Initial password')).not.toBeInTheDocument()
+
+    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Mama' } })
+    fireEvent.change(within(dialog).getByLabelText('Email'), { target: { value: 'Mama@Example.com' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Send invite' }))
+
+    expect(await within(dialog).findByText('Invitation sent to Mama')).toBeInTheDocument()
+    expect(within(dialog).getByText(/mama@example\.com/)).toBeInTheDocument()
+    expect(within(dialog).getByText('https://app.test/join?token=invite-token-1')).toBeInTheDocument()
+    expect(created).toEqual({ name: 'Mama', email: 'mama@example.com' })
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
+    expect(await screen.findByText('Waiting for them to set a password')).toBeInTheDocument()
+  })
+
+  it('sends an invitation again, and cancelling it takes the member who never joined [spec: users/invite-dialog]', async () => {
+    const members = [
+      admin,
+      summary({
+        id: 'm1',
+        name: 'Mama',
+        invitation: { id: 'inv-1', expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString() },
+      }),
+    ]
+    const sent: Array<{ method: string; path: string; body?: unknown }> = []
+    serveMembers(members)
+    server.use(
+      http.get('/api/edition', () => HttpResponse.json(editionSummary({ edition: 'pro' }))),
+      http.post('/api/invitations', async ({ request }) => {
+        sent.push({ method: 'POST', path: '/api/invitations', body: await request.json() })
+        return HttpResponse.json(
+          {
+            id: 'inv-2',
+            memberId: 'm1',
+            email: 'mama@example.com',
+            expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+            link: 'https://app.test/join?token=invite-token-2',
+            mailed: true,
+          },
+          { status: 201 },
+        )
+      }),
+      http.delete('/api/invitations/:id', ({ params }) => {
+        sent.push({ method: 'DELETE', path: `/api/invitations/${params.id}` })
+        members.splice(
+          members.findIndex((member) => member.id === 'm1'),
+          1,
+        )
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    renderApp('/admin/users?member=m1')
+
+    const panel = await screen.findByRole('complementary', { name: 'Mama' })
+    expect(await within(panel).findByText('Invited')).toBeInTheDocument()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Send again' }))
+    await waitFor(() =>
+      expect(sent).toContainEqual({
+        method: 'POST',
+        path: '/api/invitations',
+        body: { name: 'Mama', email: 'mama@example.com' },
+      }),
+    )
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Cancel invitation' }))
+    await waitFor(() => expect(sent).toContainEqual({ method: 'DELETE', path: '/api/invitations/inv-1' }))
+    await waitFor(() => expect(screen.queryByText('Mama')).not.toBeInTheDocument())
   })
 
   it('adds a member with an initial password and shows what to hand over', async () => {

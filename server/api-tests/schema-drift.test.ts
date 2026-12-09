@@ -16,6 +16,7 @@ const OWN_TABLES = [
   'app_passwords',
   'app_password_sessions',
   'user_settings',
+  'user_invitations',
   'metadata_sources',
   'storages',
   'storage_unidentified_files',

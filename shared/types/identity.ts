@@ -18,3 +18,12 @@ export interface CreatedAppPassword extends AppPassword {
 
 export const APP_PASSWORD_KINDS = ['jellyfin', 'stremio'] as const
 export type AppPasswordKind = (typeof APP_PASSWORD_KINDS)[number]
+
+export interface MemberInvitation {
+  id: string
+  memberId: string
+  email: string
+  expiresAt: string
+  link: string
+  mailed: boolean
+}

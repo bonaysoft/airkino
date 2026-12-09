@@ -51,3 +51,36 @@ Feature: Users and approval policy
     Then they cannot sign in, their browser session ends, and their Jellyfin and Stremio access stops
     And they leave the members list
     And their data is kept for 30 days, then deleted
+
+  @users/invite-mail @api
+  Scenario: An invited person sets their own password from the link that was mailed
+    Given an administrator of an instance that sends mail
+    When the administrator adds someone by email invite
+    Then the member waits for that person, and the mail carries one link that opens the page to set a password
+    And they enter Airtrove signed in after setting it, without the administrator ever knowing it
+
+  @users/invite-once @api
+  Scenario: An invitation link works once, for seven days, and until a new one is sent
+    Given someone an administrator invited
+    When the link is opened again after the password was set, after seven days, or after the administrator sent a new one
+    Then it sets no password and says the invitation has expired
+
+  @users/invite-dialog @web
+  Scenario: Admin › Users invites by email and shows what was sent
+    Given a Pro instance and an administrator on Admin › Users
+    When the administrator adds someone by email invite
+    Then the dialog shows the address it went to and the link itself, so it can be passed on when no mail is sent
+    And that member shows as invited, with sending the invitation again or cancelling it
+    And cancelling removes the member, who never joined
+
+  @users/invite-pro @unit
+  Scenario: A Community instance refuses to invite by email
+    Given a Community instance
+    When an administrator adds someone by email invite
+    Then it is refused as needing Pro, and no member, invitation or mail is left behind
+
+  @users/invite-sign-in @e2e
+  Scenario: An invited person follows the mailed link in the browser and lands in Airtrove
+    Given someone an administrator invited
+    When they open the link, set a password and continue
+    Then they are inside Airtrove, signed in under their own address, and the link is spent
