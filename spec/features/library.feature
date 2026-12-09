@@ -77,6 +77,13 @@ Feature: Library
     And a book is filed by its ISBN, or by its title with its author, and the audio files of an audiobook folder are one book
     And a file its names do not settle is kept unidentified with the title and artist or author they give
 
+  @library/retry-unidentified @unit
+  Scenario: A file a scan could not place for want of an answer is tried again on its own
+    Given a file a scan left unidentified because the catalog could not answer for it
+    When the library's background repair runs
+    Then the file is identified and filed, and it leaves the unidentified files
+    And one the catalog still cannot answer for stays there, to be tried at a later repair
+
   @library/match-folder @unit
   Scenario: Matching one track of an album matches its folder
     Given a scan left the tracks of an album, or the parts of an audiobook, unidentified

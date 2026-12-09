@@ -84,6 +84,7 @@ export {
   listLibraryTracks,
   type MusicLibraryLinks,
 } from './usecases/music-files'
+export { retryUnidentifiedFiles } from './usecases/retry-unidentified'
 export { runStorageScanJob } from './usecases/storage-scans'
 export { storageUsage } from './usecases/storage-usage'
 export {

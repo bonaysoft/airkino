@@ -161,7 +161,12 @@ it('runs one repair job for the library, including unfinished scans', async () =
   const accepted = await queueBackgroundTask(deps, 'repair-library-index')
   if (accepted.kind !== 'accepted') throw new Error('The run was not accepted.')
   await runJob(deps, accepted.run.id, handlers)
-  expect(steps()).toEqual(['backfill-library-files', 'backfill-music-artwork', 'recover-storage-scans'])
+  expect(steps()).toEqual([
+    'backfill-library-files',
+    'backfill-music-artwork',
+    'recover-storage-scans',
+    'retry-unidentified-files',
+  ])
   expect((await task('repair-library-index'))?.runs).toEqual([
     expect.objectContaining({ id: accepted.run.id, status: 'succeeded', failure: null }),
   ])
@@ -240,6 +245,7 @@ const METADATA_STEPS = [
   'backfill-library-files',
   'backfill-music-artwork',
   'refresh-library-metadata',
+  'retry-unidentified-files',
 ]
 
 describe('background work while AirMeta is busy [spec: metadata/busy-pauses-background-work]', () => {
