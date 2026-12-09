@@ -71,6 +71,7 @@ export function createUnidentifiedFilesRepo(db: Db): UnidentifiedFilesRepo {
         eq(storageUnidentifiedFiles.status, input.status),
         live,
         input.storageId ? eq(storageUnidentifiedFiles.storageId, input.storageId) : undefined,
+        input.reason ? eq(storageUnidentifiedFiles.reason, input.reason) : undefined,
       )
       const [rows, [{ total } = { total: 0 }]] = await Promise.all([
         db

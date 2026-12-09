@@ -48,6 +48,7 @@ function fakeRepo(rows: StorageScanFileRecord[]) {
     async list(input) {
       const items = [...byKey.values()]
         .filter((row) => row.status === input.status)
+        .filter((row) => !input.reason || row.reason === input.reason)
         .sort((a, b) => (input.by === 'attempt' ? a.updatedAt - b.updatedAt : a.createdAt - b.createdAt))
         .slice(input.offset, input.offset + input.limit)
       return { items, total: items.length }
@@ -163,5 +164,29 @@ describe('retrying unidentified files', () => {
     )
     await retryUnidentifiedFiles(deps, SECRET, () => NOW)
     expect(tried.slice(0, 3)).toEqual(['music/b.flac', 'music/c.flac', 'music/a.flac'])
+  })
+
+  it('fills its batch with files that failed, though older ones with no match come first', async () => {
+    const tried: string[] = []
+    const { deps } = await depsWith(
+      [
+        ...Array.from({ length: 40 }, (_, index) =>
+          file(`none-${index}.flac`, {
+            objectKey: `music/none-${index}.flac`,
+            reason: 'no_match',
+            error: null,
+            updatedAt: index,
+          }),
+        ),
+        file('a.flac', { objectKey: 'music/a.flac', updatedAt: 100 }),
+        file('b.flac', { objectKey: 'music/b.flac', updatedAt: 101 }),
+      ],
+      async (_deps, source) => {
+        if (source.from === 'scan') tried.push(source.path)
+        return null
+      },
+    )
+    await retryUnidentifiedFiles(deps, SECRET, () => NOW)
+    expect(tried).toEqual(['music/a.flac', 'music/b.flac'])
   })
 })

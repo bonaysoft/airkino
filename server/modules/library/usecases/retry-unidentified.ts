@@ -17,6 +17,7 @@ export async function retryUnidentifiedFiles(
 ): Promise<UnidentifiedRetry> {
   const { items } = await deps.unidentifiedFilesRepo.list({
     status: 'unidentified',
+    reason: 'failed',
     limit: RETRY_BATCH,
     offset: 0,
     by: 'attempt',

@@ -332,6 +332,7 @@ export interface UnidentifiedFilesRepo {
   list(input: {
     status: StorageScanFileStatus
     storageId?: string
+    reason?: StorageScanFileRecord['reason']
     limit: number
     offset: number
     by?: 'created' | 'attempt'
