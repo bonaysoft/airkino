@@ -164,6 +164,7 @@ describe('choosing a subtitle', () => {
     expect(releaseCarriesChinese('Chinatown.1974.1080p.mkv')).toBe(false)
     expect(isChineseSubtitle('chi', '简体中文')).toBe(true)
     expect(isChineseSubtitle('und', '繁體中文')).toBe(true)
+    expect(isChineseSubtitle('Chi', 'Unknown')).toBe(true)
     expect(isChineseSubtitle('eng', 'English')).toBe(false)
   })
 

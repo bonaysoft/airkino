@@ -21,6 +21,7 @@ import {
   fitSubtitleTimings,
   formatSrt,
   isChineseSubtitle,
+  MAX_STORED_SUBTITLE_BYTES,
   nextSubtitleSearch,
   parseCues,
   rankChineseCandidates,
@@ -49,7 +50,6 @@ const TRANSLATIONS_PER_RUN = 1
 const LINK_BATCH = 50
 const MISSING_SAMPLE = 8
 const SAME_RELEASE = 80
-const MAX_STORED_SUBTITLE_BYTES = 16 * 1024 * 1024
 
 export const DEFAULT_SUBTITLE_PREFERENCES: SubtitlePreferences = {
   primaryLanguage: 'zh-Hans',
@@ -205,6 +205,8 @@ export async function listMissingSubtitles(
 }
 
 export async function searchMissingSubtitlesAgain(deps: LibraryDeps, now = Date.now()): Promise<QueuedBackgroundTask> {
+  const sources = await enabledSources(deps, now)
+  if (sources.length === 0) throw new ResourceConflictError('Turn on a subtitle source before looking for subtitles.')
   await deps.fetchedSubtitlesRepo.requeueMissing(now)
   return queueBackgroundTask(deps, 'search-subtitles', now)
 }
@@ -231,8 +233,9 @@ export async function searchSubtitles(
   now = Date.now(),
 ): Promise<{ searched: number; linked: number }> {
   const linked = await linkFetchedSubtitles(deps)
-  const preferences = await getSubtitlePreferences(deps)
   const sources = await enabledSources(deps, now)
+  if (sources.length === 0) return { searched: 0, linked }
+  const preferences = await getSubtitlePreferences(deps)
   const translation = (await isPro(deps)) ? await translationConfig(deps, preferences) : null
   const targets = await deps.fetchedSubtitlesRepo.listDue(now, SEARCH_BATCH)
   const context: RunContext = {

@@ -1,6 +1,12 @@
+import { readBoundedBody } from '@server/kernel/bounded-body'
 import { ResourceNotFoundError } from '@server/kernel/errors'
 import type { ExternalSubtitle, PlayerPreferences } from '@shared/types/library'
-import { FETCHED_SUBTITLE_STORAGE_ID, fetchedSubtitleLabel } from '../domain/subtitle-search'
+import {
+  decodeSubtitleBytes,
+  FETCHED_SUBTITLE_STORAGE_ID,
+  fetchedSubtitleLabel,
+  MAX_STORED_SUBTITLE_BYTES,
+} from '../domain/subtitle-search'
 import { canConvertToWebVtt, toWebVtt } from '../domain/subtitles'
 import type { LibraryDeps } from './deps'
 import { storedFilePlayback } from './library-files'
@@ -61,7 +67,7 @@ export async function readSubtitleAsWebVtt(
     { method: 'GET' },
   )
   if (!response.ok) throw new ResourceNotFoundError('The subtitle is no longer in its storage.')
-  return toWebVtt(await response.text(), subtitle.codec)
+  return toWebVtt(decodeSubtitleBytes(await readBoundedBody(response, MAX_STORED_SUBTITLE_BYTES)), subtitle.codec)
 }
 
 const DEFAULT_PREFERENCES: PlayerPreferences = { defaultPlayer: 'web' }

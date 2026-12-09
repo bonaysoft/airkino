@@ -128,7 +128,37 @@ describe('stored subtitles', () => {
       ResourceNotFoundError,
     )
   })
+
+  it('reads a subtitle in the encoding it was saved in [spec: subtitles/encoded-text]', async () => {
+    const deps = (bytes: Uint8Array<ArrayBuffer>) =>
+      ({
+        subtitlesRepo: { get: async (id: string) => (id === 'sub-1' ? subtitle : null) },
+        fetchedSubtitlesRepo: { get: async () => null },
+        storedFileProxy: { fetch: async () => new Response(bytes) },
+      }) as never as Deps
+    const timing = new TextEncoder().encode('1\n00:00:01,000 --> 00:00:02,000\n')
+
+    storedFilePlayback.mockResolvedValue({ kind: 'redirect', location: 'https://s3.test/Dune.zh.srt' })
+    const gb18030 = Uint8Array.from([...timing, 0xc4, 0xe3, 0xba, 0xc3, 0xa3, 0xac, 0xca, 0xc0, 0xbd, 0xe7, 0x0a])
+    await expect(readSubtitleAsWebVtt(deps(gb18030), 'secret', 'sub-1')).resolves.toBe(
+      'WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000\n你好，世界\n',
+    )
+
+    const utf16 = Uint8Array.from([0xff, 0xfe, ...utf16Le('1\n00:00:01,000 --> 00:00:02,000\n你好，世界\n')])
+    await expect(readSubtitleAsWebVtt(deps(utf16), 'secret', 'sub-1')).resolves.toBe(
+      'WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000\n你好，世界\n',
+    )
+  })
 })
+
+function utf16Le(text: string): number[] {
+  const bytes: number[] = []
+  for (let index = 0; index < text.length; index++) {
+    const code = text.charCodeAt(index)
+    bytes.push(code & 0xff, code >> 8)
+  }
+  return bytes
+}
 
 describe('player preference', () => {
   it('defaults to the web player and remembers a choice per person', async () => {

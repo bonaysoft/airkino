@@ -442,4 +442,67 @@ describe('Admin › Metadata › Subtitles', () => {
     expect(readRun.status).toBe(200)
     expect(await readRun.json()).toMatchObject({ id: run.id, trigger: 'manual' })
   })
+
+  it('lists the subtitles a release keeps in a subfolder [spec: subtitles/release-subfolder]', async () => {
+    const cookie = await signIn('admin')
+    await storeSubtitleStorage()
+    const library = testLibrary()
+    for (const name of ['English.srt', 'Simplified.chi.srt']) {
+      const key = `movies/Arrival (2016)/Subs/${name}`
+      await library.libraryCatalog.fileSubtitle({ storageId: 'subtitle-storage', key, path: key, name, sizeBytes: 12 })
+    }
+    const file = await fileVideo({
+      storageId: 'subtitle-storage',
+      tmdbId: 329865,
+      mediaType: 'movie',
+      fileName: 'Arrival (2016).mp4',
+      objectKey: 'movies/Arrival (2016)/Arrival (2016).mp4',
+    })
+
+    const listed = await request(`/api/media-files/${file.id}/subtitles`, { cookie })
+    expect(listed.status).toBe(200)
+    const { items } = (await listed.json()) as {
+      items: Array<{ language: string; label: string; links: { vtt: string } }>
+    }
+    expect(items.map(({ language, label }) => `${language} ${label}`).sort()).toEqual(['chi 简体中文', 'eng English'])
+    for (const item of items) expect(item.links.vtt).toMatch(/^https:\/\/app\.test\/api\/subtitles\/.+\/vtt$/u)
+  })
+
+  it('counts the Chinese subtitles the library already holds [spec: subtitles/coverage-counts]', async () => {
+    const cookie = await signIn('admin')
+    await storeSubtitleStorage()
+    const key = 'movies/Arrival (2016)/Subs/Simplified.chi.srt'
+    await testLibrary().libraryCatalog.fileSubtitle({
+      storageId: 'subtitle-storage',
+      key,
+      path: key,
+      name: 'Simplified.chi.srt',
+      sizeBytes: 12,
+    })
+    for (const [tmdbId, fileName, objectKey] of [
+      [329865, 'Arrival (2016).mp4', 'movies/Arrival (2016)/Arrival (2016).mp4'],
+      [27205, 'Inception (2010).mp4', 'movies/Inception (2010)/Inception (2010).mp4'],
+    ] as const) {
+      await fileVideo({ storageId: 'subtitle-storage', tmdbId, mediaType: 'movie', fileName, objectKey })
+    }
+
+    const coverage = await request('/api/metadata/subtitles/coverage', { cookie })
+    await expect(coverage.json()).resolves.toMatchObject({
+      total: 2,
+      withChinese: 1,
+      external: 1,
+      embedded: 0,
+      missing: 1,
+    })
+    const missing = await request('/api/metadata/subtitles/missing', { cookie })
+    const { items } = (await missing.json()) as { items: Array<{ tmdbId: number }> }
+    expect(items.map((item) => item.tmdbId)).toEqual([27205])
+  })
 })
+
+async function storeSubtitleStorage(): Promise<void> {
+  await env.DB.prepare(
+    `INSERT INTO storages (id, name, kind, endpoint, bucket, credentials_encrypted, created_at, updated_at)
+     VALUES ('subtitle-storage', 'Subtitles', 's3', 'https://s3.test', 'media', 'encrypted', 1, 1)`,
+  ).run()
+}

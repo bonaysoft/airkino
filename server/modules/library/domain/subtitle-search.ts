@@ -293,8 +293,13 @@ export function releaseCarriesChinese(name: string): boolean {
   return EMBEDDED_CHINESE.some((pattern) => pattern.test(name))
 }
 
+export const CHINESE_SUBTITLE_LANGUAGES = ['chi', 'zho', 'zh', 'zh-Hans', 'zh-Hant'] as const
+
 export function isChineseSubtitle(language: string, displayTitle: string): boolean {
-  return ['chi', 'zho', 'zh'].includes(language.toLowerCase()) || /中文|简体|繁體|繁体/.test(displayTitle)
+  const chinese = CHINESE_SUBTITLE_LANGUAGES as readonly string[]
+  return (
+    chinese.includes(language) || chinese.includes(language.toLowerCase()) || /中文|简体|繁體|繁体/.test(displayTitle)
+  )
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -309,6 +314,8 @@ export function nextSubtitleSearch(
   if (preferences.retryDays === 0) return next
   return next <= firstSearchedAt + preferences.retryDays * DAY_MS ? next : null
 }
+
+export const MAX_STORED_SUBTITLE_BYTES = 16 * 1024 * 1024
 
 export function decodeSubtitleBytes(bytes: Uint8Array): string {
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes.subarray(2))
