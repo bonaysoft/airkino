@@ -1,5 +1,5 @@
 import { jfMediaItems } from '@server/db/schema'
-import { createDefaultPluginRegistry, MemoryCache, TmdbClient } from '@tftt/airfin-core'
+import { MemoryCache, type PluginRegistry, TmdbClient } from '@tftt/airfin-core'
 import { and, eq } from 'drizzle-orm'
 import type { MediaSegment, MediaSegmentsGateway } from '../ports'
 import { type Db, liveItem } from './jf'
@@ -10,9 +10,8 @@ const SEGMENT_TYPES: Record<string, MediaSegment['type']> = {
   Recap: 'recap',
 }
 
-export function createMediaSegmentsGateway(db: Db): MediaSegmentsGateway {
+export function createMediaSegmentsGateway(db: Db, plugins: PluginRegistry): MediaSegmentsGateway {
   const cache = new MemoryCache()
-  const plugins = createDefaultPluginRegistry({ cache })
   return {
     async forItem(itemId) {
       const [item] = await db

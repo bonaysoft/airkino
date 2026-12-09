@@ -54,3 +54,21 @@
   message: A setting that changed shape is read through a schema that accepts the older one; no settings migration is written.
   scope: {include: ["shared/settings.ts"]}
   check: {engine: grep, pattern: "fulfilment_rules: storedFulfilmentRulesSchema", require: true}
+
+- id: app/plugins-composed-by-airtrove
+  level: error
+  source: adr:0032
+  message: server/plugins.ts is the one place that composes the plugins Airtrove runs, and the plugin table is neither read nor written.
+  scope:
+    include: ["server/**/*.ts"]
+    exclude: [$tests, "server/plugins.ts", "server/db/schema.ts"]
+  check:
+    engine: grep
+    pattern: "new PluginRegistry|createDefaultPluginRegistry|jfPlugins|jf_plugins"
+
+- id: app/no-duplicated-plugin-behavior
+  level: error
+  source: adr:0032
+  message: A plugin that repeats a behavior Airtrove's own modules have is not among those it runs.
+  scope: {include: ["server/plugins.ts"]}
+  check: {engine: grep, pattern: "playback-reporting|webhook-notifications"}

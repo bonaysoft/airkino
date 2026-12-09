@@ -88,6 +88,13 @@ Feature: Playing
     Then Skip intro shows and jumps to the end of the opening
     And without markers there is no Skip intro
 
+  @playback/markers-from-the-marker-source @api
+  Scenario: An episode's opening and credits come from the source that keeps markers
+    Given an episode whose series the marker source knows
+    When a member opens the episode
+    Then it says where the opening and the credits start and end
+    And an episode the marker source does not know has neither
+
   @playback/player-switch @web
   Scenario: The player a member picks for Play is remembered
     Given a film in the library whose version the browser plays

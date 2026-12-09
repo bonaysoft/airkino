@@ -58,7 +58,7 @@ const OUTSIDE_MODULES = [
   '^server/openapi/',
   '^server/api-tests/',
   '^server/test-support/',
-  '^server/(env|config|composition|app|worker|job-handlers|background-task-actions|jellyfin|jellyfin-web-notice)\\.ts$',
+  '^server/(env|config|composition|app|worker|job-handlers|background-task-actions|jellyfin|jellyfin-web-notice|plugins)\\.ts$',
   '^server/worker-configuration\\.d\\.ts$',
 ]
 

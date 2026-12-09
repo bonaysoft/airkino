@@ -98,6 +98,7 @@ import {
 } from './modules/subscriptions/wiring'
 import type { ViewsDeps } from './modules/views'
 import { type TraceContext, traceCarrier } from './observability/trace'
+import { createPlugins } from './plugins'
 
 export type AppDeps = ViewsDeps & PlatformRouteDeps & { events: Events }
 
@@ -213,8 +214,9 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: AppDeps['defe
   const mailer =
     env.EMAIL && env.settings.mailFrom ? createCloudflareMailer(env.EMAIL, env.settings.mailFrom) : undefined
   const acquisition = createAcquisition(db, secretSealer, env.DOWNLOADER_HUB, live)
-  const library = createLibrary(db)
-  const shelf = createShelf(db, library, metadataTransport.fetch)
+  const plugins = createPlugins()
+  const library = createLibrary(db, plugins)
+  const shelf = createShelf(db, library, metadataTransport.fetch, plugins)
   const { requestsRepo } = createRequests(db, library.libraryCatalog, live)
   const subscriptions = createSubscriptions(db)
   const deps: AppDeps = {
