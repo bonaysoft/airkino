@@ -564,7 +564,7 @@ describe('requests API', () => {
     const held: Array<{ type: string; jobId?: string }> = []
     const queueEnv = {
       ...testEnv,
-      MEDIA_DOWNLOAD_DISPATCH: { send: async (message: { type: string }) => void held.push(message) },
+      JOBS: { send: async (message: { type: string }) => void held.push(message) },
     } as unknown as typeof testEnv
     const uploaded = await app.fetch(
       new Request(`https://app.test/api/downloads/${download.id}/manifest`, {
@@ -678,7 +678,7 @@ describe('requests API', () => {
     const sent: unknown[] = []
     const queueEnv = {
       ...testEnv,
-      MEDIA_DOWNLOAD_DISPATCH: {
+      JOBS: {
         send: async (message: unknown) => {
           sent.push(message)
         },

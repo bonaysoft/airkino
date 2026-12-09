@@ -18,7 +18,7 @@ const testEnv = {
   connectorCredentialsSecret: CREDENTIALS_SECRET,
   downloadResourceRefSecret: RESOURCE_REF_SECRET,
   DOWNLOADER_HUB: undefined,
-  MEDIA_DOWNLOAD_DISPATCH: { send: async () => undefined },
+  JOBS: { send: async () => undefined },
 } as never as Env
 
 it('serves a song’s signed address while its download runs, and refuses it once the download is canceled', async () => {

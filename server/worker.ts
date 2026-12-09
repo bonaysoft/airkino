@@ -182,7 +182,7 @@ async function deferWhileMetadataBusy(
     const until = await metadataCooldownUntil(deps, now)
     if (until === null) return false
     delaySeconds = Math.min(43_200, Math.ceil((until - now) / 1000))
-    await env.MEDIA_DOWNLOAD_DISPATCH.send(message.body, { delaySeconds })
+    await env.JOBS.send(message.body, { delaySeconds })
     message.ack()
   } catch (deferError) {
     console.warn(

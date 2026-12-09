@@ -12,7 +12,7 @@ type Session = { userId: string; cookie: string }
 const sent: Array<Record<string, unknown>> = []
 const testEnv = {
   ...env,
-  MEDIA_DOWNLOAD_DISPATCH: {
+  JOBS: {
     send: async (message: Record<string, unknown>) => {
       sent.push(message)
     },
