@@ -46481,6 +46481,7 @@
                   "enum": [
                     "no-magnet",
                     "wrong-title",
+                    "wrong-version",
                     "wrong-season",
                     "excluded-word",
                     "too-few-seeders",

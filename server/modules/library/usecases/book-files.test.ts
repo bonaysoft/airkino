@@ -159,7 +159,11 @@ describe('book index', () => {
     const ebook = await book.acquisition.searchPlan(deps, request, { bookFormat: 'ebook' })
     expect(ebook).toMatchObject({
       display: { title: 'The Three-Body Problem', year: '2008', imageUrl: 'https://covers/1.jpg' },
-      target: { kind: 'book', bookFormat: 'ebook' },
+      target: {
+        kind: 'book',
+        bookFormat: 'ebook',
+        subject: { titles: ['The Three-Body Problem'], year: '2008', imdbId: null, tmdbId: null },
+      },
       inputs: [
         { query: 'The Three-Body Problem Liu Cixin', searchType: 'booksearch', categories: [7000, 7020] },
         { query: 'The Three-Body Problem Liu Cixin', searchType: 'booksearch' },
@@ -167,7 +171,7 @@ describe('book index', () => {
     })
     const audiobook = await book.acquisition.searchPlan(deps, request, { bookFormat: 'audiobook' })
     expect(audiobook).toMatchObject({
-      target: { kind: 'book', bookFormat: 'audiobook' },
+      target: { kind: 'book', bookFormat: 'audiobook', subject: { titles: ['The Three-Body Problem'] } },
       inputs: [
         { query: 'The Three-Body Problem Liu Cixin', searchType: 'search', categories: [3030] },
         { query: 'The Three-Body Problem Liu Cixin audiobook', searchType: 'search' },

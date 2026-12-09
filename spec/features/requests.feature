@@ -61,6 +61,20 @@ Feature: Requests
     Then the request is approved without an administrator
     And the download of the release the fulfilment rules choose starts for the member, with nobody stepping in
 
+  @requests/release-names-the-work @unit
+  Scenario: A request is fulfilled only by a release of the work asked for
+    Given an album or a book someone asked for
+    When the indexers answer with releases of other works and with one of the work itself
+    Then only the release of the work itself is taken
+    And when none of them is of that work, the request waits as it does when nothing acceptable was found
+
+  @requests/release-not-another-version @unit
+  Scenario: An album is not filled from an instrumental or karaoke release of it
+    Given an album someone asked for
+    When the indexers answer with an instrumental or a karaoke release of that album
+    Then it is refused as another version, and the request waits for the album itself
+    And asking for the instrumental edition itself is fulfilled from such a release
+
   @requests/approval-fulfils @api
   Scenario: Approving a request hands it to automatic fulfilment
     Given a pending request from a member

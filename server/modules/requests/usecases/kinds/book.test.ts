@@ -21,6 +21,7 @@ vi.mock('@server/modules/metadata/usecases/books', () => ({
     coverUrl: 'https://covers.test/dune.jpg',
     description: null,
     subjects: [],
+    aliases: [],
   })),
 }))
 
@@ -94,7 +95,15 @@ describe('book requests [spec: books/get-whole]', () => {
       note,
     } as unknown as FulfilmentRun
     expect(await book.request.followUp(run)).toEqual({ kind: 'skipped' })
-    expect(search).toHaveBeenCalledWith(expect.objectContaining({ target: { kind: 'book', bookFormat: 'audiobook' } }))
+    expect(search).toHaveBeenCalledWith(
+      expect.objectContaining({
+        target: expect.objectContaining({
+          kind: 'book',
+          bookFormat: 'audiobook',
+          subject: expect.objectContaining({ titles: ['Dune'] }),
+        }),
+      }),
+    )
     expect(note).toHaveBeenCalledWith(expect.objectContaining({ nextSearchAt: now + 1000 }))
   })
 })

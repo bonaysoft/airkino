@@ -267,11 +267,29 @@ describe('music kind', () => {
   })
 
   it('searches for an album by its artist and title, and names the items its keys hold', async () => {
-    const { deps } = fakeDeps()
+    const { deps } = fakeDeps(async () =>
+      album({
+        aliases: [{ name: 'OK 电脑', locale: 'zh', primary: true, type: null }],
+        artists: [
+          { id: ARTIST, name: 'Radiohead', joinPhrase: '' },
+          { id: null, name: 'Thom Yorke', joinPhrase: ' & ' },
+        ],
+      }),
+    )
     const request = { mediaKey: ALBUM_KEY } as Parameters<typeof music.acquisition.searchPlan>[1]
-    expect(await music.acquisition.searchPlan(deps, request, {} as never)).toMatchObject({
+    const plan = await music.acquisition.searchPlan(deps, request, {} as never)
+    expect(plan).toMatchObject({
       display: { title: 'OK Computer', year: '1997', imageUrl: 'https://cover/250' },
-      target: { kind: 'music' },
+      target: {
+        kind: 'music',
+        subject: {
+          titles: ['OK Computer', 'OK 电脑'],
+          creators: ['Radiohead', 'Thom Yorke'],
+          year: '1997',
+          imdbId: null,
+          tmdbId: null,
+        },
+      },
       inputs: [
         { query: 'Radiohead OK Computer', searchType: 'audiosearch', categories: [3000, 3040] },
         { query: 'Radiohead OK Computer', searchType: 'audiosearch' },

@@ -1,5 +1,7 @@
 import { type BookLibraryKind, bookCard, bookKey, downloadBookFormat } from '@server/modules/library'
 import { resolveStorageDirectories } from '@shared/download-metadata'
+import type { ReleaseSubject } from '@shared/fulfilment-rules'
+import { uniqueStrings } from '@shared/indexer-search'
 import type { BookFormat } from '@shared/types/library'
 import type { BookDetails } from '@shared/types/metadata'
 import type { StorageDirectories } from '@shared/types/storage'
@@ -35,6 +37,12 @@ export function createBookAcquisitionKind(library: BookLibraryKind): Acquisition
     async searchPlan(deps, work, { bookFormat }) {
       const book = await library.read(deps, work.mediaKey)
       const query = [book.title, book.authors[0]].filter(Boolean).join(' ')
+      const subject: ReleaseSubject = {
+        titles: uniqueStrings([book.title, book.originalTitle, ...book.aliases]),
+        year: book.firstPublishYear ? String(book.firstPublishYear) : null,
+        imdbId: null,
+        tmdbId: null,
+      }
       const display = {
         title: book.title,
         year: book.firstPublishYear ? String(book.firstPublishYear) : null,
@@ -44,7 +52,7 @@ export function createBookAcquisitionKind(library: BookLibraryKind): Acquisition
         return {
           display,
           mediaKind: 'book',
-          target: { kind: 'book', bookFormat: 'audiobook' },
+          target: { kind: 'book', bookFormat: 'audiobook', subject },
           inputs: [
             { query, searchType: 'search', categories: [3030] },
             { query: `${query} audiobook`, searchType: 'search' },
@@ -55,7 +63,7 @@ export function createBookAcquisitionKind(library: BookLibraryKind): Acquisition
       return {
         display,
         mediaKind: 'book',
-        target: { kind: 'book', bookFormat: 'ebook' },
+        target: { kind: 'book', bookFormat: 'ebook', subject },
         inputs: [
           { query, searchType: 'booksearch', categories: [7000, 7020] },
           { query, searchType: 'booksearch' },
