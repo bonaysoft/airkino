@@ -97,6 +97,8 @@ export interface LibraryCatalog {
   removeFile(fileId: string): Promise<LibraryFileRecord | null>
   getFile(fileId: string): Promise<LibraryFileRecord | null>
   filedPaths(storageId: string, paths: readonly string[]): Promise<Set<string>>
+  filesOf(storageId: string): Promise<LibraryFileRecord[]>
+  markFileSeen(storageId: string, key: string, seenAt: number): Promise<void>
   holds(keys: readonly CatalogKey[]): Promise<boolean[]>
   knows(key: CatalogKey): Promise<boolean>
   find(key: CatalogKey): Promise<string | null>

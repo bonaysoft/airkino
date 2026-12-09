@@ -94,7 +94,7 @@ export function createMemoryLibraryCatalog(): MemoryLibraryCatalog {
       ids: [{ provider: key.provider, externalId: key.externalId }, ...(node.externalIds ?? [])],
     })
   }
-  const describe: LibraryCatalog['describe'] = async (placement) => {
+  const describePlacement: LibraryCatalog['describe'] = async (placement) => {
     const ids: string[] = []
     let parent: MemoryItem | null = null
     let holder: MemoryItem | null = null
@@ -108,7 +108,7 @@ export function createMemoryLibraryCatalog(): MemoryLibraryCatalog {
     return ids
   }
   const place = async (placement: Parameters<LibraryCatalog['describe']>[0]) =>
-    (await describe(placement)).at(-1) as string
+    (await describePlacement(placement)).at(-1) as string
   const isHeld = (item: MemoryItem): boolean => {
     if (item.hasFile) return true
     const children = [...items.values()].filter((candidate) => candidate.parentId === item.id)
@@ -150,7 +150,7 @@ export function createMemoryLibraryCatalog(): MemoryLibraryCatalog {
       }
       return place({ collection: 'movies', items: [{ key, card: card ?? { title: key.type } }] })
     },
-    describe,
+    describe: describePlacement,
     async file(placement, object) {
       const id = await place(placement)
       const item = items.get(id) as MemoryItem
@@ -180,6 +180,10 @@ export function createMemoryLibraryCatalog(): MemoryLibraryCatalog {
     async filedPaths() {
       return new Set()
     },
+    async filesOf() {
+      return []
+    },
+    async markFileSeen() {},
     async holds(keys) {
       return keys.map((key) => {
         const item = find(key)
