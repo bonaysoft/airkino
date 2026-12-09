@@ -79,6 +79,13 @@ export function createRequestRows(db: Db): RequestRows {
       return rows[0] ? toRow(rows[0]) : null
     },
 
+    async completedForItem(itemId) {
+      const rows = await select().where(
+        and(eq(requests.itemId, itemId), eq(requests.status, 'completed'), isNull(requests.deletedAt)),
+      )
+      return rows.map(toRow)
+    },
+
     async list(input) {
       const filters: SQL[] = [isNull(requests.deletedAt)]
       if (input.requestedByUserId) filters.push(eq(requests.requestedByUserId, input.requestedByUserId))
@@ -333,7 +340,7 @@ function toRow(row: {
             status: download.status as RequestDownloadRecord['status'],
             downloadedBytes: download.downloadedBytes ?? 0,
             totalBytes: download.totalBytes,
-            title: (JSON.parse(download.specJson ?? '{}') as { title?: string }).title ?? null,
+            title: readTitle(download.specJson),
             indexerId: download.indexerId,
             completedAt: download.completedAt,
           } satisfies RequestDownloadRecord)
@@ -345,7 +352,7 @@ function toRow(row: {
       request.fulfilmentFound !== null
         ? {
             found: request.fulfilmentFound,
-            rejections: JSON.parse(request.fulfilmentRejectionsJson ?? '[]') as RejectionReason[],
+            rejections: readRejections(request.fulfilmentRejectionsJson),
           }
         : null,
     lastSearchedAt: request.lastSearchedAt,
@@ -353,5 +360,22 @@ function toRow(row: {
     nextAirDate: request.nextAirDate,
     createdAt: request.createdAt,
     updatedAt: request.updatedAt,
+  }
+}
+
+function readTitle(specJson: string | null): string | null {
+  return readJson<{ title?: string }>(specJson, {}).title ?? null
+}
+
+function readRejections(json: string | null): RejectionReason[] {
+  return readJson<RejectionReason[]>(json, [])
+}
+
+function readJson<T>(json: string | null, fallback: T): T {
+  if (!json) return fallback
+  try {
+    return JSON.parse(json) as T
+  } catch (error) {
+    throw new Error('A stored request holds JSON that cannot be read.', { cause: error })
   }
 }

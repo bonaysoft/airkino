@@ -47,6 +47,13 @@ Feature: Requests
     When an administrator starts a download from that request and the download completes
     Then the request becomes completed
 
+  @requests/reopens-without-file @unit
+  Scenario: A completed request reopens when the library no longer holds what it got
+    Given a completed request whose file is removed from the library
+    When another format of the same work is still held
+    Then the request stays completed
+    And when nothing it was completed by is held any more, it is open again and waiting for a release
+
   @requests/completes-after-filing-retry @unit
   Scenario: A request still completes when filing its download had to be retried
     Given an approved request whose download finished

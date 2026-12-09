@@ -84,6 +84,7 @@ export interface RequestRows {
   create(input: NewRequestRow): Promise<RequestRow | null>
   get(id: string): Promise<RequestRow | null>
   findOpen(itemId: string): Promise<RequestRow | null>
+  completedForItem(itemId: string): Promise<RequestRow[]>
   list(input: RequestListInput): Promise<{ items: RequestRow[]; total: number }>
   transition(
     id: string,
@@ -117,6 +118,7 @@ export interface RequestsRepo {
   create(input: NewRequestRow): Promise<RequestRecord | null>
   get(id: string): Promise<RequestRecord | null>
   findOpen(itemId: string): Promise<RequestRecord | null>
+  completedForItem(itemId: string): Promise<RequestRecord[]>
   list(input: RequestListInput): Promise<{ items: RequestRecord[]; total: number }>
   transition(
     id: string,

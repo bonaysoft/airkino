@@ -78,6 +78,11 @@ export function createMemoryRequestRows(): MemoryRequestRows {
       const row = live().find((candidate) => candidate.itemId === itemId && isOpen(candidate))
       return row ? toRow(row) : null
     },
+    async completedForItem(itemId) {
+      return live()
+        .filter((row) => row.itemId === itemId && row.status === 'completed')
+        .map(toRow)
+    },
     async list(input) {
       const found = live()
         .filter((row) => !input.requestedByUserId || row.requestedByUserId === input.requestedByUserId)

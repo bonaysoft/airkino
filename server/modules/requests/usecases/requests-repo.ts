@@ -14,6 +14,7 @@ export function createRequestsRepo(rows: RequestRows, items: RequestItems): Requ
     create: async (input) => one(await rows.create(input)),
     get: async (id) => one(await rows.get(id)),
     findOpen: async (itemId) => one(await rows.findOpen(itemId)),
+    completedForItem: async (itemId) => withItems(await rows.completedForItem(itemId)),
     async list(input) {
       const page = await rows.list(input)
       return { items: await withItems(page.items), total: page.total }
