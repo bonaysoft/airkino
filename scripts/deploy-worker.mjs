@@ -57,8 +57,8 @@ function parseJson(text, source) {
   }
 }
 
-function withHiddenBanner() {
-  return { ...process.env, WRANGLER_HIDE_BANNER: '1' }
+export function withHiddenBanner() {
+  return { ...process.env, WRANGLER_HIDE_BANNER: 'true' }
 }
 
 function wrangler(args, options = {}) {
