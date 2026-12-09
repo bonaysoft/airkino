@@ -1,4 +1,10 @@
-import type { PlaylistDetails, PlaylistSummary, PlaylistVideoEntry } from '@shared/types/shelf'
+import type {
+  MusicCollectionSummary,
+  MusicLibraryTrack,
+  PlaylistDetails,
+  PlaylistSummary,
+  PlaylistVideoEntry,
+} from '@shared/types/shelf'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -260,3 +266,267 @@ describe('a playlist', () => {
     expect(await screen.findByText('This playlist was not found.')).toBeInTheDocument()
   })
 })
+
+describe('a playlist of songs', () => {
+  const STREAM = 'https://app.test/api/file.mp3'
+  const RELEASE = 'musicbrainz:release-group:1a2b3c4d-0000-4000-8000-000000000001'
+
+  function track(index: number, title: string, recordingKey: string) {
+    return {
+      id: `t${index}`,
+      albumKey: RELEASE,
+      albumTitle: 'OK Computer',
+      artist: 'Radiohead',
+      artistKey: 'musicbrainz:artist:a',
+      coverUrl: null,
+      discNumber: 1,
+      trackNumber: index,
+      title,
+      recordingKey,
+      durationMs: 383_000,
+      format: 'mp3',
+      bitDepth: null,
+      sampleRateHz: 44_100,
+      sizeBytes: 1024,
+      addedAt: '2026-12-01T00:00:00.000Z',
+      streamUrl: STREAM,
+    }
+  }
+
+  const R1 = 'musicbrainz:recording:0f8f9c1e-1111-4000-8000-000000000001'
+  const R2 = 'musicbrainz:recording:0f8f9c1e-1111-4000-8000-000000000002'
+  const songs = [
+    { entryId: 'e1', mediaKey: R1, title: 'Airbag' },
+    { entryId: 'e2', mediaKey: R2, title: 'Paranoid Android' },
+  ].map((song, index) => ({
+    entryId: song.entryId,
+    kind: 'track' as const,
+    mediaKey: song.mediaKey,
+    title: song.title,
+    artists: ['Radiohead'],
+    album: { mediaKey: RELEASE, title: 'OK Computer' },
+    coverUrl: null,
+    durationSeconds: 383,
+    held: true,
+    ...(index === 100 ? {} : {}),
+  }))
+
+  let playlist: PlaylistDetails
+  const writes: Array<{ method: string; path: string; body?: unknown }> = []
+
+  beforeEach(() => {
+    writes.length = 0
+    playlist = {
+      ...summary({ id: 'pl-m', name: 'Commut', media: 'music', audioCount: 2 }),
+      durationSeconds: 766,
+      entries: songs,
+    }
+    HTMLElement.prototype.setPointerCapture = vi.fn()
+    server.use(
+      http.get('/api/playlists/pl-m', () => HttpResponse.json(playlist)),
+      http.get('/api/playlists', () => HttpResponse.json(pageOf([playlist]))),
+      http.patch('/api/playlists/pl-m/entries/:entryId', async ({ request, params }) => {
+        const body = (await request.json()) as { position: number }
+        writes.push({ method: 'PATCH', path: String(params.entryId), body })
+        const entries = playlist.entries.filter((item) => item.entryId !== params.entryId)
+        entries.splice(
+          body.position,
+          0,
+          playlist.entries.find((item) => item.entryId === params.entryId) as PlaylistDetails['entries'][number],
+        )
+        playlist = { ...playlist, entries }
+        return HttpResponse.json(playlist)
+      }),
+      http.delete('/api/playlists/pl-m/entries/:entryId', ({ params }) => {
+        writes.push({ method: 'DELETE', path: String(params.entryId) })
+        playlist = { ...playlist, entries: playlist.entries.filter((item) => item.entryId !== params.entryId) }
+        return new HttpResponse(null, { status: 204 })
+      }),
+      http.get('/api/music-library/tracks', () =>
+        HttpResponse.json(paged({ items: [track(1, 'Airbag', R1), track(2, 'Paranoid Android', R2)] })),
+      ),
+    )
+  })
+
+  const titles = () =>
+    within(screen.getByRole('region', { name: 'Commut' }))
+      .getAllByRole('listitem')
+      .map((row) => row.querySelector('h3')?.textContent)
+
+  it('plays all, reorders and removes, and opens each song [spec: playlists/songs-play]', async () => {
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (this: HTMLMediaElement) {
+      this.dispatchEvent(new Event('play'))
+      return Promise.resolve()
+    })
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(function (this: HTMLMediaElement) {
+      this.dispatchEvent(new Event('pause'))
+    })
+    server.use(http.get('/api/library/music/collections/pl-m', () => new HttpResponse(null, { status: 404 })))
+    renderApp('/playlists/pl-m', { role: 'user' })
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Commut' })).toBeInTheDocument()
+    expect(screen.getByText('2 songs · about 13 min')).toBeInTheDocument()
+    expect(titles()).toEqual(['Airbag', 'Paranoid Android'])
+    expect(screen.getAllByText(/Radiohead/).length).toBe(2)
+
+    expect(screen.getByRole('link', { name: 'Airbag' })).toHaveAttribute(
+      'href',
+      '/music/songs/0f8f9c1e-1111-4000-8000-000000000001',
+    )
+
+    const playAll = screen.getByRole('button', { name: 'Play all' })
+    await waitFor(() => expect(playAll).toBeEnabled())
+    fireEvent.click(playAll)
+    expect(await screen.findByRole('region', { name: 'Now playing' })).toHaveTextContent('Airbag')
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Drag to reorder: Paranoid Android' }), { key: 'ArrowUp' })
+    await waitFor(() => expect(titles()).toEqual(['Paranoid Android', 'Airbag']))
+    expect(writes).toEqual([{ method: 'PATCH', path: 'e2', body: { position: 0 } }])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from playlist: Airbag' }))
+    await waitFor(() => expect(titles()).toEqual(['Paranoid Android']))
+    expect(writes.at(-1)).toEqual({ method: 'DELETE', path: 'e1' })
+  })
+
+  it('says where a synced playlist comes from and when it last synced [spec: music/playlists/synced]', async () => {
+    server.use(
+      http.get('/api/library/music/collections/pl-m', () =>
+        HttpResponse.json({
+          ...collection({ id: 'pl-m', title: 'Commut', trackCount: 2 }),
+          automaticRequests: { enabled: false, checkedAt: null },
+          tracks: [],
+        }),
+      ),
+    )
+    renderApp('/playlists/pl-m', { role: 'user' })
+
+    expect(await screen.findByText(/netease/i)).toBeInTheDocument()
+    expect(screen.getByText(/saltbo/)).toBeInTheDocument()
+    expect(screen.getByText(/Last synced/)).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Automatic requests' })).not.toBeChecked()
+  })
+
+  it('links a song MusicBrainz knows to its page, and one it does not, not [spec: music/discover/one-address]', async () => {
+    server.use(http.get('/api/library/music/collections/pl-m', () => new HttpResponse(null, { status: 404 })))
+    playlist = {
+      ...playlist,
+      entries: [
+        ...songs,
+        {
+          entryId: 'e3',
+          kind: 'track',
+          mediaKey: 'netease:track:2',
+          title: 'Unknown Demo',
+          artists: ['Radiohead'],
+          album: null,
+          coverUrl: null,
+          durationSeconds: null,
+          held: false,
+        },
+      ],
+    }
+    server.use(http.get('/api/playlists/pl-m', () => HttpResponse.json(playlist)))
+    renderApp('/playlists/pl-m', { role: 'user' })
+
+    expect(await screen.findByRole('link', { name: 'Airbag' })).toHaveAttribute(
+      'href',
+      '/music/songs/0f8f9c1e-1111-4000-8000-000000000001',
+    )
+    expect(screen.getByText('Unknown Demo').closest('a')).toBeNull()
+  })
+
+  it('marks a song MusicBrainz does not know, offers a matched one and shows where a request stands [spec: music/playlists/unmatched-shown]', async () => {
+    const asked: unknown[] = []
+    server.use(
+      http.get('/api/library/music/collections/pl-m', () =>
+        HttpResponse.json({
+          ...collection({ id: 'pl-m', title: 'Commut', trackCount: 2 }),
+          automaticRequests: { enabled: false, checkedAt: null },
+          tracks: [
+            musicTrack(R1, 'Airbag', { status: 'matched', recordingKey: R1, albumKey: RELEASE }),
+            musicTrack(R2, 'Paranoid Android', { status: 'not_found', recordingKey: null, albumKey: null }),
+          ],
+        }),
+      ),
+      http.post('/api/requests', async ({ request }) => {
+        asked.push(await request.json())
+        return HttpResponse.json({ id: 'req-1' }, { status: 201 })
+      }),
+    )
+    renderApp('/playlists/pl-m', { role: 'user' })
+
+    expect(await screen.findByText('Not on MusicBrainz')).toBeInTheDocument()
+    const get = await screen.findByRole('button', { name: 'Request' })
+    await waitFor(() => expect(get).toBeEnabled())
+    fireEvent.click(get)
+    await waitFor(() => expect(asked).toEqual([{ mediaKey: R1 }]))
+  })
+
+  it('downloads a song through the music source [spec: music/get/playlist-song-from-source]', async () => {
+    const asked: unknown[] = []
+    server.use(
+      http.get('/api/library/music/collections/pl-m', () =>
+        HttpResponse.json({
+          ...collection({ id: 'pl-m', title: 'Commut', trackCount: 1 }),
+          automaticRequests: { enabled: false, checkedAt: null },
+          tracks: [musicTrack(R1, 'Airbag', { status: 'matched', recordingKey: R1, albumKey: RELEASE })],
+        }),
+      ),
+      http.post('/api/downloads', async ({ request }) => {
+        asked.push(await request.json())
+        return HttpResponse.json(
+          { id: 'local-1', kind: 'file', href: '/api/downloads/local-1/content', filename: 'a.mp3', links: {} },
+          { status: 201 },
+        )
+      }),
+    )
+    renderApp('/playlists/pl-m', { role: 'user' })
+
+    const download = await screen.findByRole('button', { name: 'Download locally' })
+    await waitFor(() => expect(download).toBeEnabled())
+    fireEvent.click(download)
+    await waitFor(() => expect(asked).toEqual([{ resourceRef: `music-track:${R1}` }]))
+  })
+})
+
+function collection(overrides: Partial<MusicCollectionSummary> & Pick<MusicCollectionSummary, 'id' | 'title'>) {
+  return {
+    kind: 'playlist' as const,
+    provider: 'netease',
+    externalId: overrides.id,
+    description: null,
+    coverUrl: null,
+    ownerName: 'saltbo',
+    trackCount: 0,
+    libraryAddedAt: '2026-11-01T00:00:00.000Z',
+    remoteUpdatedAt: null,
+    lastSyncedAt: '2026-12-01T00:00:00.000Z',
+    createdAt: '2026-11-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    ...overrides,
+  }
+}
+
+function musicTrack(mediaKey: string, title: string, musicbrainz: MusicLibraryTrack['musicbrainz']): MusicLibraryTrack {
+  return {
+    id: mediaKey,
+    provider: 'netease',
+    externalId: mediaKey,
+    mediaKey,
+    title,
+    artists: ['Radiohead'],
+    release: null,
+    coverUrl: null,
+    durationMs: 383_000,
+    isrcs: [],
+    musicbrainz,
+    downloadStatus: 'available',
+    downloadReason: null,
+    downloadProviderCode: '200',
+    downloadCheckedAt: null,
+    position: 1,
+    addedAt: null,
+    held: false,
+    request: null,
+  }
+}

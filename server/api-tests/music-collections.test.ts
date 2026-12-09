@@ -5,7 +5,7 @@ import { albumKey, artistKey, PROVIDERS } from '@server/modules/library'
 import { albumTrackKey } from '@server/modules/library/domain/item-keys'
 import type { SubscriptionRecord } from '@server/modules/subscriptions/ports'
 import { subscriptionRecord } from '@server/modules/subscriptions/testing'
-import { listMusicCollections, getMusicCollection as readSongList } from '@server/modules/views/usecases/composed-pages'
+import { getMusicCollection as readSongList } from '@server/modules/views/usecases/composed-pages'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { fileObject } from './library-fixtures'
 
@@ -171,22 +171,6 @@ describe('songs, lists and synced playlists in D1', () => {
     expect((await readSongList(deps, USER_ID, mine.listId))?.tracks[0]).toMatchObject({ downloadStatus: 'unknown' })
     await deps.songAvailabilityRepo.clear(SOURCE_ID)
     expect(await deps.songAvailabilityRepo.forItems(SOURCE_ID, [seven as string])).toEqual(new Map())
-  })
-
-  it('lists each list of songs with the number of songs it has', async () => {
-    const deps = createDeps(env)
-    const liked = await deps.songListsRepo.likedSongs(USER_ID)
-    const { listId } = await chosenPlaylist(deps, USER_ID, CONNECTOR_ID, 'counted')
-    const [one, two, three] = await deps.songsRepo.record([songInput('c-1'), songInput('c-2'), songInput('c-3')])
-    await deps.songListsRepo.add(liked.id, one as string)
-    await deps.songListsRepo.replace(listId, [one as string, two as string, three as string])
-    await deps.songListsRepo.remove(listId, three as string)
-
-    const lists = await listMusicCollections(deps, USER_ID)
-    expect(Object.fromEntries(lists.map((list) => [list.id, list.trackCount]))).toEqual({
-      [liked.id]: 1,
-      [listId]: 2,
-    })
   })
 
   it('lists songs the library lacks beside those it holds, and says which are held', async () => {

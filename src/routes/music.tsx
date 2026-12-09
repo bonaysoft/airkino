@@ -22,7 +22,6 @@ import { useMusicPlayer } from '@/contexts/music-player'
 import {
   libraryTrackFavorite,
   useFavoriteSongs,
-  useImportedPlaylists,
   useLibraryAlbums,
   useLibraryArtists,
   useLibraryTracks,
@@ -217,7 +216,7 @@ export function TrackListSkeleton({ rows = 8 }: { rows?: number }) {
   )
 }
 
-const SAVED_VIEWS = ['albums', 'songs', 'playlists', 'artists'] as const
+const SAVED_VIEWS = ['albums', 'songs', 'artists'] as const
 
 export function MusicSavedPage() {
   const { t } = useTranslation()
@@ -225,7 +224,6 @@ export function MusicSavedPage() {
   const view = pick(params.get('view'), SAVED_VIEWS, 'albums')
   const saved = useSavedAlbums()
   const favorites = useFavoriteSongs()
-  const playlists = useImportedPlaylists()
   const artists = useSubscriptions('artist', view === 'artists')
   const player = useMusicPlayer()
   const liked = favorites.favorites.data?.tracks ?? []
@@ -234,7 +232,6 @@ export function MusicSavedPage() {
     view === 'songs',
   )
   const albums = saved.albums.data ?? []
-  const lists = playlists.data ?? []
 
   const playable = useMemo(() => {
     const byKey = new Map<string, LibraryTrack>()
@@ -248,9 +245,7 @@ export function MusicSavedPage() {
       ? saved.albums.data && t('musicAlbumCount', { count: albums.length })
       : view === 'songs'
         ? favorites.favorites.data !== undefined && t('musicSongCount', { count: liked.length })
-        : view === 'playlists'
-          ? playlists.data && t('playlistsCount', { count: lists.length })
-          : artists.data && t('musicArtistCount', { count: artists.data.totalItems })
+        : artists.data && t('musicArtistCount', { count: artists.data.totalItems })
 
   return (
     <>
@@ -263,7 +258,6 @@ export function MusicSavedPage() {
             { value: 'albums', label: t('musicViewAlbums') },
             { value: 'songs', label: t('musicViewLikedSongs') },
             { value: 'artists', label: t('musicViewFollowedArtists') },
-            { value: 'playlists', label: t('musicViewPlaylists') },
           ]}
           onChange={(value) =>
             setParams(value === 'albums' ? {} : { view: value }, {
@@ -331,33 +325,6 @@ export function MusicSavedPage() {
               )
             })}
           </section>
-        )
-      ) : null}
-      {view === 'playlists' ? (
-        playlists.isPending ? (
-          <AlbumGridSkeleton />
-        ) : lists.length === 0 ? (
-          <EmptyList
-            action={
-              <Link to="/settings#imports" className="font-semibold text-[14px] text-ink underline">
-                {t('musicPlaylistsEmptyAction')}
-              </Link>
-            }
-          >
-            {t('musicPlaylistsEmpty')}
-          </EmptyList>
-        ) : (
-          <AlbumGrid label={t('musicViewPlaylists')}>
-            {lists.map((list) => (
-              <AlbumCard
-                key={list.id}
-                to={`/library/music/playlists/${encodeURIComponent(list.id)}`}
-                title={list.title}
-                subtitle={t('musicPlaylistCaption', { count: list.trackCount, source: list.ownerName ?? '' })}
-                coverUrl={list.coverUrl}
-              />
-            ))}
-          </AlbumGrid>
         )
       ) : null}
       {view === 'artists' ? (

@@ -563,7 +563,6 @@ const sessionOperations: SessionOperation[] = [
   ],
   ['put', '/library/items/{mediaKey}', 'replaceLibraryResource', 'Create or replace a library resource', 'library'],
   ['delete', '/library/items/{mediaKey}', 'deleteLibraryResource', 'Delete a library resource', 'library'],
-  ['get', '/library/music/collections', 'listMusicCollections', 'List music collections', 'library'],
   ['get', '/library/music/collections/{id}', 'getMusicCollection', 'Get a music collection', 'library'],
   [
     'put',
@@ -579,7 +578,6 @@ const sessionOperations: SessionOperation[] = [
     "Turn off a playlist's automatic requests",
     'library',
   ],
-  ['delete', '/library/music/collections/{id}', 'deleteMusicCollection', 'Delete a music collection', 'library'],
   ['get', '/library/music/favorites', 'getFavoriteMusicCollection', 'List favorite music tracks', 'library'],
   [
     'put',
@@ -1058,7 +1056,6 @@ function sessionSuccessStatus(operationId: string, method: SessionOperation[0]) 
     replaceFavoriteMusicTrack: '204',
     deleteFavoriteMusicTrack: '204',
     deleteLibraryResource: '204',
-    deleteMusicCollection: '204',
     deleteMusicCollectionAutomaticRequests: '204',
   }
   return overrides[operationId] ?? (method === 'post' ? '201' : '200')
@@ -1079,7 +1076,6 @@ const sessionResponseSchemaByOperation: Record<string, string> = {
   listLibraryStates: 'LibraryStatePage',
   listCalendarEntries: 'CalendarEntryCollection',
   replaceLibraryResource: 'LibraryState',
-  listMusicCollections: 'MusicCollectionPage',
   getMusicCollection: 'MusicCollection',
   replaceMusicCollectionAutomaticRequests: 'MusicAutomaticRequestsUpdate',
   getFavoriteMusicCollection: 'MusicCollection',
@@ -1310,7 +1306,6 @@ function sessionQueryParameters(operationId: string): object[] {
       }),
     ],
     listLibraryStates: pageParameters(200, 500),
-    listMusicCollections: pageParameters(50, 100),
     listLibraryAlbums: [
       ...pageParameters(50, 100),
       queryParameter('genre', { type: 'string', minLength: 1, maxLength: 100 }),
@@ -2679,7 +2674,6 @@ function schemas() {
         checkedAt: nullableDateTime,
       },
     },
-    MusicCollectionPage: pagedSchema('#/components/schemas/MusicCollection'),
     ConnectorPlaylistPage: pagedSchema('#/components/schemas/MusicCollection'),
     MusicAutomaticRequestsInput: {
       description: 'Automatic requests take no settings: each matched song is requested as the member.',

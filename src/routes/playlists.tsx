@@ -1,9 +1,4 @@
-import {
-  type MusicCollectionSummary,
-  PLAYLIST_KINDS,
-  type PlaylistOrder,
-  type PlaylistSummary,
-} from '@shared/types/shelf'
+import { PLAYLIST_KINDS, type PlaylistOrder, type PlaylistSummary } from '@shared/types/shelf'
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -14,15 +9,10 @@ import { LoadMore } from '@/components/load-more'
 import { EmptyList, FilterBar, FilterMenu, Segments } from '@/components/title/films-chrome'
 import { Skeleton } from '@/components/ui/skeleton'
 import { usePlaylists } from '@/hooks/use-collection-queries'
-import { useImportedPlaylists } from '@/hooks/use-music-queries'
 
 const FILTERS = PLAYLIST_KINDS
 const SORTS = ['updated', 'name'] as const
 const ORDER_BY: Record<(typeof SORTS)[number], PlaylistOrder> = { updated: 'updatedAt desc', name: 'name asc' }
-const ORDERS: Record<(typeof SORTS)[number], (a: PlaylistSummary, b: PlaylistSummary) => number> = {
-  updated: (a, b) => b.updatedAt.localeCompare(a.updatedAt),
-  name: (a, b) => a.name.localeCompare(b.name),
-}
 
 export function PlaylistsPage() {
   const { t } = useTranslation()
@@ -31,15 +21,8 @@ export function PlaylistsPage() {
   const filter = pick(params.get('kind'), FILTERS, 'all')
   const sort = pick(params.get('sort'), SORTS, 'updated')
   const playlists = usePlaylists({ kind: filter, orderBy: ORDER_BY[sort] })
-  const synced = useImportedPlaylists()
   const [creating, setCreating] = useState(false)
-  const syncedIds = new Set((synced.data ?? []).map((collection) => collection.id))
-  const syncedItems = filter === 'video' ? [] : (synced.data ?? []).map(syncedPlaylist).sort(ORDERS[sort])
-  const mirrored = (playlists.data?.items ?? []).filter((playlist) => syncedIds.has(playlist.id)).length
-  const items: ListedPlaylist[] = [
-    ...syncedItems,
-    ...(playlists.data?.items ?? []).filter((playlist) => !syncedIds.has(playlist.id)),
-  ]
+  const items = playlists.data?.items ?? []
 
   function update(key: string, value: string, fallback: string) {
     setParams(
@@ -63,10 +46,7 @@ export function PlaylistsPage() {
           options={FILTERS.map((value) => ({
             value,
             label: t(value === 'all' ? 'playlistsAll' : value === 'video' ? 'playlistsVideo' : 'playlistsMusic'),
-            count:
-              playlists.data && value === filter
-                ? playlists.data.totalItems - mirrored + syncedItems.length
-                : undefined,
+            count: playlists.data && value === filter ? playlists.data.totalItems : undefined,
           }))}
           onChange={(value) => update('kind', value, 'all')}
         />
@@ -118,30 +98,15 @@ export function PlaylistsPage() {
   )
 }
 
-type ListedPlaylist = PlaylistSummary & { href?: string }
-
-function syncedPlaylist(collection: MusicCollectionSummary): ListedPlaylist {
-  return {
-    id: `synced:${collection.id}`,
-    name: collection.title,
-    media: 'music',
-    videoCount: 0,
-    audioCount: collection.trackCount,
-    covers: collection.coverUrl ? [collection.coverUrl] : [],
-    createdAt: collection.createdAt,
-    updatedAt: collection.lastSyncedAt ?? collection.updatedAt,
-    href: `/library/music/playlists/${encodeURIComponent(collection.id)}`,
-  }
-}
-
-function PlaylistCard({ playlist }: { playlist: ListedPlaylist }) {
+function PlaylistCard({ playlist }: { playlist: PlaylistSummary }) {
   return (
     <Link
-      to={playlist.href ?? `/playlists/${encodeURIComponent(playlist.id)}`}
+      to={`/playlists/${encodeURIComponent(playlist.id)}`}
       className="group/card block min-w-0 focus-visible:outline-none"
     >
       <PlaylistThumb
         covers={playlist.covers}
+        square={playlist.media === 'music'}
         className="w-full rounded-[10px] shadow-[0_12px_28px_color-mix(in_srgb,var(--shadow)_45%,transparent)] transition-transform duration-300 ease-out-quint group-hover/card:-translate-y-1 group-focus-visible/card:outline-2 group-focus-visible/card:outline-brand"
       />
       <b className="mt-2.5 block truncate font-semibold text-[14px] text-ink">{playlist.name}</b>

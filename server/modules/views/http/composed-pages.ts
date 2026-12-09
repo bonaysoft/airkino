@@ -31,10 +31,8 @@ import {
   getFavoriteSongs,
   getMusicCollection,
   heldBooksByAuthor,
-  listMusicCollections,
   listOpenBookRequests,
   readMusicPageState,
-  removeMusicCollection,
 } from '../usecases/composed-pages'
 import type { ViewsEnv } from './env'
 
@@ -73,8 +71,6 @@ const BOOK_SORT_BY_ORDER = Object.fromEntries(
   BOOK_LIBRARY_SORTS.map((sort) => [BOOK_LIBRARY_ORDER_BY[sort], sort]),
 ) as Record<BookLibraryOrderBy, BookLibrarySort>
 
-const musicCollectionsQuerySchema = pageQuery({ pageSize: 50, maxPageSize: 100 }).strict()
-
 export function registerCalendarRoutes(routes: Hono<ViewsEnv>) {
   routes.get('/library/calendar-entries', zValidator('query', calendarQuerySchema), async (c) => {
     const items = await listCalendarEntries(c.get('deps'), c.get('user').id, c.req.valid('query'))
@@ -105,12 +101,6 @@ export function registerMusicPageRoutes(routes: Hono<ViewsEnv>) {
       })
     },
   )
-  routes.get('/library/music/collections', zValidator('query', musicCollectionsQuerySchema), async (c) => {
-    const page = c.req.valid('query')
-    const items = await listMusicCollections(c.get('deps'), c.get('user').id)
-    return pageResponse(c, page, pageSlice(items, page), items.length)
-  })
-
   routes.get('/library/music/collections/:id', zValidator('param', idParamsSchema), async (c) => {
     const item = await getMusicCollection(c.get('deps'), c.get('user').id, c.req.valid('param').id)
     if (!item) return c.json({ error: 'Music collection not found.' }, 404)
@@ -140,13 +130,6 @@ export function registerMusicPageRoutes(routes: Hono<ViewsEnv>) {
       const status = error instanceof PlaylistRequestsError ? error.status : 500
       return c.json({ error: error instanceof Error ? error.message : 'Automatic requests failed.' }, status)
     }
-  })
-
-  routes.delete('/library/music/collections/:id', zValidator('param', idParamsSchema), async (c) => {
-    const { id } = c.req.valid('param')
-    const deleted = await removeMusicCollection(c.get('deps'), c.get('user').id, id)
-    if (!deleted) return c.json({ error: 'Music collection not found.' }, 404)
-    return c.body(null, 204)
   })
 
   routes.get('/library/music/favorites', async (c) => {

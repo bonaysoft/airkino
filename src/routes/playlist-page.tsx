@@ -1,10 +1,33 @@
-import type { PlaylistDetails, PlaylistEntry } from '@shared/types/shelf'
-import { Ellipsis, GripVertical, LoaderCircle, Play, Shuffle, Star, Trash2, X } from 'lucide-react'
-import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import type { RequestStage } from '@shared/types/requests'
+import type {
+  MusicAvailabilityReason,
+  MusicLibraryTrack,
+  PlaylistDetails,
+  PlaylistEntry,
+  PlaylistTrackEntry,
+} from '@shared/types/shelf'
+import type { MusicCollectionDetails } from '@shared/types/views'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  Download,
+  Ellipsis,
+  GripVertical,
+  LoaderCircle,
+  Play,
+  RadioTower,
+  Shuffle,
+  Star,
+  Trash2,
+  X,
+} from 'lucide-react'
+import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 import { PlaylistCountLine, PlaylistThumb } from '@/components/collections/playlist-dialogs'
+import { albumPath, songPath } from '@/components/music/music-format'
+import { useRequestComposer } from '@/components/requests/request-composer'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -16,25 +39,41 @@ import {
 } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Switch } from '@/components/ui/switch'
+import { useMusicPlayer } from '@/contexts/music-player'
+import { findMusicPlatformUiModule } from '@/features/music-platforms/registry'
 import {
   useDeletePlaylist,
   useMovePlaylistEntry,
   usePlaylist,
   useRemovePlaylistEntry,
 } from '@/hooks/use-collection-queries'
-import { ApiError } from '@/lib/api'
+import { useLibraryTracksOf } from '@/hooks/use-music-queries'
+import { ApiError, disablePlaylistRequests, enablePlaylistRequests, getMusicCollection } from '@/lib/api'
+import { startLocalDownload } from '@/lib/local-download'
 import { queueItems, startQueue } from '@/lib/play-queue'
+import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
 import { brandClassName, primaryClassName, TopBar } from '@/routes/title-page'
 
 type Translate = (key: string, options?: Record<string, unknown>) => string
 
+function videoEntry(entry: PlaylistEntry) {
+  return entry.kind === 'movie' || entry.kind === 'episode' ? entry : null
+}
+
+function trackEntry(entry: PlaylistEntry): entry is PlaylistTrackEntry {
+  return entry.kind === 'track'
+}
+
 function entryLabel(entry: PlaylistEntry, t: Translate): string {
-  if (entry.kind !== 'episode') return entry.title
-  return `${entry.title} · ${t('playlistEpisode', {
-    season: entry.seasonNumber,
-    episode: entry.episodeNumber,
-    title: entry.episodeTitle ?? '',
+  const video = videoEntry(entry)
+  if (!video) return entry.title
+  if (video.kind !== 'episode') return video.title
+  return `${video.title} · ${t('playlistEpisode', {
+    season: video.seasonNumber,
+    episode: video.episodeNumber,
+    title: video.episodeTitle ?? '',
   })}`
 }
 
@@ -47,15 +86,17 @@ function formatDuration(seconds: number, t: Translate): string {
   return hours ? t('runtimeHours', { hours }) : t('runtimeMinutes', { minutes })
 }
 
+function formatClock(seconds: number | null): string {
+  if (seconds === null) return '--:--'
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
 function entryHref(entry: PlaylistEntry): string | null {
   if (entry.kind === 'movie') return `/movies/${entry.tmdbId}`
   if (entry.kind === 'episode')
     return `/series/${entry.tmdbId}${entry.seasonNumber !== null ? `?s=${entry.seasonNumber}` : ''}`
+  if (entry.kind === 'track') return songPath(entry.mediaKey)
   return null
-}
-
-function videoEntry(entry: PlaylistEntry) {
-  return entry.kind === 'movie' || entry.kind === 'episode' ? entry : null
 }
 
 export function PlaylistPage() {
@@ -90,15 +131,41 @@ function PlaylistView({ playlist }: { playlist: PlaylistDetails }) {
   const navigate = useNavigate()
   const [deleting, setDeleting] = useState(false)
   const remove = useDeletePlaylist()
+  const player = useMusicPlayer()
+  const music = playlist.media === 'music'
+
+  const sync = useQuery({
+    queryKey: queryKeys.music.collection(playlist.id),
+    queryFn: () => getMusicCollection(playlist.id),
+    enabled: music,
+    retry: false,
+  })
+  const tracks = new Map((sync.data?.tracks ?? []).map((track) => [track.mediaKey, track]))
+  const recordingKeys = playlist.entries.flatMap((entry) => (trackEntry(entry) ? [entry.mediaKey] : []))
+  const libraryTracks = useLibraryTracksOf(recordingKeys, music)
 
   function play(shuffle: boolean) {
+    if (music) {
+      const held = new Map(
+        (libraryTracks.data ?? []).flatMap((track) => (track.recordingKey ? [[track.recordingKey, track]] : [])),
+      )
+      const queue = playlist.entries.flatMap((entry) => {
+        const track = trackEntry(entry) ? held.get(entry.mediaKey) : undefined
+        return track ? [track] : []
+      })
+      if (queue.length > 0) player.play(queue, 0, shuffle ? { shuffle: true } : undefined)
+      return
+    }
     const path = startQueue(
       playlist.id,
       queueItems(playlist.entries, (entry) => entryLabel(entry, t), shuffle),
     )
     if (path) navigate(path)
   }
-  const playable = playlist.entries.some((entry) => videoEntry(entry) !== null)
+
+  const playable = music
+    ? (libraryTracks.data ?? []).length > 0
+    : playlist.entries.some((entry) => videoEntry(entry) !== null)
   const duration = playlist.durationSeconds ? formatDuration(playlist.durationSeconds, t) : null
 
   return (
@@ -107,10 +174,13 @@ function PlaylistView({ playlist }: { playlist: PlaylistDetails }) {
       <header className="grid items-end gap-6 px-4 pt-20 pb-6 sm:grid-cols-[360px_1fr] sm:gap-9 sm:px-[56px] sm:pt-24">
         <PlaylistThumb
           covers={playlist.covers}
+          square={music}
           className="w-full max-w-[360px] rounded-[14px] shadow-[0_18px_40px_color-mix(in_srgb,var(--shadow)_50%,transparent)]"
         />
         <div className="min-w-0">
-          <small className="font-semibold text-[13px] text-ink-3">{t('playlistLabel')}</small>
+          <small className="font-semibold text-[13px] text-ink-3">
+            {t(music ? 'playlistsMusic' : 'playlistLabel')}
+          </small>
           <h1 className="mt-1.5 font-bold text-[32px] text-ink leading-tight tracking-[-0.02em] sm:text-[40px]">
             {playlist.name}
           </h1>
@@ -118,6 +188,7 @@ function PlaylistView({ playlist }: { playlist: PlaylistDetails }) {
             <PlaylistCountLine playlist={playlist} />
             {duration ? ` · ${t('playlistRuntime', { duration })}` : null}
           </div>
+          {sync.data ? <PlaylistSource collection={sync.data} /> : null}
           <div className="mt-[22px] flex items-center gap-3">
             <button
               type="button"
@@ -167,7 +238,7 @@ function PlaylistView({ playlist }: { playlist: PlaylistDetails }) {
       {playlist.entries.length === 0 ? (
         <p className="px-4 pt-6 text-[15px] text-ink-2 sm:px-[56px]">{t('playlistEmpty')}</p>
       ) : (
-        <PlaylistEntries playlist={playlist} />
+        <PlaylistEntries playlist={playlist} tracks={tracks} />
       )}
 
       <Dialog open={deleting} onOpenChange={(next) => (remove.isPending ? null : setDeleting(next))}>
@@ -204,6 +275,53 @@ function PlaylistView({ playlist }: { playlist: PlaylistDetails }) {
   )
 }
 
+function PlaylistSource({ collection }: { collection: MusicCollectionDetails }) {
+  const { t, i18n } = useTranslation()
+  const queryClient = useQueryClient()
+  const switchId = useId()
+  const platform = findMusicPlatformUiModule(collection.provider)
+  const provider = platform ? t(platform.titleKey) : collection.provider
+  const check = useMutation({
+    mutationFn: async (enabled: boolean) => {
+      if (enabled) await enablePlaylistRequests(collection.id)
+      else await disablePlaylistRequests(collection.id)
+    },
+    onSuccess: async (_item, enabled) => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.music.collection(collection.id) })
+      toast.success(enabled ? t('playlistRequestsEnabled') : t('playlistRequestsDisabled'))
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : t('playlistRequestsEnableFailed')),
+  })
+
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-2 text-[13px] text-ink-3">
+      <span>{provider}</span>
+      {collection.ownerName ? <span>· {collection.ownerName}</span> : null}
+      <span>
+        · {t('lastSynced')}{' '}
+        {collection.lastSyncedAt
+          ? new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }).format(new Date(collection.lastSyncedAt))
+          : t('neverSynced')}
+      </span>
+      {collection.kind === 'playlist' ? (
+        <label
+          htmlFor={switchId}
+          className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-glass px-2.5 py-1 text-ink-2"
+        >
+          <RadioTower className="size-3.5" aria-hidden="true" />
+          {t('automaticRequest')}
+          <Switch
+            id={switchId}
+            checked={collection.automaticRequests.enabled}
+            disabled={check.isPending}
+            onCheckedChange={(enabled) => check.mutate(enabled)}
+          />
+        </label>
+      ) : null}
+    </div>
+  )
+}
+
 interface Drag {
   entryId: string
   from: number
@@ -214,7 +332,7 @@ interface Drag {
   height: number
 }
 
-function PlaylistEntries({ playlist }: { playlist: PlaylistDetails }) {
+function PlaylistEntries({ playlist, tracks }: { playlist: PlaylistDetails; tracks: Map<string, MusicLibraryTrack> }) {
   const { t } = useTranslation()
   const move = useMovePlaylistEntry(playlist.id)
   const removeEntry = useRemovePlaylistEntry(playlist.id)
@@ -296,6 +414,7 @@ function PlaylistEntries({ playlist }: { playlist: PlaylistDetails }) {
           const href = entryHref(entry)
           const label = entryLabel(entry, t)
           const video = videoEntry(entry)
+          const track = trackEntry(entry) ? tracks.get(entry.mediaKey) : undefined
           return (
             <li
               key={entry.entryId}
@@ -305,7 +424,7 @@ function PlaylistEntries({ playlist }: { playlist: PlaylistDetails }) {
               }}
               style={{ transform: `translateY(${dragging ? drag.deltaY : shift(index)}px)` }}
               className={cn(
-                'relative grid grid-cols-[28px_22px_56px_1fr_auto] items-center gap-x-3 border-line border-b bg-ground py-3.5 sm:grid-cols-[28px_28px_72px_1fr_auto] sm:gap-x-5',
+                'relative grid grid-cols-[28px_22px_56px_1fr_auto] items-center gap-x-3 border-line border-b bg-ground py-3.5 sm:grid-cols-[28px_28px_56px_1fr_auto] sm:gap-x-5',
                 dragging
                   ? 'z-10 rounded-lg shadow-[0_12px_28px_color-mix(in_srgb,var(--shadow)_45%,transparent)]'
                   : drag && 'transition-transform duration-200 ease-out-quint',
@@ -332,40 +451,94 @@ function PlaylistEntries({ playlist }: { playlist: PlaylistDetails }) {
               </button>
               <span className="text-center font-bold text-[18px] text-ink-3 tabular-nums">{index + 1}</span>
               <EntryLink href={href}>
-                <span className="block aspect-[2/3] overflow-hidden rounded-[7px] bg-ground-raise">
-                  {video?.posterUrl ? (
+                <span
+                  className={cn(
+                    'block overflow-hidden bg-ground-raise',
+                    entry.kind === 'track' ? 'aspect-square rounded-[6px]' : 'aspect-[2/3] rounded-[7px]',
+                  )}
+                >
+                  {entry.kind === 'track' ? (
+                    entry.coverUrl ? (
+                      <img src={entry.coverUrl} alt="" loading="lazy" className="size-full object-cover" />
+                    ) : null
+                  ) : video?.posterUrl ? (
                     <img src={video.posterUrl} alt="" loading="lazy" className="size-full object-cover" />
                   ) : null}
                 </span>
               </EntryLink>
               <div className="min-w-0">
-                <h3 className="truncate font-bold text-[16px] text-ink">
-                  {entry.title}
-                  {entry.kind === 'episode' ? (
-                    <span className="ml-2 font-medium text-[14px] text-ink-2">
-                      {t('playlistEpisode', {
-                        season: entry.seasonNumber,
-                        episode: entry.episodeNumber,
-                        title: entry.episodeTitle ?? '',
-                      })}
-                    </span>
-                  ) : video?.releaseYear ? (
-                    <span className="ml-2 font-medium text-[14px] text-ink-3 tabular-nums">{video.releaseYear}</span>
-                  ) : null}
-                </h3>
-                {video?.overview ? (
-                  <p className="mt-1.5 line-clamp-2 max-w-[72ch] text-[14px] text-ink-2 leading-[1.6] max-sm:hidden">
-                    {video.overview}
-                  </p>
-                ) : null}
+                {entry.kind === 'track' ? (
+                  <>
+                    <h3 className="truncate font-bold text-[16px] text-ink">
+                      {href ? (
+                        <Link to={href} className="hover:underline">
+                          {entry.title}
+                        </Link>
+                      ) : (
+                        entry.title
+                      )}
+                    </h3>
+                    <p className="mt-0.5 truncate text-[13px] text-ink-3">
+                      {entry.artists.join(', ')}
+                      {entry.album ? (
+                        <>
+                          {' · '}
+                          {entry.album.mediaKey ? (
+                            <Link to={albumPath(entry.album.mediaKey)} className="hover:underline">
+                              {entry.album.title}
+                            </Link>
+                          ) : (
+                            entry.album.title
+                          )}
+                        </>
+                      ) : null}
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <h3 className="truncate font-bold text-[16px] text-ink">
+                      {entry.title}
+                      {entry.kind === 'episode' ? (
+                        <span className="ml-2 font-medium text-[14px] text-ink-2">
+                          {t('playlistEpisode', {
+                            season: entry.seasonNumber,
+                            episode: entry.episodeNumber,
+                            title: entry.episodeTitle ?? '',
+                          })}
+                        </span>
+                      ) : video?.releaseYear ? (
+                        <span className="ml-2 font-medium text-[14px] text-ink-3 tabular-nums">
+                          {video.releaseYear}
+                        </span>
+                      ) : null}
+                    </h3>
+                    {video?.overview ? (
+                      <p className="mt-1.5 line-clamp-2 max-w-[72ch] text-[14px] text-ink-2 leading-[1.6] max-sm:hidden">
+                        {video.overview}
+                      </p>
+                    ) : null}
+                  </>
+                )}
               </div>
               <div className="flex items-center gap-2.5 text-[13px] text-ink-3">
-                {video?.rating ? (
-                  <span className="mr-2 inline-flex items-center gap-1 text-ink-2 tabular-nums max-sm:hidden">
-                    <Star className="size-[13px] fill-in-flight text-in-flight" aria-hidden="true" />
-                    {video.rating.toFixed(1)}
-                  </span>
-                ) : null}
+                {entry.kind === 'track' ? (
+                  <>
+                    {track ? <TrackState track={track} /> : null}
+                    <span className="tabular-nums">{formatClock(entry.durationSeconds)}</span>
+                  </>
+                ) : (
+                  <>
+                    {video?.durationSeconds ? (
+                      <span className="tabular-nums max-sm:hidden">{formatClock(video.durationSeconds)}</span>
+                    ) : null}
+                    {video?.rating ? (
+                      <span className="mr-2 inline-flex items-center gap-1 text-ink-2 tabular-nums max-sm:hidden">
+                        <Star className="size-[13px] fill-in-flight text-in-flight" aria-hidden="true" />
+                        {video.rating.toFixed(1)}
+                      </span>
+                    ) : null}
+                  </>
+                )}
                 <button
                   type="button"
                   aria-label={t('playlistRemove', { title: label })}
@@ -388,6 +561,100 @@ function PlaylistEntries({ playlist }: { playlist: PlaylistDetails }) {
     </section>
   )
 }
+
+function TrackState({ track }: { track: MusicLibraryTrack }) {
+  const { t } = useTranslation()
+  const { requestItem, pending } = useRequestComposer()
+  const queryClient = useQueryClient()
+  const [downloading, setDownloading] = useState(false)
+  const collectionId = track.request?.id
+
+  if (track.held) return <Badge variant="secondary">{t('musicTrackHeld')}</Badge>
+  if (track.musicbrainz.status !== 'matched') {
+    return (
+      <span className={track.musicbrainz.status === 'not_found' ? 'text-destructive' : undefined}>
+        {track.musicbrainz.status === 'not_found' ? t('musicNotOnMusicBrainz') : t('musicMatchingMusicBrainz')}
+      </span>
+    )
+  }
+  if (track.downloadStatus === 'unavailable') {
+    return (
+      <span className="text-destructive">
+        {track.downloadReason ? t(musicAvailabilityReasonKeys[track.downloadReason]) : t('musicTrackUnavailable')}
+      </span>
+    )
+  }
+  if (track.request) {
+    return (
+      <Badge
+        variant={track.request.stage === 'failed' || track.request.stage === 'rejected' ? 'destructive' : 'secondary'}
+      >
+        {t(requestStageKeys[track.request.stage])}
+      </Badge>
+    )
+  }
+  return (
+    <span className="flex items-center gap-1.5">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={pending}
+        onClick={() =>
+          requestItem(
+            { mediaKey: track.mediaKey, kind: 'music', title: track.title },
+            {
+              onSuccess: () =>
+                queryClient.invalidateQueries({ queryKey: queryKeys.music.collection(collectionId ?? '') }),
+            },
+          )
+        }
+      >
+        {t('titleGet')}
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        disabled={downloading}
+        title={t('downloadToLocal')}
+        aria-label={t('downloadToLocal')}
+        onClick={() => {
+          setDownloading(true)
+          void startLocalDownload(`music-track:${track.mediaKey}`)
+            .catch((error) => toast.error(error instanceof Error ? error.message : t('downloadSubmitFailed')))
+            .finally(() => setDownloading(false))
+        }}
+      >
+        {downloading ? <LoaderCircle className="animate-spin" /> : <Download />}
+      </Button>
+    </span>
+  )
+}
+
+const requestStageKeys = {
+  pending: 'requestLinePending',
+  searching: 'requestLineSearching',
+  waiting: 'requestLineWaiting',
+  downloading: 'requestLineArriving',
+  completed: 'musicInLibrary',
+  failed: 'requestLineFailed',
+  rejected: 'requestLineRejected',
+} as const satisfies Record<RequestStage, string>
+
+const musicAvailabilityReasonKeys = {
+  membership_required: 'musicAvailabilityReason_membership_required',
+  purchase_required: 'musicAvailabilityReason_purchase_required',
+  trial_only: 'musicAvailabilityReason_trial_only',
+  region_restricted: 'musicAvailabilityReason_region_restricted',
+  removed_or_unlicensed: 'musicAvailabilityReason_removed_or_unlicensed',
+  authentication_required: 'musicAvailabilityReason_authentication_required',
+  risk_control: 'musicAvailabilityReason_risk_control',
+  rate_limited: 'musicAvailabilityReason_rate_limited',
+  provider_unavailable: 'musicAvailabilityReason_provider_unavailable',
+  provider_error: 'musicAvailabilityReason_provider_error',
+  malformed_response: 'musicAvailabilityReason_malformed_response',
+} as const satisfies Record<MusicAvailabilityReason, string>
 
 function EntryLink({ href, children }: { href: string | null; children: ReactNode }) {
   return href ? (
