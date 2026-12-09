@@ -94,6 +94,7 @@ async function setup(
     fetched?: FetchedSubtitleRecord[]
     fileName?: string
     stored?: Array<{ language: string; displayTitle: string }>
+    sourceEnabled?: boolean
   } = {},
 ) {
   const siteSettingsRepo = createMemorySiteSettingsRepo()
@@ -107,7 +108,7 @@ async function setup(
   const sources: SubtitleSourceRecord[] = [
     {
       id: 'assrt',
-      enabled: true,
+      enabled: options.sourceEnabled ?? true,
       credentials: { apiKey: 'token' },
       status: null,
       message: null,
@@ -219,6 +220,21 @@ async function setup(
 }
 
 describe('subtitle search', () => {
+  it('leaves the library alone while no source is on [spec: subtitles/no-source-needed]', async () => {
+    const { deps, searches, provider } = await setup({ sourceEnabled: false })
+
+    await expect(searchSubtitles(deps, SECRET, NOW)).resolves.toEqual({ searched: 0, linked: 0 })
+    expect(deps.fetchedSubtitlesRepo.listDue).not.toHaveBeenCalled()
+    expect(deps.fetchedSubtitlesRepo.saveSearch).not.toHaveBeenCalled()
+    expect(provider.search).not.toHaveBeenCalled()
+    expect(searches.size).toBe(0)
+
+    await expect(searchMissingSubtitlesAgain(deps, NOW)).rejects.toThrow(
+      'Turn on a subtitle source before looking for subtitles.',
+    )
+    expect(deps.fetchedSubtitlesRepo.requeueMissing).not.toHaveBeenCalled()
+  })
+
   it('fetches the best Chinese subtitle and the English one [spec: subtitles/fetched-for-new-films]', async () => {
     const { deps, fetched, searches, provider } = await setup({
       candidates: [

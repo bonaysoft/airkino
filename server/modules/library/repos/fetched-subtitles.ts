@@ -7,16 +7,65 @@ import {
   subtitleSearches,
 } from '@server/db/schema'
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
-import { and, asc, count, desc, eq, gte, inArray, isNull, lte, ne, or, type SQL, sql } from 'drizzle-orm'
-import { FETCHED_SUBTITLE_STORAGE_ID } from '../domain/subtitle-search'
+import type { SubtitleLanguage } from '@shared/types/library'
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  exists,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  ne,
+  not,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm'
+import { CHINESE_SUBTITLE_LANGUAGES, FETCHED_SUBTITLE_STORAGE_ID } from '../domain/subtitle-search'
 import type { FetchedSubtitleRecord, FetchedSubtitlesRepo, SubtitleSearchState, SubtitleSearchTarget } from '../ports'
 import { type Db, liveItem } from './jf'
 import { fileColumns, onEnabledStorage, top, topItem, toRecord, VIDEO_TYPES } from './video'
 
 const TICKS_PER_MS = 10_000
 
+const FETCHED_CHINESE: SubtitleLanguage[] = ['zh-Hans', 'zh-Hant']
+
 const liveSubtitle = isNull(fetchedSubtitles.deletedAt)
 const liveSearch = isNull(subtitleSearches.deletedAt)
+
+function chineseSubtitleOf(db: Db): SQL<boolean> {
+  const chinese = [...CHINESE_SUBTITLE_LANGUAGES]
+  const stored = exists(
+    db
+      .select({ found: sql`1` })
+      .from(jfMediaSubtitles)
+      .where(
+        and(
+          eq(jfMediaSubtitles.fileId, jfMediaFiles.id),
+          isNull(jfMediaSubtitles.deletedAt),
+          inArray(jfMediaSubtitles.language, chinese),
+        ),
+      ),
+  )
+  const fetched = exists(
+    db
+      .select({ found: sql`1` })
+      .from(fetchedSubtitles)
+      .where(
+        and(
+          eq(fetchedSubtitles.fileId, jfMediaFiles.id),
+          liveSubtitle,
+          inArray(fetchedSubtitles.language, FETCHED_CHINESE),
+        ),
+      ),
+  )
+  return sql<boolean>`(coalesce(${stored}, 0) or coalesce(${fetched}, 0) or coalesce(${subtitleSearches.foundIn} = 'embedded', 0))`
+}
 
 function videoFilesWithSearch(db: Db, where: SQL | undefined) {
   return db
@@ -208,10 +257,11 @@ export function createFetchedSubtitlesRepo(db: Db): FetchedSubtitlesRepo {
     },
 
     async coverage() {
+      const chinese = chineseSubtitleOf(db)
       const [files] = await db
         .select({
           total: count(),
-          withChinese: sql<number>`coalesce(sum(case when ${subtitleSearches.status} = 'found' then 1 else 0 end), 0)`,
+          withChinese: sql<number>`coalesce(sum(case when ${chinese} then 1 else 0 end), 0)`,
           embedded: sql<number>`coalesce(sum(case when ${subtitleSearches.foundIn} = 'embedded' then 1 else 0 end), 0)`,
         })
         .from(jfMediaFiles)
@@ -228,7 +278,16 @@ export function createFetchedSubtitlesRepo(db: Db): FetchedSubtitlesRepo {
       const [stored] = await db
         .select({ total: count() })
         .from(jfMediaSubtitles)
-        .where(and(ne(jfMediaSubtitles.storageId, FETCHED_SUBTITLE_STORAGE_ID), isNull(jfMediaSubtitles.deletedAt)))
+        .innerJoin(jfMediaFiles, eq(jfMediaFiles.id, jfMediaSubtitles.fileId))
+        .innerJoin(storages, onEnabledStorage)
+        .where(
+          and(
+            ne(jfMediaSubtitles.storageId, FETCHED_SUBTITLE_STORAGE_ID),
+            isNotNull(jfMediaSubtitles.fileId),
+            isNull(jfMediaSubtitles.deletedAt),
+            isNull(jfMediaFiles.deletedAt),
+          ),
+        )
       return {
         total: files?.total ?? 0,
         withChinese: Number(files?.withChinese ?? 0),
@@ -238,7 +297,10 @@ export function createFetchedSubtitlesRepo(db: Db): FetchedSubtitlesRepo {
     },
 
     async listMissing({ page, pageSize }) {
-      const missing = or(isNull(subtitleSearches.status), eq(subtitleSearches.status, 'missing'))
+      const missing = and(
+        or(isNull(subtitleSearches.status), eq(subtitleSearches.status, 'missing')),
+        not(chineseSubtitleOf(db)),
+      )
       const machine = db
         .select({ fileId: fetchedSubtitles.fileId })
         .from(fetchedSubtitles)

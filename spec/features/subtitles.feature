@@ -30,6 +30,32 @@ Feature: Subtitles
     Then the English subtitle is translated into Chinese and labelled "机翻"
     And once a human Chinese subtitle is found it replaces the translation
 
+  @subtitles/release-subfolder @api
+  Scenario: A release that keeps its subtitles in a subfolder offers them to its players
+    Given a film whose release keeps its subtitles in a subfolder beside it
+    When the library is scanned
+    Then each of those subtitles is listed for the film, with the language its name gives
+    And the player can ask for any of them
+
+  @subtitles/encoded-text @unit
+  Scenario: A subtitle saved in a Chinese encoding plays as its text
+    Given a subtitle file saved in GB18030, UTF-16 or UTF-8
+    When a player asks for it as WebVTT
+    Then it receives the same lines as text, never as symbols
+
+  @subtitles/coverage-counts @api
+  Scenario: Coverage counts the Chinese subtitles the library already holds
+    Given a film whose release already carries a Chinese subtitle, and one that carries none
+    When an administrator reads the coverage
+    Then the first counts as having a Chinese subtitle and the second as missing one
+
+  @subtitles/no-source-needed @unit
+  Scenario: Nothing is recorded as missing while no subtitle source is on
+    Given an administrator who turned no subtitle source on
+    When the subtitle search runs
+    Then no film is looked at and none is recorded as missing
+    And asking to look for all of them again says a source is needed first
+
   @subtitles/coverage-shown @web
   Scenario: Admin › Metadata › Subtitles shows how much of the library has Chinese subtitles
     Given a library where some films have Chinese subtitles and some do not
