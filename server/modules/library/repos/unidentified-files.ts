@@ -78,7 +78,11 @@ export function createUnidentifiedFilesRepo(db: Db): UnidentifiedFilesRepo {
           .from(storageUnidentifiedFiles)
           .innerJoin(storages, liveStorage)
           .where(where)
-          .orderBy(asc(storageUnidentifiedFiles.createdAt), asc(storageUnidentifiedFiles.id))
+          .orderBy(
+            ...(input.by === 'attempt'
+              ? [asc(storageUnidentifiedFiles.updatedAt), asc(storageUnidentifiedFiles.id)]
+              : [asc(storageUnidentifiedFiles.createdAt), asc(storageUnidentifiedFiles.id)]),
+          )
           .limit(input.limit)
           .offset(input.offset),
         db.select({ total: count() }).from(storageUnidentifiedFiles).innerJoin(storages, liveStorage).where(where),
@@ -191,10 +195,19 @@ function toRecord(row: typeof storageUnidentifiedFiles.$inferSelect): StorageSca
       episodeNumber: row.guessEpisode,
     },
     guessed: row.isGuessed,
-    media: row.mediaJson ? (JSON.parse(row.mediaJson) as StorageScanFileMedia) : null,
+    media: readMedia(row.mediaJson),
     match: toMatch(row),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+  }
+}
+
+function readMedia(json: string | null): StorageScanFileMedia | null {
+  if (!json) return null
+  try {
+    return JSON.parse(json) as StorageScanFileMedia
+  } catch (error) {
+    throw new Error('A stored unidentified file has media that cannot be read.', { cause: error })
   }
 }
 

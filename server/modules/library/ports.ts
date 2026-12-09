@@ -334,6 +334,7 @@ export interface UnidentifiedFilesRepo {
     storageId?: string
     limit: number
     offset: number
+    by?: 'created' | 'attempt'
   }): Promise<{ items: StorageScanFileRecord[]; total: number }>
   countByStorage(status: StorageScanFileStatus): Promise<Record<string, number>>
   inFolder(input: {

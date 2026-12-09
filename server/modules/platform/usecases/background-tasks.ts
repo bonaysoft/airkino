@@ -72,7 +72,12 @@ const tasks = {
   'repair-library-index': {
     area: 'library',
     canRunManually: true,
-    maintenance: ['backfill-library-files', 'backfill-music-artwork', 'recover-storage-scans'],
+    maintenance: [
+      'backfill-library-files',
+      'backfill-music-artwork',
+      'recover-storage-scans',
+      'retry-unidentified-files',
+    ],
   },
   'refresh-library-metadata': {
     area: 'library',
@@ -106,6 +111,7 @@ const METADATA_STEPS: ReadonlySet<BackgroundTaskStep> = new Set<BackgroundTaskSt
   'backfill-library-files',
   'backfill-music-artwork',
   'refresh-library-metadata',
+  'retry-unidentified-files',
 ])
 
 export interface MetadataCooldownGate {
