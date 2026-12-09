@@ -359,6 +359,13 @@ describe('Admin › Metadata › Subtitles', () => {
     expect((await request('/api/metadata/subtitles/coverage', { cookie: member })).status).toBe(403)
 
     const cookie = await signIn('admin')
+    const signIns = vi.fn<typeof fetch>(async (_url, init) => {
+      const { username } = JSON.parse(String(init?.body ?? '{}')) as { username?: string }
+      return username === 'someone-else'
+        ? Response.json({ message: 'Invalid API key' }, { status: 403 })
+        : Response.json({ token: 'jwt' })
+    })
+    vi.stubGlobal('fetch', signIns)
     const defaults = await request('/api/metadata/subtitles/preferences', { cookie })
     await expect(defaults.json()).resolves.toEqual({
       primaryLanguage: 'zh-Hans',
@@ -429,6 +436,19 @@ describe('Admin › Metadata › Subtitles', () => {
       body: JSON.stringify({ enabled: true, apiKey: 'os-key', username: 'me', password: 'pw' }),
     })
     await expect(withAccount.json()).resolves.toMatchObject({ enabled: true, configured: true, username: 'me' })
+    expect(String(signIns.mock.calls[0]?.[0])).toBe('https://api.opensubtitles.com/api/v1/login')
+    const refusedAccount = await request('/api/metadata/subtitles/sources/opensubtitles', {
+      method: 'PATCH',
+      cookie,
+      body: JSON.stringify({ apiKey: 'other-key', username: 'someone-else', password: 'pw' }),
+    })
+    expect(refusedAccount.status).toBe(422)
+    const kept = await request('/api/metadata/subtitles/sources', { cookie })
+    await expect(kept.json()).resolves.toMatchObject({
+      items: expect.arrayContaining([
+        expect.objectContaining({ id: 'opensubtitles', configured: true, username: 'me' }),
+      ]),
+    })
 
     const missing = await request('/api/metadata/subtitles/missing?pageSize=5', { cookie })
     expect(missing.status).toBe(200)

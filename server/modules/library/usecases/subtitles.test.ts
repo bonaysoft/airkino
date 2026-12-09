@@ -14,6 +14,7 @@ import {
   type FetchedSubtitleRecord,
   type MediaFileRecord,
   type SubtitleCandidate,
+  SubtitleCredentialsRejectedError,
   SubtitleQuotaError,
   type SubtitleSearchState,
 } from '../ports'
@@ -119,6 +120,7 @@ async function setup(
   const searches = new Map<string, SubtitleSearchState>()
   const target = { ...file, fileName: options.fileName ?? file.fileName }
   const provider = {
+    verify: vi.fn(async () => {}),
     search: vi.fn(async () => options.candidates ?? []),
     download: vi.fn(async (_credentials: unknown, item: SubtitleCandidate) => ({
       fileName: `${item.ref}.srt`,
@@ -467,6 +469,48 @@ describe('subtitle settings', () => {
     expect(cleared.translation).toMatchObject({ enabled: false, keyHint: null })
     expect(siteSettingsRepo.rows.has('subtitle_translation_key')).toBe(false)
     expect(await getSubtitlePreferences(deps)).toEqual(cleared)
+  })
+
+  it('keeps credentials the site refused out of the store [spec: subtitles/credentials-checked]', async () => {
+    const { deps, sources, provider } = await setup()
+    provider.verify.mockRejectedValueOnce(
+      new SubtitleCredentialsRejectedError('OpenSubtitles refused the API key or account: Invalid API key'),
+    )
+
+    await expect(
+      updateSubtitleSource(deps, 'opensubtitles', {
+        enabled: true,
+        apiKey: 'k',
+        username: 'me',
+        password: 'wrong',
+      }),
+    ).rejects.toThrow('Invalid API key')
+    expect(provider.verify).toHaveBeenCalledWith({ apiKey: 'k', username: 'me', password: 'wrong' })
+    expect(sources.find((item) => item.id === 'opensubtitles') ?? null).toBeNull()
+  })
+
+  it('keeps credentials the site takes but has no downloads left for [spec: subtitles/credentials-checked]', async () => {
+    const { deps, sources, provider } = await setup()
+    const resetAt = new Date(Date.now() + 60 * 60 * 1000).toISOString()
+    provider.verify.mockRejectedValueOnce(new SubtitleQuotaError('OpenSubtitles: used up', resetAt))
+
+    const saved = await updateSubtitleSource(deps, 'opensubtitles', {
+      enabled: true,
+      apiKey: 'k',
+      username: 'me',
+      password: 'plain-text-password',
+    })
+    expect(saved).toMatchObject({
+      enabled: true,
+      configured: true,
+      status: 'quota',
+      resetAt,
+    })
+    expect(sources.find((item) => item.id === 'opensubtitles')?.credentials).toEqual({
+      apiKey: 'k',
+      username: 'me',
+      password: 'plain-text-password',
+    })
   })
 
   it('turns a source on only with its credentials, and starts afresh when they change', async () => {

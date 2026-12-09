@@ -56,6 +56,7 @@ export type {
   TitleCardRecord,
   UnreferencedItem,
 } from './ports'
+export { SubtitleCredentialsRejectedError } from './ports'
 export type { MemoryLibraryCatalog } from './testing'
 export { type BookLibraryLinks, bookFormatItem, getHeldBook, listHeldBooks, toProgress } from './usecases/book-files'
 export type { LibraryDeps } from './usecases/deps'

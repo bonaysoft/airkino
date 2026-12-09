@@ -30,6 +30,12 @@ Feature: Subtitles
     Then the English subtitle is translated into Chinese and labelled "机翻"
     And once a human Chinese subtitle is found it replaces the translation
 
+  @subtitles/session-renewed @unit
+  Scenario: A session a subtitle site has let expire is renewed on its own
+    Given a subtitle site whose session has expired since it was signed in to
+    When the next subtitle is fetched from it
+    Then the source signs in again and fetches it, without an administrator doing anything
+
   @subtitles/release-subfolder @api
   Scenario: A release that keeps its subtitles in a subfolder offers them to its players
     Given a film whose release keeps its subtitles in a subfolder beside it
@@ -55,6 +61,14 @@ Feature: Subtitles
     When the subtitle search runs
     Then no film is looked at and none is recorded as missing
     And asking to look for all of them again says a source is needed first
+
+  @subtitles/credentials-checked @unit
+  Scenario: A subtitle site is kept only once it accepts the credentials given for it
+    Given an administrator entering an API key and an account for a subtitle site
+    When the credentials are saved
+    Then the site itself is asked whether it accepts them
+    And credentials it refuses are not saved, and the refusal is shown instead
+    And credentials it accepts but has no downloads left today are saved, marked until the downloads reset
 
   @subtitles/coverage-shown @web
   Scenario: Admin › Metadata › Subtitles shows how much of the library has Chinese subtitles

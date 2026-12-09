@@ -49,6 +49,7 @@ import {
   musicLibraryRoutes,
   playbackRoutes,
   publicPlayRoutes,
+  SubtitleCredentialsRejectedError,
   storageScanRoutes,
   subtitleRoutes,
 } from './modules/library'
@@ -253,6 +254,14 @@ app.onError(async (error, c) => {
   if (error instanceof ZpanAuthorizationError) {
     return problem(c, 422, 'zpan-authorization', 'The ZPan authorization is not usable', error.message)
   }
+  if (error instanceof SubtitleCredentialsRejectedError)
+    return problem(
+      c,
+      422,
+      'subtitle-credentials-rejected',
+      'The subtitle site refused these credentials',
+      error.message,
+    )
   if (error instanceof ResourceNotFoundError) return problem(c, 404, 'not-found', error.message)
   if (error instanceof ResourceConflictError) return problem(c, 409, 'resource-conflict', error.message)
   if (error instanceof ResourceUnavailableError) return problem(c, 503, 'resource-unavailable', error.message)

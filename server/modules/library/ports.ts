@@ -602,11 +602,19 @@ export interface SubtitleCandidate extends SubtitleCandidateInfo {
 }
 
 export interface SubtitleProvider {
+  verify(credentials: SubtitleSourceCredentials): Promise<void>
   search(credentials: SubtitleSourceCredentials, query: SubtitleQuery): Promise<SubtitleCandidate[]>
   download(
     credentials: SubtitleSourceCredentials,
     candidate: SubtitleCandidate,
   ): Promise<{ fileName: string; bytes: Uint8Array }>
+}
+
+export class SubtitleCredentialsRejectedError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'SubtitleCredentialsRejectedError'
+  }
 }
 
 export class SubtitleQuotaError extends Error {
