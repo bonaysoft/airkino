@@ -201,7 +201,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: AppDeps['defe
     {
       async send(jobId, delaySeconds) {
         const message: JobMessage = { type: 'job', jobId, ...traceCarrier(trace) }
-        await env.MEDIA_DOWNLOAD_DISPATCH.send(message, delaySeconds ? { delaySeconds } : undefined)
+        await env.JOBS.send(message, delaySeconds ? { delaySeconds } : undefined)
       },
     },
     live,
@@ -225,7 +225,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: AppDeps['defe
     ...acquisition,
     connectorLoginQueue: {
       async enqueue(input, delaySeconds) {
-        await env.MEDIA_DOWNLOAD_DISPATCH.send(
+        await env.JOBS.send(
           { type: 'connector_login_poll', ...input, ...traceCarrier(trace) },
           delaySeconds ? { delaySeconds } : undefined,
         )
@@ -238,7 +238,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: AppDeps['defe
     requestFulfilmentQueue: {
       async enqueue(input, delaySeconds) {
         const message: RequestFulfilmentMessage = { type: 'request_fulfilment', ...input, ...traceCarrier(trace) }
-        await env.MEDIA_DOWNLOAD_DISPATCH.send(message, delaySeconds ? { delaySeconds } : undefined)
+        await env.JOBS.send(message, delaySeconds ? { delaySeconds } : undefined)
       },
     },
     downloadReconciliationQueue: {
@@ -248,7 +248,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: AppDeps['defe
           ...input,
           ...traceCarrier(trace),
         }
-        await env.MEDIA_DOWNLOAD_DISPATCH.send(message, delaySeconds ? { delaySeconds } : undefined)
+        await env.JOBS.send(message, delaySeconds ? { delaySeconds } : undefined)
       },
     },
     licensing: {
@@ -277,7 +277,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: AppDeps['defe
           deliveryId,
           ...traceCarrier(trace),
         }
-        await env.MEDIA_DOWNLOAD_DISPATCH.send(message, delaySeconds ? { delaySeconds } : undefined)
+        await env.JOBS.send(message, delaySeconds ? { delaySeconds } : undefined)
       },
     }),
     events: createEvents(

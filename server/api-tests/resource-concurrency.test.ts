@@ -110,7 +110,7 @@ it('keeps health snapshots monotonic when older probes finish last', async () =>
 })
 
 it('keeps a connector sync to the member who owns the connector', async () => {
-  const deps = createDeps({ ...env, MEDIA_DOWNLOAD_DISPATCH: { send: async () => undefined } } as never)
+  const deps = createDeps({ ...env, JOBS: { send: async () => undefined } } as never)
   const ownerId = crypto.randomUUID()
   const otherId = crypto.randomUUID()
   const connectorId = crypto.randomUUID()

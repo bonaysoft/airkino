@@ -15,7 +15,7 @@ const sent: Array<Record<string, unknown>> = []
 const testEnv = {
   ...env,
   settings: { ...env.settings, trakt: { clientId: 'trakt-client', clientSecret: 'trakt-secret' } },
-  MEDIA_DOWNLOAD_DISPATCH: {
+  JOBS: {
     send: async (message: Record<string, unknown>) => {
       sent.push(message)
     },

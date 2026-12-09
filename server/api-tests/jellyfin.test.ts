@@ -759,7 +759,7 @@ describe('built-in Jellyfin server', () => {
         headers: { 'content-type': 'application/json', cookie: instance.admin.cookie },
         body: JSON.stringify({ storageId: instance.storage.id }),
       }),
-      { ...testEnv, MEDIA_DOWNLOAD_DISPATCH: { send: async () => undefined } },
+      { ...testEnv, JOBS: { send: async () => undefined } },
     )
     expect(created.status).toBe(201)
     const scan = (await created.json()) as StorageScan
@@ -851,7 +851,7 @@ describe('built-in Jellyfin server', () => {
           headers: { 'content-type': 'application/json', cookie: instance.admin.cookie },
           body: JSON.stringify({ storageId: instance.storage.id }),
         }),
-        { ...testEnv, MEDIA_DOWNLOAD_DISPATCH: { send: async () => undefined } },
+        { ...testEnv, JOBS: { send: async () => undefined } },
       )
       const scan = (await created.json()) as StorageScan
       await runStorageScan(scan.id)

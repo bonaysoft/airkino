@@ -26,13 +26,13 @@ const testEnv = {
   ...env,
   connectorCredentialsSecret: CREDENTIALS_SECRET,
   downloadResourceRefSecret: RESOURCE_REF_SECRET,
-  MEDIA_DOWNLOAD_DISPATCH: {
-    ...env.MEDIA_DOWNLOAD_DISPATCH,
+  JOBS: {
+    ...env.JOBS,
     async send(message: { type?: string }, options?: QueueSendOptions) {
       if (message.type === 'request_fulfilment') {
         return { metadata: { metrics: { backlogCount: 0, backlogBytes: 0 } } }
       }
-      return env.MEDIA_DOWNLOAD_DISPATCH.send(message, options)
+      return env.JOBS.send(message, options)
     },
   },
 }

@@ -33,7 +33,7 @@ it('authorizes, deduplicates, and records manual task runs', async () => {
   const send = vi
     .fn<(message: JobMessage) => Promise<QueueSendResponse>>()
     .mockResolvedValue({ metadata: { metrics: { backlogCount: 1, backlogBytes: 1 } } })
-  const testEnv = { ...env, MEDIA_DOWNLOAD_DISPATCH: { ...env.MEDIA_DOWNLOAD_DISPATCH, send } }
+  const testEnv = { ...env, JOBS: { ...env.JOBS, send } }
   const path = '/api/background-tasks'
   const taskId = 'check-service-health'
   const runPath = `${path}/${taskId}/runs`
@@ -98,7 +98,7 @@ it('reports a dispatch failure and allows another attempt', async () => {
   const admin = await signIn('admin')
   const path = 'https://app.test/api/background-tasks'
   const send = vi.fn().mockRejectedValueOnce(new Error('queue unavailable')).mockResolvedValue(undefined)
-  const testEnv = { ...env, MEDIA_DOWNLOAD_DISPATCH: { ...env.MEDIA_DOWNLOAD_DISPATCH, send } }
+  const testEnv = { ...env, JOBS: { ...env.JOBS, send } }
   const run = () =>
     app.fetch(
       new Request(`${path}/search-subtitles/runs`, {
@@ -155,7 +155,7 @@ it('checks every due follow and list when an administrator runs the subscription
   const send = vi
     .fn<(message: JobMessage) => Promise<QueueSendResponse>>()
     .mockResolvedValue({ metadata: { metrics: { backlogCount: 1, backlogBytes: 1 } } })
-  const testEnv = { ...env, MEDIA_DOWNLOAD_DISPATCH: { ...env.MEDIA_DOWNLOAD_DISPATCH, send } }
+  const testEnv = { ...env, JOBS: { ...env.JOBS, send } }
   vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
   vi.spyOn(console, 'warn').mockImplementation(() => undefined)
   const admin = await signIn('admin')

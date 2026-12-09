@@ -26,11 +26,11 @@ enabled = true
 crons = ["0 */6 * * *", "*/30 * * * *"]
 
 [[queues.producers]]
-binding = "MEDIA_DOWNLOAD_DISPATCH"
-queue = "media-download-dispatch"
+binding = "JOBS"
+queue = "airtrove-jobs"
 
 [[queues.consumers]]
-queue = "media-download-dispatch"
+queue = "airtrove-jobs"
 max_batch_size = 1
 max_batch_timeout = 1
 max_retries = 3

@@ -79,7 +79,7 @@ describe('queued work while AirMeta is busy [spec: metadata/busy-pauses-backgrou
       retry: vi.fn(),
     }
     const batch = { messages: [message], retryAll: vi.fn() } as unknown as MessageBatch<never>
-    return { env: { ...env, MEDIA_DOWNLOAD_DISPATCH: { send } } as unknown as Env, message, batch, send }
+    return { env: { ...env, JOBS: { send } } as unknown as Env, message, batch, send }
   }
 
   it('sends work that reads AirMeta again for when the cooldown ends, without reading it', async () => {
