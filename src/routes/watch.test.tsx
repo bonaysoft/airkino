@@ -263,6 +263,23 @@ describe('web player', () => {
     expect(scrub.querySelector('video')).toBeNull()
   })
 
+  it('keeps each track list scrolling inside the screen, however many tracks there are [spec: playback/tracks-fit-screen]', async () => {
+    const many = Array.from({ length: 30 }, (_, index) => subtitle(`sub-${index}`, 'zh', `简体中文 ${index + 1}`))
+    serveFilm({ subtitles: many })
+    renderApp(`/watch/movie/${DUNE}`, { role: 'user' })
+
+    const video = (await screen.findByLabelText('Dune: Part Two', { selector: 'video' })) as HTMLVideoElement
+    await act(() => video.play())
+    fireEvent.click(await screen.findByRole('button', { name: 'Audio and subtitles' }))
+
+    const subtitles = screen.getByRole('region', { name: 'Subtitles' })
+    expect(within(subtitles).getAllByRole('menuitemradio')).toHaveLength(31)
+    for (const column of [screen.getByRole('region', { name: 'Audio' }), subtitles]) {
+      expect(column).toHaveClass('max-h-[60vh]')
+      expect(column).toHaveClass('overflow-y-auto')
+    }
+  })
+
   it('shows the loading player, poster and title bar, before it knows where to start [spec: playback/web-player]', async () => {
     serveFilm({})
     let release = () => {}

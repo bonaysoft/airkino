@@ -1204,7 +1204,7 @@ function TracksPanel({
       data-interactive
       className="absolute right-4 bottom-24 grid w-[min(520px,calc(100vw-2rem))] grid-cols-2 overflow-hidden rounded-[14px] border border-line bg-ground-raise/92 shadow-[0_20px_60px_color-mix(in_srgb,var(--shadow)_60%,transparent)] backdrop-blur-[20px] sm:right-7"
     >
-      <section className="p-4" aria-label={t('playerAudio')}>
+      <section className="max-h-[60vh] overflow-y-auto p-4" aria-label={t('playerAudio')}>
         <h4 className="mb-2 font-bold text-[13px] text-ink-3">{t('playerAudio')}</h4>
         {audio.length > 0 ? (
           audio.map((track) => (
@@ -1220,7 +1220,7 @@ function TracksPanel({
           <TrackOption checked label={t('playerAudioDefault')} note={null} onSelect={() => undefined} />
         )}
       </section>
-      <section className="border-line border-l p-4" aria-label={t('playerSubtitles')}>
+      <section className="max-h-[60vh] overflow-y-auto border-line border-l p-4" aria-label={t('playerSubtitles')}>
         <h4 className="mb-2 font-bold text-[13px] text-ink-3">{t('playerSubtitles')}</h4>
         {text.map((track) => (
           <TrackOption

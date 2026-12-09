@@ -48,6 +48,12 @@ Feature: Playing
     Then the lines are drawn at that size above the controls
     And in picture in picture, and in the phone's own full screen, the browser shows the same subtitle
 
+  @playback/tracks-fit-screen @web
+  Scenario: The tracks panel fits the screen however many tracks a title has
+    Given a film whose release offers more audio and subtitle tracks than the screen holds
+    When a member opens the tracks panel in the web player
+    Then each list scrolls inside the panel, so every track can be reached
+
   @playback/touch @web
   Scenario: On a touch screen the player answers taps the way phone players do
     Given the web player on a phone or tablet
