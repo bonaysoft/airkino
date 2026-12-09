@@ -12,6 +12,7 @@ import type { StorageScanCollectionType, StorageScanStatus } from '@shared/types
 import type { StorageDirectories } from '@shared/types/storage'
 import { fileStoredObject, type StorageScanDeps } from './files'
 import type { ScanMemo } from './kinds/kind'
+import { fileRemoved } from './library-files'
 import { type ScannedFile, scanCandidates } from './scan-candidates'
 
 interface StorageScanPayload {
@@ -24,11 +25,12 @@ interface StorageScanProgress {
   updatedCount: number
   failedCount: number
   unidentifiedCount: number
+  removedCount: number
   lastError: string | null
 }
 type StorageScanJob = Job<StorageScanPayload, StorageScanProgress, never>
 
-export interface StorageScanRecord extends StorageScanPayload, Omit<StorageScanProgress, 'cursor'> {
+export interface StorageScanRecord extends StorageScanPayload, Omit<StorageScanProgress, 'cursor' | 'removedCount'> {
   id: string
   status: StorageScanStatus
   createdAt: number
@@ -41,12 +43,13 @@ const NOT_STARTED: StorageScanProgress = {
   updatedCount: 0,
   failedCount: 0,
   unidentifiedCount: 0,
+  removedCount: 0,
   lastError: null,
 }
 
 function toRecord(job: Job): StorageScanRecord {
   const scan = job as StorageScanJob
-  const { cursor: _cursor, ...counts } = scan.progress ?? NOT_STARTED
+  const { cursor: _cursor, removedCount: _removed, ...counts } = scan.progress ?? NOT_STARTED
   return {
     id: scan.id,
     storageId: scan.payload.storageId,
@@ -87,7 +90,7 @@ export async function runStorageScanJob(
   now: () => number = Date.now,
 ): Promise<JobOutcome> {
   const { id, payload: scan, progress: saved } = job as StorageScanJob
-  const progress = { ...(saved ?? NOT_STARTED) }
+  const progress = { ...NOT_STARTED, ...(saved ?? {}) }
 
   let root: string
   let directories: StorageDirectories | undefined
@@ -129,6 +132,7 @@ export async function runStorageScanJob(
       continue
     }
     let unidentified: { reason: 'no_match' | 'failed'; error: string | null } | null = null
+    let filedNow = false
     try {
       const scanned = {
         from: 'scan',
@@ -139,7 +143,8 @@ export async function runStorageScanJob(
         media: file.media ?? null,
         memo,
       } as const
-      if (await fileStoredObject(deps, scanned, object)) {
+      filedNow = (await fileStoredObject(deps, scanned, object)) !== null
+      if (filedNow) {
         if (filed.has(file.key)) progress.updatedCount += 1
         else progress.addedCount += 1
         await deps.unidentifiedFilesRepo.forget(scan.storageId, file.key, now())
@@ -150,6 +155,7 @@ export async function runStorageScanJob(
       progress.lastError = `${file.key}: ${errorMessage(error)}`
       unidentified = { reason: 'failed', error: errorMessage(error) }
     }
+    if (!filedNow && filed.has(file.key)) await deps.libraryCatalog.markFileSeen(scan.storageId, file.key, now())
     if (
       unidentified &&
       (await recordUnidentifiedFile(deps, memo, id, scan.storageId, kind, root, directories, file, unidentified, now()))
@@ -160,6 +166,7 @@ export async function runStorageScanJob(
 
   progress.cursor = page.cursor
   if (page.cursor !== null) return { status: 'queued', progress }
+  progress.removedCount = await forgetFilesTheStorageNoLongerHolds(deps, scan.storageId, job.createdAt)
   await notify(deps, {
     event: 'storage-scan-finished',
     onceKey: `storage-scan-finished:${id}`,
@@ -170,10 +177,27 @@ export async function runStorageScanJob(
         updated: progress.updatedCount,
         unidentified: progress.unidentifiedCount,
         failed: progress.failedCount,
+        removed: progress.removedCount,
       },
     },
   })
   return { status: 'succeeded', progress }
+}
+
+async function forgetFilesTheStorageNoLongerHolds(
+  deps: StorageScanDeps,
+  storageId: string,
+  scanStartedAt: number,
+): Promise<number> {
+  let removed = 0
+  for (const file of await deps.libraryCatalog.filesOf(storageId)) {
+    if (file.updatedAt >= scanStartedAt) continue
+    const gone = await deps.libraryCatalog.removeFile(file.id)
+    if (!gone) continue
+    await deps.events.publish(fileRemoved({ fileId: gone.id, itemId: gone.itemId }))
+    removed += 1
+  }
+  return removed
 }
 
 async function recordUnidentifiedFile(

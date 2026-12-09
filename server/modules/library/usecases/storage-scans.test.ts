@@ -9,7 +9,13 @@ import type { StorageGateway, StorageRecord, StoredFilePage } from '@server/modu
 import type { Deps } from '@server/modules/views/usecases/deps'
 import { testMediaKinds } from '@server/test-support/media-kinds'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ScannedFiles, StorageScanFileRecord, UnidentifiedFilesRepo } from '../ports'
+import type {
+  LibraryCatalog,
+  LibraryFileRecord,
+  ScannedFiles,
+  StorageScanFileRecord,
+  UnidentifiedFilesRepo,
+} from '../ports'
 import { scannedFiles as realScannedFiles } from '../repos/scanned-files'
 import type { LibraryKind } from './kinds/kind'
 import { createStorageScan, getStorageScan, listStorageScans, runStorageScanJob } from './storage-scans'
@@ -107,7 +113,11 @@ async function depsWith(
       fileSubtitle: vi.fn(async () => {}),
       filedPaths: async (_storageId: string, paths: readonly string[]) =>
         new Set(paths.filter((path) => path.includes('Old'))),
+      filesOf: vi.fn<LibraryCatalog['filesOf']>(async () => []),
+      removeFile: vi.fn<LibraryCatalog['removeFile']>(async () => null),
+      markFileSeen: vi.fn<LibraryCatalog['markFileSeen']>(async () => {}),
     },
+    events: { publish: vi.fn(async () => {}) },
     scannedFiles,
     jobsRepo,
     jobQueue,
@@ -118,6 +128,21 @@ async function depsWith(
 }
 
 const file = (key: string) => ({ key, name: key.split('/').pop() as string, sizeBytes: 10 })
+
+const filedFile = (id: string, path: string, updatedAt: number): LibraryFileRecord => ({
+  id,
+  itemId: `item-${id}`,
+  itemType: 'Movie',
+  storageId: 'storage-1',
+  key: path,
+  path,
+  name: path.split('/').pop() as string,
+  sizeBytes: 10,
+  container: 'mkv',
+  mediaInfo: null,
+  createdAt: 1,
+  updatedAt,
+})
 
 describe('storage scans', () => {
   it('tells each administrator what a finished scan found [spec: notifications/scan-finished]', async () => {
@@ -150,7 +175,7 @@ describe('storage scans', () => {
       ['admin-1', 'admin-2'].map((userId) => [
         userId,
         'storage-scan-finished',
-        { path: 'Airtrove', scan: { added: 1, updated: 1, unidentified: 2, failed: 1 } },
+        { path: 'Airtrove', scan: { added: 1, updated: 1, unidentified: 2, failed: 1, removed: 0 } },
         '/admin/storages',
       ]),
     )
@@ -184,6 +209,100 @@ describe('storage scans', () => {
         requestedByUserId: 'admin',
       }),
     ).rejects.toBeInstanceOf(ResourceUnavailableError)
+  })
+
+  it('removes the files a storage no longer holds, and says how many [spec: library/scan-removes-gone-files]', async () => {
+    const files = new Map<string, LibraryFileRecord>([
+      ['Airkino/Movies/Gone.mkv', filedFile('f-gone', 'Airkino/Movies/Gone.mkv', 5)],
+    ])
+    const { deps, inbox } = await depsWith(
+      [{ files: [file('Airkino/Movies/Kept.mkv')], cursor: null }],
+      undefined,
+      'Airkino',
+    )
+    vi.mocked(deps.libraryCatalog.filesOf).mockImplementation(async () => [...files.values()])
+    vi.mocked(deps.libraryCatalog.file).mockImplementation(async (_placement, object) => {
+      const seen = filedFile('f-kept', object.key, 150)
+      files.set(object.key, seen)
+      return seen
+    })
+    vi.mocked(deps.libraryCatalog.removeFile).mockImplementation(async (id) => {
+      const found = [...files.values()].find((file) => file.id === id) ?? null
+      if (found) files.delete(found.key)
+      return found
+    })
+    const scan = await createStorageScan(deps, { storageId: 'storage-1', requestedByUserId: 'admin-1' }, 100)
+    expect(await processStorageScan(deps, scan.id)).toBe(false)
+
+    expect([...files.keys()]).toEqual(['Airkino/Movies/Kept.mkv'])
+    expect(deps.libraryCatalog.removeFile).toHaveBeenCalledWith('f-gone')
+    expect(deps.events.publish).toHaveBeenCalledWith({
+      name: 'file.removed',
+      payload: { fileId: 'f-gone', itemId: 'item-f-gone' },
+    })
+    expect(inbox.rows[0]?.payload).toMatchObject({ scan: { added: 1, updated: 0, removed: 1 } })
+  })
+
+  it('keeps the files a scan could not read this time [spec: library/scan-removes-after-a-full-listing]', async () => {
+    const locate = vi.fn<LibraryKind['locate']>(async (_deps, source) => {
+      if (source.from === 'scan' && source.path.includes('Old Bad')) throw new Error('TMDB down')
+      return PLACEMENT
+    })
+    const { deps } = await depsWith([{ files: [file('Airkino/Movies/Old Bad.mkv')], cursor: null }], locate, 'Airkino')
+    const filed = new Map<string, LibraryFileRecord>([
+      ['Airkino/Movies/Old Bad.mkv', filedFile('f-bad', 'Airkino/Movies/Old Bad.mkv', 5)],
+    ])
+    vi.mocked(deps.libraryCatalog.filesOf).mockImplementation(async () => [...filed.values()])
+    vi.mocked(deps.libraryCatalog.markFileSeen).mockImplementation(async (_storageId, key) => {
+      const found = filed.get(key)
+      if (found) filed.set(key, { ...found, updatedAt: 150 })
+    })
+    vi.mocked(deps.libraryCatalog.removeFile).mockImplementation(async (id) => {
+      const found = [...filed.values()].find((file) => file.id === id) ?? null
+      if (found) filed.delete(found.key)
+      return found
+    })
+    const scan = await createStorageScan(deps, { storageId: 'storage-1', requestedByUserId: 'admin-1' }, 100)
+    expect(await processStorageScan(deps, scan.id)).toBe(false)
+
+    expect(deps.libraryCatalog.markFileSeen).toHaveBeenCalledWith(
+      'storage-1',
+      'Airkino/Movies/Old Bad.mkv',
+      expect.any(Number),
+    )
+    expect([...filed.keys()]).toEqual(['Airkino/Movies/Old Bad.mkv'])
+  })
+
+  it('empties the library when the storage lists nothing, since an unreachable one fails the scan instead [spec: library/scan-removes-gone-files]', async () => {
+    const { deps } = await depsWith([{ files: [], cursor: null }])
+    vi.mocked(deps.libraryCatalog.filesOf).mockResolvedValue([filedFile('f-gone', 'Movies/Gone.mkv', 5)])
+    vi.mocked(deps.libraryCatalog.removeFile).mockImplementation(async (id) =>
+      id === 'f-gone' ? filedFile('f-gone', 'Movies/Gone.mkv', 5) : null,
+    )
+    const scan = await createStorageScan(deps, { storageId: 'storage-1', requestedByUserId: 'admin-1' }, 100)
+    expect(await processStorageScan(deps, scan.id)).toBe(false)
+
+    expect(deps.libraryCatalog.removeFile).toHaveBeenCalledWith('f-gone')
+    expect(await getStorageScan(deps, scan.id)).toMatchObject({ status: 'completed' })
+  })
+
+  it('keeps every file when the listing itself fails, so a storage that cannot be read empties no library [spec: library/scan-removes-after-a-full-listing]', async () => {
+    const { deps } = await depsWith([new Error('503 from storage')])
+    vi.mocked(deps.libraryCatalog.filesOf).mockResolvedValue([filedFile('f-gone', 'Movies/Gone.mkv', 5)])
+    const scan = await createStorageScan(deps, { storageId: 'storage-1', requestedByUserId: 'admin-1' }, 100)
+    expect(await processStorageScan(deps, scan.id)).toBe(false)
+
+    expect(deps.libraryCatalog.removeFile).not.toHaveBeenCalled()
+    expect(await getStorageScan(deps, scan.id)).toMatchObject({ status: 'failed' })
+  })
+
+  it('keeps every file while the listing has not ended [spec: library/scan-removes-after-a-full-listing]', async () => {
+    const { deps } = await depsWith([{ files: [file('Movies/Kept.mkv')], cursor: 'page-2' }])
+    vi.mocked(deps.libraryCatalog.filesOf).mockResolvedValue([filedFile('f-gone', 'Movies/Gone.mkv', 5)])
+    const scan = await createStorageScan(deps, { storageId: 'storage-1', requestedByUserId: 'admin-1' }, 100)
+
+    expect(await processStorageScan(deps, scan.id)).toBe(true)
+    expect(deps.libraryCatalog.removeFile).not.toHaveBeenCalled()
   })
 
   it('files the media of each page under the storage root, counting outcomes, until the listing ends', async () => {

@@ -47,7 +47,7 @@ export interface NotificationPayload {
   subject?: { kind: 'node' | 'storage' | 'indexer'; name: string; percent?: number }
   count?: number
   path?: string
-  scan?: { added: number; updated: number; unidentified: number; failed: number }
+  scan?: { added: number; updated: number; unidentified: number; failed: number; removed?: number }
   sync?: { added: number; requested: number }
   task?: string
   steps?: string[]
@@ -217,9 +217,10 @@ function renderZh(event: Event, payload: NotificationPayload): NotificationMessa
     case 'storage-scan-finished': {
       const scan = payload.scan ?? { added: 0, updated: 0, unidentified: 0, failed: 0 }
       const unidentified = scan.unidentified > 0 ? `，${scan.unidentified} 个没认出来，去扫描结果里手动匹配` : ''
+      const removed = scan.removed ? `；${scan.removed} 个已不在存储里的文件移出了资料库` : ''
       return {
         title: '存储扫描完成',
-        text: `扫描${payload.path ? ` ${payload.path} ` : ''}新增 ${scan.added} 个、更新 ${scan.updated} 个、失败 ${scan.failed} 个${unidentified}。`,
+        text: `扫描${payload.path ? ` ${payload.path} ` : ''}新增 ${scan.added} 个、更新 ${scan.updated} 个、失败 ${scan.failed} 个${unidentified}${removed}。`,
       }
     }
     case 'list-sync-finished':
@@ -318,9 +319,10 @@ function renderEn(event: Event, payload: NotificationPayload): NotificationMessa
       const scan = payload.scan ?? { added: 0, updated: 0, unidentified: 0, failed: 0 }
       const unidentified =
         scan.unidentified > 0 ? ` ${scan.unidentified} could not be identified; match them in the scan's results.` : ''
+      const removed = scan.removed ? ` ${scan.removed} file(s) it no longer holds left the library.` : ''
       return {
         title: 'Storage scan finished',
-        text: `The scan${payload.path ? ` of ${payload.path}` : ''} added ${scan.added}, updated ${scan.updated} and failed ${scan.failed} file(s).${unidentified}`,
+        text: `The scan${payload.path ? ` of ${payload.path}` : ''} added ${scan.added}, updated ${scan.updated} and failed ${scan.failed} file(s).${unidentified}${removed}`,
       }
     }
     case 'list-sync-finished':

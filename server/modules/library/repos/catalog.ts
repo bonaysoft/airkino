@@ -159,6 +159,24 @@ export function createLibraryCatalog(db: Db): LibraryCatalog & { catalog: MediaC
       return filed
     },
 
+    async filesOf(storageId) {
+      const rows = await db
+        .select({ file: jfMediaFiles, itemType: jfMediaItems.type })
+        .from(jfMediaFiles)
+        .innerJoin(jfMediaItems, eq(jfMediaItems.id, jfMediaFiles.itemId))
+        .where(and(eq(jfMediaFiles.storageId, storageId), isNull(jfMediaFiles.deletedAt), liveItem))
+      return rows.map((row) => toFileRecord(row.file, row.itemType))
+    },
+
+    async markFileSeen(storageId, key, seenAt) {
+      await db
+        .update(jfMediaFiles)
+        .set({ updatedAt: seenAt })
+        .where(
+          and(eq(jfMediaFiles.storageId, storageId), eq(jfMediaFiles.remoteId, key), isNull(jfMediaFiles.deletedAt)),
+        )
+    },
+
     async holds(keys) {
       const held: boolean[] = []
       for (const key of keys) {
