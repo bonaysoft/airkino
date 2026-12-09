@@ -1,7 +1,7 @@
-import { ResourceNotFoundError, ResourceUnavailableError } from '@server/kernel/errors'
+import { MetadataBusyError, ResourceNotFoundError, ResourceUnavailableError } from '@server/kernel/errors'
 import { createMemoryUserSettings } from '@server/modules/identity/testing'
 import { inboxDeps } from '@server/modules/notifications/testing'
-import { createMemorySiteSettings, type JobHandlers, recoverJobs, runJob } from '@server/modules/platform'
+import { createMemorySiteSettings, type Job, type JobHandlers, recoverJobs, runJob } from '@server/modules/platform'
 import { encryptConnectorPayload } from '@server/modules/platform/domain/connector-credentials'
 import { createMemoryJobQueue, createMemoryJobsRepo } from '@server/modules/platform/testing'
 import { JOB_LEASE_MS } from '@server/modules/platform/usecases/jobs'
@@ -154,6 +154,18 @@ describe('storage scans', () => {
         '/admin/storages',
       ]),
     )
+  })
+
+  it('stops for the catalog to clear instead of failing the file it reached [spec: metadata/busy-pauses-background-work]', async () => {
+    const busy = new MetadataBusyError(60)
+    const { deps, scanFiles } = await depsWith([{ files: [file('Airtrove/Busy.mkv')], cursor: null }], async () => {
+      throw busy
+    })
+    const scan = await createStorageScan(deps, { storageId: 'storage-1', requestedByUserId: 'admin-1' })
+    const job = (await deps.jobsRepo.get(scan.id)) as Job
+
+    await expect(runStorageScanJob(deps, SECRET, job)).rejects.toBe(busy)
+    expect(scanFiles.rows.size).toBe(0)
   })
 
   it('queues a scan of an enabled storage', async () => {

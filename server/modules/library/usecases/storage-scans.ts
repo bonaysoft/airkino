@@ -1,5 +1,5 @@
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
-import { ResourceNotFoundError, ResourceUnavailableError } from '@server/kernel/errors'
+import { MetadataBusyError, ResourceNotFoundError, ResourceUnavailableError } from '@server/kernel/errors'
 import { notify } from '@server/modules/notifications'
 import { dispatchJob, enqueueJob, type Job, type JobOutcome } from '@server/modules/platform'
 import {
@@ -145,6 +145,7 @@ export async function runStorageScanJob(
         await deps.unidentifiedFilesRepo.forget(scan.storageId, file.key, now())
       } else unidentified = { reason: 'no_match', error: null }
     } catch (error) {
+      if (error instanceof MetadataBusyError) throw error
       progress.failedCount += 1
       progress.lastError = `${file.key}: ${errorMessage(error)}`
       unidentified = { reason: 'failed', error: errorMessage(error) }

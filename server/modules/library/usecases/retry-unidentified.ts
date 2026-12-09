@@ -1,3 +1,4 @@
+import { MetadataBusyError } from '@server/kernel/errors'
 import { resolveStorageConfig } from '@server/modules/storage'
 import type { StorageDirectories } from '@shared/types/storage'
 import { fileStoredObject, type StorageScanDeps } from './files'
@@ -59,6 +60,7 @@ export async function retryUnidentifiedFiles(
       }
       await deps.unidentifiedFilesRepo.record({ ...file, reason: 'no_match', error: null, updatedAt: at })
     } catch (error) {
+      if (error instanceof MetadataBusyError) throw error
       await deps.unidentifiedFilesRepo.record({
         ...file,
         reason: 'failed',
