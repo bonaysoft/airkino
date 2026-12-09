@@ -127,3 +127,14 @@ describe('failure streaks in D1', () => {
     expect(row).toEqual({ updated_at: at })
   })
 })
+
+it('excludes retired primary sources while preserving their stored rows', async () => {
+  await env.DB.prepare(
+    `INSERT INTO metadata_sources (id, provider, role, connection, options, is_enabled, created_at, updated_at)
+     VALUES ('retired-music', 'musicbrainz', 'primary', 'direct', '{}', 1, 1, 1)`,
+  ).run()
+  const { mediaSourcesRepo } = repos()
+  expect(await mediaSourcesRepo.get('retired-music')).toBeNull()
+  expect(await mediaSourcesRepo.list()).toEqual([])
+  expect(await stored('musicbrainz')).toMatchObject([{ id: 'retired-music', connection: 'direct' }])
+})

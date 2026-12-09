@@ -7,6 +7,8 @@ export const STORED_METADATA_ADDON_IDS = METADATA_ADDON_IDS.filter((id) => id !=
 
 export const METADATA_SOURCE_PROVIDERS = [
   ...MEDIA_SOURCE_KINDS,
+  'musicbrainz',
+  'openlibrary',
   ...STORED_METADATA_ADDON_IDS,
   ...SUBTITLE_SOURCE_IDS,
 ] as const
