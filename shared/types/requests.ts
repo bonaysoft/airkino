@@ -29,6 +29,7 @@ export type FulfilmentMessage = (typeof FULFILMENT_MESSAGES)[number]
 export const REJECTION_REASONS = [
   'no-magnet',
   'wrong-title',
+  'wrong-version',
   'wrong-season',
   'excluded-word',
   'too-few-seeders',

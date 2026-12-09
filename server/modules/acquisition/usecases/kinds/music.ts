@@ -1,6 +1,8 @@
 import { isAlbumKey, type MusicLibraryKind } from '@server/modules/library'
 import { readMusicAlbum } from '@server/modules/metadata'
 import { resolveStorageDirectories } from '@shared/download-metadata'
+import type { ReleaseSubject } from '@shared/fulfilment-rules'
+import { uniqueStrings } from '@shared/indexer-search'
 import type { StorageDirectories } from '@shared/types/storage'
 import type { DownloadRecord } from '../../ports'
 import type { AcquisitionKind, AcquisitionKindDeps } from './kind'
@@ -40,10 +42,17 @@ export function createMusicAcquisitionKind(library: MusicLibraryKind): Acquisiti
     async searchPlan(deps, work) {
       const album = await readMusicAlbum(deps, work.mediaKey)
       const query = [album.artist, album.title].filter(Boolean).join(' ')
+      const subject: ReleaseSubject = {
+        titles: uniqueStrings([album.title, ...album.aliases.map((alias) => alias.name)]),
+        creators: uniqueStrings([album.artist, ...album.artists.map((credit) => credit.name)]),
+        year: album.releaseYear,
+        imdbId: null,
+        tmdbId: null,
+      }
       return {
         display: { title: album.title, year: album.releaseYear, imageUrl: album.coverArt.frontThumbnailUrl ?? null },
         mediaKind: 'music',
-        target: { kind: 'music' },
+        target: { kind: 'music', subject },
         inputs: [
           { query, searchType: 'audiosearch', categories: [3000, 3040] },
           { query, searchType: 'audiosearch' },

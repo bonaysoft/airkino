@@ -213,6 +213,7 @@ export interface ReleaseSubject {
   year: string | null
   imdbId: string | null
   tmdbId: number | null
+  creators?: string[]
 }
 
 export type { RejectionReason }
@@ -307,8 +308,19 @@ export function judgeRelease(
     browserPlayable,
   })
   if (!options.downloadable && !releaseMagnet(release) && !release.resourceRef) return verdict('no-magnet', null)
-  if (target.kind === 'music') return judgeMusic(rules.music, release, verdict)
+  if (target.kind === 'music') {
+    const format = musicFormat(release.title)
+    if (target.subject) {
+      if (!releaseNamesSubject(release, target.subject, target.kind)) return verdict('wrong-title', format)
+      if (!namesWantedVersion(release.title, target.subject)) return verdict('wrong-version', format)
+    }
+    return judgeMusic(rules.music, release, verdict)
+  }
   if (target.kind === 'book') {
+    const grade = target.bookFormat === 'audiobook' ? audiobookFormat(release.title) : ebookFormat(release.title)
+    if (target.subject && !releaseNamesSubject(release, target.subject, target.kind)) {
+      return verdict('wrong-title', grade)
+    }
     return target.bookFormat === 'audiobook'
       ? judgeAudiobook(release, verdict)
       : judgeBook(rules.book, release, verdict)
@@ -348,6 +360,13 @@ export function releaseNamesSubject(
   if (release.tmdbId && subject.tmdbId) return release.tmdbId === subject.tmdbId
   const text = matchText(release.title)
   if (!subject.titles.some((title) => namesTitle(text, title))) return false
+  if (
+    subject.creators &&
+    subject.creators.length > 0 &&
+    !subject.creators.some((creator) => namesTitle(text, creator))
+  ) {
+    return false
+  }
   if (kind !== 'movie') return true
   if (/(^| )(collection|合集)( |$)/.test(text)) return false
   const wanted = Number(subject.year)
@@ -358,6 +377,15 @@ export function releaseNamesSubject(
 
 function matchText(value: string): string {
   return normalizeReleaseText(value.normalize('NFKD').replace(/[\u0300-\u036f]/g, ''))
+}
+
+const PERFORMANCE_MARKER =
+  /\b(?:instrumentals?|karaoke|backing\s?tracks?|off\s?vocal|acapp?ella|sing\s?along)\b|伴奏|纯音乐|去人声|卡拉\s?OK/iu
+
+function namesWantedVersion(title: string, subject: ReleaseSubject): boolean {
+  const marker = PERFORMANCE_MARKER.exec(matchText(title))
+  if (!marker) return true
+  return subject.titles.some((name) => matchText(name).includes(marker[0]))
 }
 
 function namesTitle(text: string, title: string): boolean {

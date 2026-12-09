@@ -199,6 +199,70 @@ describe('fulfilment rules [spec: indexing/rules-pick]', () => {
     expect(judgeRelease(DEFAULT_FULFILMENT_RULES, { kind: 'book' }, m4b).accepted).toBe(false)
   })
 
+  it('takes only a release of the album or the book asked for [spec: requests/release-names-the-work]', () => {
+    const album = {
+      titles: ['依然范特西', 'Still Fantasy'],
+      creators: ['周杰倫', 'Jay Chou'],
+      year: '2006',
+      imdbId: null,
+      tmdbId: null,
+    }
+    const music = { kind: 'music' as const, subject: album }
+    expect(judgeRelease(DEFAULT_FULFILMENT_RULES, music, release('周杰倫 - 依然范特西 (2006) [FLAC]')).accepted).toBe(
+      true,
+    )
+    expect(
+      judgeRelease(DEFAULT_FULFILMENT_RULES, music, release('Jay Chou - Still Fantasy [FLAC 24-48]')).accepted,
+    ).toBe(true)
+    expect(
+      judgeRelease(DEFAULT_FULFILMENT_RULES, music, release('Nine Inch Nails - Nine Inch Noize (2026) [FLAC]')).reason,
+    ).toBe('wrong-title')
+    expect(judgeRelease(DEFAULT_FULFILMENT_RULES, music, release('依然范特西 (2006) [FLAC]')).reason).toBe(
+      'wrong-title',
+    )
+
+    const book = {
+      kind: 'book' as const,
+      subject: { titles: ['活着', 'To Live'], year: '1993', imdbId: null, tmdbId: null },
+    }
+    expect(judgeRelease(DEFAULT_FULFILMENT_RULES, book, release('余华 - 活着.epub')).accepted).toBe(true)
+    expect(judgeRelease(DEFAULT_FULFILMENT_RULES, book, release('To Live - Yu Hua.epub')).accepted).toBe(true)
+    expect(
+      judgeRelease(DEFAULT_FULFILMENT_RULES, book, release('Dungeon Crawler Carl by Matt Dinniman.epub')).reason,
+    ).toBe('wrong-title')
+
+    const audiobook = { ...book, bookFormat: 'audiobook' as const }
+    expect(
+      judgeRelease(
+        DEFAULT_FULFILMENT_RULES,
+        { ...audiobook, subject: { titles: ['Pride and Prejudice'], year: null, imdbId: null, tmdbId: null } },
+        release('[Audiobook] 3 Jane Austen Books - Pride and Prejudice, Sense and Sensibility MP3'),
+      ).accepted,
+    ).toBe(true)
+  })
+
+  it('refuses an instrumental or a karaoke release unless it is the version asked for [spec: requests/release-not-another-version]', () => {
+    const subject = { titles: ['Fearless'], creators: ['Taylor Swift'], year: '2008', imdbId: null, tmdbId: null }
+    const music = { kind: 'music' as const, subject }
+    expect(
+      judgeRelease(DEFAULT_FULFILMENT_RULES, music, release('Taylor Swift - Fearless (2008) [FLAC]')).accepted,
+    ).toBe(true)
+    expect(
+      judgeRelease(DEFAULT_FULFILMENT_RULES, music, release('Taylor Swift - Fearless (Instrumentals) (2009) [FLAC]'))
+        .reason,
+    ).toBe('wrong-version')
+    expect(
+      judgeRelease(DEFAULT_FULFILMENT_RULES, music, release('Taylor Swift - Fearless Karaoke [MP3 320]')).reason,
+    ).toBe('wrong-version')
+    const asked = {
+      kind: 'music' as const,
+      subject: { ...subject, titles: ['Fearless: Instrumentals'] },
+    }
+    expect(
+      judgeRelease(DEFAULT_FULFILMENT_RULES, asked, release('Taylor Swift - Fearless Instrumentals [FLAC]')).accepted,
+    ).toBe(true)
+  })
+
   it('lists one choice per torrent, best first', () => {
     const a = release('Film.1080p.WEB-DL.H.264', { seeders: 10, infoHash: 'a'.repeat(40) })
     const same = release('Film.1080p.WEB-DL.H.264 (mirror)', { seeders: 20, infoHash: 'a'.repeat(40) })
