@@ -6,10 +6,14 @@ import type {
 } from '@shared/types/metadata'
 import {
   type ComposedMultiSearch,
+  type MetadataCloud,
+  type MetadataRead,
   type MetadataReadOptions,
   type MultiSearchInput,
   MusicProviderError,
+  type MusicSearchBatch,
   type MusicSearchInput,
+  type MusicSearchPage,
 } from '../ports'
 import { bookPageSchema } from './airmeta-books'
 import { AIRMETA_ORIGIN, throwIfMetadataBusy } from './metadata-cloud'
@@ -83,6 +87,29 @@ function mapAlbum(item: Album): MusicAlbumSearchItem {
   }
 }
 
+function albumQuery(input: MusicSearchInput): URLSearchParams {
+  const query = new URLSearchParams({ page: String(input.page), pageSize: String(input.pageSize) })
+  const filters = {
+    q: [input.q, input.title].filter(Boolean).join(' ') || (input.genre || input.year ? undefined : input.artist),
+    artistName: input.artist,
+    genre: input.genre,
+    year: input.year,
+    type: input.releaseType,
+  }
+  for (const [name, value] of Object.entries(filters)) if (value) query.set(name, value)
+  return query
+}
+
+function albumPage({ items, pagination, degraded }: SearchPage<Album>): MusicSearchPage {
+  return {
+    results: items.map(mapAlbum),
+    page: pagination.page,
+    totalResults: pagination.total,
+    totalPages: pagination.totalPages,
+    degraded,
+  }
+}
+
 function mapArtist({ mbid, imageUrl, thumbnailUrl, ...artist }: Artist): MusicArtistSearchItem {
   return {
     ...artist,
@@ -135,23 +162,7 @@ export function createAirMetaMusicSearch(origin = AIRMETA_ORIGIN, fetchImpl: typ
 
   return {
     async albums(input: MusicSearchInput, options?: MetadataReadOptions) {
-      const query = new URLSearchParams({ page: String(input.page), pageSize: String(input.pageSize) })
-      const filters = {
-        q: [input.q, input.title].filter(Boolean).join(' ') || (input.genre || input.year ? undefined : input.artist),
-        artistName: input.artist,
-        genre: input.genre,
-        year: input.year,
-        type: input.releaseType,
-      }
-      for (const [name, value] of Object.entries(filters)) if (value) query.set(name, value)
-      const { items, pagination, degraded } = await read<Album>('albums', query, options)
-      return {
-        results: items.map(mapAlbum),
-        page: pagination.page,
-        totalResults: pagination.total,
-        totalPages: pagination.totalPages,
-        degraded,
-      }
+      return albumPage(await read<Album>('albums', albumQuery(input), options))
     },
     async artists(q: string, options?: MetadataReadOptions) {
       const { items, degraded } = await read<Artist>('artists', new URLSearchParams({ q, pageSize: '20' }), options)
@@ -162,6 +173,27 @@ export function createAirMetaMusicSearch(origin = AIRMETA_ORIGIN, fetchImpl: typ
       return { items: items.map(mapSong), degraded }
     },
   }
+}
+
+export function createAirMetaMusicAlbumBatch(
+  cloud: Pick<MetadataCloud, 'batch'>,
+  wait: (milliseconds: number) => Promise<void> = sleepFor,
+): MusicSearchBatch {
+  return {
+    async albums(inputs, options) {
+      const reads: MetadataRead[] = inputs.map((input) => ({ provider: 'music', path: `albums?${albumQuery(input)}` }))
+      let answers = await cloud.batch(reads, options)
+      if (answers.every((answer) => answer.unanswered)) {
+        await wait((answers[0]?.retryAfterSeconds ?? 0) * 1000)
+        answers = await cloud.batch(reads, options)
+      }
+      return answers.map((answer) => (answer.status === 200 ? albumPage(answer.body as SearchPage<Album>) : null))
+    },
+  }
+}
+
+function sleepFor(milliseconds: number): Promise<void> {
+  return milliseconds > 0 ? new Promise((resolve) => setTimeout(resolve, milliseconds)) : Promise.resolve()
 }
 
 export function createAirMetaMultiSearch(

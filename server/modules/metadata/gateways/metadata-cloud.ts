@@ -18,6 +18,7 @@ export const PROVIDER_IDS: readonly MetadataProviderId[] = [
 ]
 const LISTED_TTL_MS = 10 * 60 * 1000
 const BATCH_LIMIT = 50
+const MUSIC_SEARCH_LIMIT = 20
 const BATCH_TIMEOUT_MS = 8000
 const UNREACHABLE_TTL_MS = 60 * 1000
 const DEFAULT_RETRY_AFTER_SECONDS = 60
@@ -55,11 +56,16 @@ export async function throwIfMetadataBusy(
   destination: MetadataDestination = AIRMETA_ORIGIN,
 ): Promise<void> {
   const origin = typeof destination === 'string' ? destination : destination.origin
-  if (new URL(response.url || requestUrl).origin !== origin) return
+  if (!servedByAirMeta(response, requestUrl, origin)) return
   const busy = await metadataBusyError(response)
   if (!busy) return
   await response.body?.cancel()
   throw busy
+}
+
+function servedByAirMeta(response: Response, requestUrl: URL | string, origin: string): boolean {
+  const answered = response.url || requestUrl.toString()
+  return answered === origin || answered.startsWith(`${origin}/`)
 }
 
 function retryAfterSeconds(header: string | null): number {
@@ -109,8 +115,7 @@ async function readBatches(
   signal?: AbortSignal,
   timeoutMs = BATCH_TIMEOUT_MS,
 ): Promise<MetadataReadResult[]> {
-  const chunks: MetadataRead[][] = []
-  for (let start = 0; start < reads.length; start += BATCH_LIMIT) chunks.push(reads.slice(start, start + BATCH_LIMIT))
+  const chunks = chunkReads(reads)
   const answers = await Promise.all(
     chunks.map((chunk) =>
       readBatch(origin, fetchImpl, chunk, timeoutMs, signal).catch((error: unknown) => {
@@ -132,8 +137,29 @@ async function readBatches(
   return answers.flat()
 }
 
+function chunkReads(reads: readonly MetadataRead[]): MetadataRead[][] {
+  const chunks: MetadataRead[][] = []
+  let chunk: MetadataRead[] = []
+  let musicSearches = 0
+  const flush = () => {
+    if (chunk.length > 0) chunks.push(chunk)
+    chunk = []
+    musicSearches = 0
+  }
+  for (const read of reads) {
+    const musicSearch = read.provider === 'music'
+    if (chunk.length === BATCH_LIMIT || (musicSearch && musicSearches === MUSIC_SEARCH_LIMIT)) flush()
+    chunk.push(read)
+    if (musicSearch) musicSearches += 1
+  }
+  flush()
+  return chunks
+}
+
 function batchPath(read: MetadataRead): string {
-  return read.provider === 'ids' ? `/api/lookup/id-mappings/${read.path}` : `/api/mirrors/${read.provider}/${read.path}`
+  if (read.provider === 'ids') return `/api/lookup/id-mappings/${read.path}`
+  if (read.provider === 'music') return `/api/music/${read.path}`
+  return `/api/mirrors/${read.provider}/${read.path}`
 }
 
 class BatchRefused extends Error {
@@ -152,13 +178,14 @@ async function readBatch(
   timeoutMs: number,
   signal?: AbortSignal,
 ): Promise<MetadataReadResult[]> {
-  const response = await fetchImpl(`${origin}/api/lookup/batch-reads`, {
+  const url = `${origin}/api/lookup/batch-reads`
+  const response = await fetchImpl(url, {
     method: 'POST',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
     body: JSON.stringify({ requests: reads.map((read) => ({ path: batchPath(read) })) }),
     signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
   })
-  const fromAirMeta = !response.url || new URL(response.url).origin === origin
+  const fromAirMeta = servedByAirMeta(response, url, origin)
   if (response.status !== 201) {
     const busy = fromAirMeta ? await metadataBusyError(response) : null
     await response.body?.cancel()
