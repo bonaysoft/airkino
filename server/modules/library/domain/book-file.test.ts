@@ -99,6 +99,16 @@ describe('scanned books', () => {
       episodeNumber: null,
     })
     expect(readBookGuess('Books/Dune [z-lib.org].pdf', 'Books')).toMatchObject({ title: 'Dune', creator: null })
+    expect(readBookGuess('Books/Nineteen Eighty-Four by George Orwell.epub', 'Books')).toMatchObject({
+      title: 'Nineteen Eighty-Four',
+      creator: 'George Orwell',
+    })
+    expect(
+      readBookGuess('Audiobooks/Jane Austen/Pride and Prejudice (1853)/Disc 01 of 11.mp3', 'Audiobooks'),
+    ).toMatchObject({
+      title: 'Pride and Prejudice',
+      creator: 'Jane Austen',
+    })
     expect(readBookGuess('Books/9780441013593 Dune.epub', 'Books')).toMatchObject({ title: 'Dune' })
     expect(readBookGuess('Audiobooks/Frank Herbert/Dune/03 - Chapter 3.mp3', 'Audiobooks')).toMatchObject({
       title: 'Dune',
