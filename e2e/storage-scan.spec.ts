@@ -101,6 +101,7 @@ function serveScanUpstreams(outside: HeldPort, outsideOrigin: string) {
               {
                 releaseGroup: RELEASE_GROUP,
                 title: 'OK Computer',
+                names: [{ value: 'OK Computer', primary: true }],
                 artist: 'Radiohead',
                 artists: [{ mbid: ARTIST, name: 'Radiohead' }],
                 firstReleaseDate: '1997-05-21',

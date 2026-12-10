@@ -244,10 +244,10 @@ describe('scan matches', () => {
   })
 
   it('guesses a book by the ISBN in its name, and otherwise by its title with its author [spec: library/scan-music-and-books]', async () => {
-    const work = (id: string, title: string, author: string) => ({
+    const work = (id: string, title: string, author: string, localizedTitle: string | null = null) => ({
       work: id,
       title,
-      localizedTitle: null,
+      localizedTitle,
       authors: [{ id: null, name: author }],
       languages: [],
       firstPublishYear: 1965,
@@ -271,10 +271,9 @@ describe('scan matches', () => {
           translators: [],
           rating: null,
         }
-      const items =
-        params.get('q') === 'Dune Frank Herbert'
-          ? [work('OL1W', 'Dune Messiah', 'Frank Herbert'), work('OL893415W', 'Dune', 'Frank Herbert')]
-          : []
+      const items = ['沙丘 Frank Herbert', 'Dune Frank Herbert'].includes(params.get('q') ?? '')
+        ? [work('OL1W', 'Dune Messiah', 'Frank Herbert'), work('OL893415W', 'Dune', 'Frank Herbert', '沙丘')]
+        : []
       return { items, pagination: { page: 1, pageSize: 10, total: items.length, totalPages: 1 } }
     })
     const book = (id: string, path: string, guess: [string, string | null]) =>
@@ -288,6 +287,7 @@ describe('scan matches', () => {
     const { deps } = fakeDeps([
       book('isbn', 'Books/Dune 9780441013593.epub', ['Dune', null]),
       book('named', 'Books/Dune - Frank Herbert.epub', ['Dune', 'Frank Herbert']),
+      book('localized', 'Books/沙丘 - Frank Herbert.epub', ['沙丘', 'Frank Herbert']),
     ])
     Object.assign(deps, { composedBooks: { read } })
 
@@ -297,8 +297,12 @@ describe('scan matches', () => {
 
     const byName = await scanFileCandidates(deps, 'named')
     expect(byName.map((candidate) => [candidate.kind === 'book' && candidate.book.title, candidate.best])).toEqual([
-      ['Dune', true],
+      ['沙丘', true],
       ['Dune Messiah', false],
+    ])
+    expect(await scanFileCandidates(deps, 'localized')).toEqual([
+      expect.objectContaining({ kind: 'book', book: expect.objectContaining({ title: '沙丘' }), best: true }),
+      expect.objectContaining({ kind: 'book', best: false }),
     ])
   })
 

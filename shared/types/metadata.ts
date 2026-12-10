@@ -146,6 +146,7 @@ export interface MusicAlbumSearchItem {
   mbid: string
   releaseGroupMbid: string
   title: string
+  names?: MusicAlbumName[]
   artist: string | null
   artists: MusicArtistCredit[]
   firstReleaseDate: string | null
@@ -157,6 +158,13 @@ export interface MusicAlbumSearchItem {
   disambiguation: string | null
   coverArt: MusicCoverArt
   scoreLabel?: string | null
+}
+
+export interface MusicAlbumName {
+  value: string
+  locale?: string | null
+  primary?: boolean | null
+  source?: string
 }
 export type MusicDiscoveryRange = 'week' | 'month' | 'year' | 'all_time'
 export type MusicReleaseType = 'album' | 'ep' | 'single'

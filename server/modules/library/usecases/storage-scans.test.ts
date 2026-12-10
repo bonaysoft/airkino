@@ -515,14 +515,14 @@ describe('storage scans', () => {
     expect(jobQueue.sent.map((message) => message.jobId).sort()).toEqual([lost.id, abandoned.id].sort())
   })
 
-  it('files an album folder found by its artist and title, searching once per folder [spec: library/scan-music-and-books]', async () => {
+  it('files an album folder whose title differs in punctuation, searching once per folder [spec: library/scan-music-and-books]', async () => {
     const { deps, scanFiles } = await depsWith(
       [
         {
           files: [
-            file('Airtrove/Music/Radiohead/OK Computer/01 Airbag.flac'),
-            file('Airtrove/Music/Radiohead/OK Computer/02 Paranoid Android.flac'),
-            file('Airtrove/Music/Radiohead/OK Computer/cover.jpg'),
+            file('Airtrove/Music/Radiohead/OK.Computer/01 Airbag.flac'),
+            file('Airtrove/Music/Radiohead/OK.Computer/02 Paranoid Android.flac'),
+            file('Airtrove/Music/Radiohead/OK.Computer/cover.jpg'),
             file('Airtrove/Music/Nobody/Unknown Album/01 Song.flac'),
           ],
           cursor: null,
@@ -533,11 +533,12 @@ describe('storage scans', () => {
     )
     const albums = vi.fn(async (input: { q?: string; artist?: string }) => ({
       results:
-        input.q === 'OK Computer'
+        input.q === 'OK.Computer'
           ? [
               {
                 releaseGroupMbid: 'b1392450-e666-3926-a536-22c65f834433',
                 title: 'OK Computer',
+                names: [{ value: 'OK Computer', primary: true }],
                 artist: 'Radiohead',
                 artists: [{ name: 'Radiohead' }],
                 releaseYear: '1997',
@@ -583,7 +584,7 @@ describe('storage scans', () => {
       ['music', 'Paranoid Android'],
     ])
     expect(albums.mock.calls.map(([input]) => [input.q, input.artist])).toEqual([
-      ['OK Computer', 'Radiohead'],
+      ['OK.Computer', 'Radiohead'],
       ['Unknown Album', 'Nobody'],
       ['Unknown Album', undefined],
     ])
@@ -595,6 +596,61 @@ describe('storage scans', () => {
         guessed: false,
       }),
     ])
+  })
+
+  it.each([
+    { spelling: 'supplies', aliases: [{ value: '后青春期的诗' }], filed: true },
+    { spelling: 'omits', aliases: [], filed: false },
+  ])('files a Chinese album only if the catalog $spelling the folder spelling [spec: library/scan-music-and-books]', async ({
+    aliases,
+    filed,
+  }) => {
+    const path = 'Music/五月天/后青春期的诗 (2008)/01 突然好想你.flac'
+    const { deps, scanFiles } = await depsWith([{ files: [file(path)], cursor: null }])
+    const releaseGroupMbid = 'b1392450-e666-3926-a536-22c65f834433'
+    Object.assign(deps, {
+      scannedFiles: realScannedFiles,
+      mediaKinds: testMediaKinds,
+      composedMusicSearch: {
+        albums: async () => ({
+          results: [
+            {
+              releaseGroupMbid,
+              title: '後青春期的詩',
+              names: [{ value: '後青春期的詩', primary: true }, ...aliases],
+              artist: '五月天',
+              artists: [{ name: '五月天' }],
+              releaseYear: '2008',
+            },
+          ],
+          page: 1,
+          totalPages: 1,
+          totalResults: 1,
+        }),
+      },
+      musicLibraryRepo: {
+        findAlbum: async (albumKey: string) => ({
+          itemId: 'album',
+          albumKey,
+          title: '後青春期的詩',
+          artist: '五月天',
+          artistKey: null,
+          releaseYear: '2008',
+          coverUrl: null,
+          genres: [],
+          tracks: [{ discNumber: 1, trackNumber: 1, title: '突然好想你', recordingKey: null, durationMs: null }],
+        }),
+      },
+    })
+    const scan = await createStorageScan(deps, { storageId: 'storage-1', requestedByUserId: 'admin-1' })
+    await processStorageScan(deps, scan.id)
+
+    expect(await getStorageScan(deps, scan.id)).toMatchObject({
+      addedCount: filed ? 1 : 0,
+      unidentifiedCount: filed ? 0 : 1,
+      failedCount: 0,
+    })
+    expect(scanFiles.rows.get(path)).toEqual(filed ? undefined : expect.objectContaining({ guessed: false }))
   })
 
   it('files an album the catalog marks degraded while it lists its tracks [spec: library/scan-music-and-books]', async () => {
@@ -646,6 +702,7 @@ describe('storage scans', () => {
               {
                 releaseGroupMbid: 'b1392450-e666-3926-a536-22c65f834433',
                 title: 'OK Computer',
+                names: [{ value: 'OK Computer', primary: true }],
                 artist: 'Radiohead',
                 artists: [{ name: 'Radiohead' }],
                 releaseYear: '1997',
@@ -749,6 +806,7 @@ describe('storage scans', () => {
         {
           releaseGroupMbid: 'b1392450-e666-3926-a536-22c65f834433',
           title: 'OK Computer',
+          names: [{ value: 'OK Computer', primary: true }],
           artist: 'Radiohead',
           artists: [{ name: 'Radiohead' }],
           releaseYear: '1997',

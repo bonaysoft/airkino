@@ -17,6 +17,7 @@ describe('AirMeta composed music search', () => {
           items: [
             {
               ...album,
+              names: [{ value: 'Another spelling', locale: 'en', primary: false, source: 'airmeta' }],
               artists: [artist],
               artist: 'Artist',
               firstReleaseDate: '2002-03-07',
@@ -50,6 +51,7 @@ describe('AirMeta composed music search', () => {
           mediaKey: 'musicbrainz:release-group:album',
           provider: 'musicbrainz',
           resourceType: 'release-group',
+          names: [{ value: 'Another spelling', locale: 'en', primary: false, source: 'airmeta' }],
           artist: 'Artist',
           artists: [{ id: 'artist', name: 'Artist', joinPhrase: '' }],
           releaseDate: '2002-03-07',
