@@ -193,7 +193,7 @@ export function createAirMetaMusicAlbumBatch(
 }
 
 function sleepFor(milliseconds: number): Promise<void> {
-  return milliseconds > 0 ? new Promise((resolve) => setTimeout(resolve, milliseconds)) : Promise.resolve()
+  return new Promise((resolve) => setTimeout(resolve, milliseconds))
 }
 
 export function createAirMetaMultiSearch(
