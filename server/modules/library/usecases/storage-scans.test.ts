@@ -599,12 +599,17 @@ describe('storage scans', () => {
   })
 
   it.each([
-    { spelling: 'supplies', aliases: [{ value: '后青春期的诗' }], filed: true },
-    { spelling: 'omits', aliases: [], filed: false },
-  ])('files a Chinese album only if the catalog $spelling the folder spelling [spec: library/scan-music-and-books]', async ({
-    aliases,
-    filed,
-  }) => {
+    {
+      outcome: 'files a Chinese album when the catalog supplies the folder spelling',
+      aliases: [{ value: '后青春期的诗' }],
+      filed: true,
+    },
+    {
+      outcome: 'keeps a Chinese album unidentified when the catalog omits the folder spelling',
+      aliases: [],
+      filed: false,
+    },
+  ])('$outcome [spec: library/scan-music-and-books]', async ({ aliases, filed }) => {
     const path = 'Music/五月天/后青春期的诗 (2008)/01 突然好想你.flac'
     const { deps, scanFiles } = await depsWith([{ files: [file(path)], cursor: null }])
     const releaseGroupMbid = 'b1392450-e666-3926-a536-22c65f834433'

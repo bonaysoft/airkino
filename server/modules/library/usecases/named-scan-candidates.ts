@@ -1,7 +1,7 @@
 import type { StorageScanFileCandidate, StorageScanFileGuess } from '@shared/types/library'
 import type { BookSearchItem, MusicAlbumName, MusicAlbumSearchItem } from '@shared/types/metadata'
-import { type CandidateName, rankAlbumCandidates, rankBookCandidates } from '@tftt/airfin-core'
-import { MAX_SCAN_CANDIDATES, normalizeTitle, titleReason } from '../domain/scan-match'
+import { type CandidateName, type RankedCandidate, rankAlbumCandidates, rankBookCandidates } from '@tftt/airfin-core'
+import { MAX_SCAN_CANDIDATES, titleReason } from '../domain/scan-match'
 
 export function rankScanAlbums(
   guess: StorageScanFileGuess,
@@ -18,11 +18,10 @@ export function rankScanAlbums(
   }))
   return rankAlbumCandidates(guess, sources)
     .slice(0, MAX_SCAN_CANDIDATES)
-    .map(({ candidate, matchedName, yearMatched }, index) => ({
+    .map((ranked, index) => ({
       kind: 'album',
-      album: albums.get(candidate.id)!,
-      reason: titleReason(Boolean(matchedName), false, yearMatched),
-      best: index === 0 && Boolean(matchedName),
+      album: albums.get(ranked.candidate.id)!,
+      ...scanRank(guess, ranked, index),
     }))
 }
 
@@ -41,25 +40,25 @@ export function rankScanBooks(
       authors: book.authors,
     }
   })
-  const author = guess.creator ? normalizeTitle(guess.creator) : ''
   return rankBookCandidates(guess, sources)
     .slice(0, MAX_SCAN_CANDIDATES)
-    .map(({ candidate, matchedName, yearMatched }, index) => {
-      const book = books.get(candidate.id)!
-      const authorMatched = Boolean(
-        author &&
-          book.authors.some((credit) => {
-            const name = normalizeTitle(credit)
-            return name && (name.includes(author) || author.includes(name))
-          }),
-      )
-      return {
-        kind: 'book',
-        book,
-        reason: titleReason(Boolean(matchedName), authorMatched, yearMatched),
-        best: index === 0 && Boolean(matchedName) && (!author || authorMatched),
-      }
-    })
+    .map((ranked, index) => ({
+      kind: 'book',
+      book: books.get(ranked.candidate.id)!,
+      ...scanRank(guess, ranked, index),
+    }))
+}
+
+function scanRank(
+  guess: StorageScanFileGuess,
+  { matchedName, creditMatched, yearMatched }: RankedCandidate,
+  index: number,
+): Pick<StorageScanFileCandidate, 'reason' | 'best'> {
+  const creditAccepted = !guess.creator || creditMatched
+  return {
+    reason: creditAccepted ? titleReason(Boolean(matchedName), creditMatched, yearMatched) : 'search',
+    best: index === 0 && Boolean(matchedName) && creditAccepted,
+  }
 }
 
 function albumNames(title: string, writings: readonly MusicAlbumName[]): CandidateName[] {

@@ -18,7 +18,7 @@ describe('scan candidate projection [spec: library/scan-music-and-books]', () =>
     const coreRank = vi.mocked(rankAlbumCandidates).mockClear()
     const album = {
       releaseGroupMbid: 'mayday',
-      title: 'Display title',
+      title: ' Display title ',
       names: [
         { value: '後青春期的詩', primary: false },
         { value: '後青春期的詩', primary: true, locale: null, source: 'musicbrainz' },
@@ -34,11 +34,11 @@ describe('scan candidate projection [spec: library/scan-music-and-books]', () =>
     } as MusicAlbumSearchItem
     const parsed = guess('后青春期的诗', '五月天', 2008)
 
-    expect(rankScanAlbums(parsed, [album])).toEqual([{ kind: 'album', album, reason: 'title_and_year', best: true }])
+    expect(rankScanAlbums(parsed, [album])).toEqual([{ kind: 'album', album, reason: 'title_and_creator', best: true }])
     expect(coreRank).toHaveBeenCalledExactlyOnceWith(parsed, [
       {
         id: 'mayday',
-        title: 'Display title',
+        title: ' Display title ',
         names: [
           { value: '後青春期的詩', primary: true },
           { value: '后青春期的诗', locale: 'zh-CN', primary: false },
@@ -70,7 +70,7 @@ describe('scan candidate projection [spec: library/scan-music-and-books]', () =>
       disambiguation: null,
       coverArt: { frontUrl: null, frontThumbnailUrl: null, backUrl: null, backThumbnailUrl: null },
     }
-    expect(rankScanAlbums(guess('OK Computer', 'Radiohead', 1997), [album])).toEqual([
+    expect(rankScanAlbums(guess('OK Computer', null, 1997), [album])).toEqual([
       { kind: 'album', album, reason: 'year', best: false },
     ])
     const unnamed = { ...album, names: undefined }
@@ -79,9 +79,27 @@ describe('scan candidate projection [spec: library/scan-music-and-books]', () =>
     ])
     const titled = { ...album, title: 'OK Computer' }
     const albums = Array.from({ length: 5 }, (_, index) => ({ ...titled, releaseGroupMbid: `album-${index}` }))
-    expect(rankScanAlbums(guess('OK Computer', 'Radiohead'), albums)).toEqual(
+    expect(rankScanAlbums(guess('OK Computer', null), albums)).toEqual(
       albums.slice(0, 4).map((item, index) => ({ kind: 'album', album: item, reason: 'title', best: index === 0 })),
     )
+  })
+
+  it('chooses the credited artist between two albums with the same title', () => {
+    const queen = {
+      releaseGroupMbid: 'queen',
+      title: 'Greatest Hits',
+      artist: 'Queen',
+      artists: [{ name: 'Queen' }],
+      releaseYear: '1981',
+    } as MusicAlbumSearchItem
+    const abba = { ...queen, releaseGroupMbid: 'abba', artist: 'ABBA', artists: [], releaseYear: '1975' }
+    const parsed = guess('Greatest Hits', 'Queen', 1975)
+
+    expect(rankScanAlbums(parsed, [abba, queen])).toEqual([
+      { kind: 'album', album: queen, reason: 'title_and_creator', best: true },
+      { kind: 'album', album: abba, reason: 'search', best: false },
+    ])
+    expect(rankScanAlbums(parsed, [abba])).toEqual([{ kind: 'album', album: abba, reason: 'search', best: false }])
   })
 
   it('projects both book spellings once and passes the authors through', () => {
@@ -107,13 +125,7 @@ describe('scan candidate projection [spec: library/scan-music-and-books]', () =>
     ])
     expect(rankScanBooks(guess('Dune', null), [book])).toEqual([{ kind: 'book', book, reason: 'title', best: true }])
     expect(rankScanBooks(guess('Dune', 'Another author'), [book])).toEqual([
-      { kind: 'book', book, reason: 'title', best: false },
-    ])
-    expect(rankScanBooks(guess('Dune', 'Frank'), [book])).toEqual([
-      { kind: 'book', book, reason: 'title_and_creator', best: true },
-    ])
-    expect(rankScanBooks(guess('Dune', 'Frank Herbert Jr'), [book])).toEqual([
-      { kind: 'book', book, reason: 'title_and_creator', best: true },
+      { kind: 'book', book, reason: 'search', best: false },
     ])
     const books = Array.from({ length: 5 }, (_, index) => ({ ...book, mediaKey: `openlibrary:work:OL${index}W` }))
     expect(rankScanBooks(parsed, books)).toEqual(
