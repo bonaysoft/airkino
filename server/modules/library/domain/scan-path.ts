@@ -91,11 +91,6 @@ export function readNamedTitle(name: string): { title: string; year: number | nu
   return { title, year: year ? Number(year[1]) : null }
 }
 
-export function splitDashed(name: string): [string, string] | null {
-  const match = name.match(/^(.+?)\s+[-–—]\s+(.+)$/u)
-  return match ? [match[1].trim(), match[2].trim()] : null
-}
-
 function segments(path: string): string[] {
   return path.replaceAll('\\', '/').split('/').filter(Boolean)
 }

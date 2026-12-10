@@ -1,22 +1,12 @@
-import type { BookFormat, StorageScanFileGuess } from '@shared/types/library'
+import type { BookFormat } from '@shared/types/library'
 import type { StorageDirectories } from '@shared/types/storage'
 import { readTrackPosition, readTrackTitle } from './music-file'
 import { normalizeTitle } from './scan-match'
-import {
-  extensionOf,
-  fileNameOf,
-  foldersBelow,
-  isInsideDirectory,
-  readNamedTitle,
-  splitDashed,
-  stemOf,
-  stripLeadingDirectory,
-} from './scan-path'
+import { extensionOf, fileNameOf, foldersBelow, isInsideDirectory, readNamedTitle, stemOf } from './scan-path'
 
 const EBOOK_EXTENSIONS = new Set(['epub', 'pdf', 'mobi', 'azw3', 'azw', 'fb2', 'fbz', 'djvu', 'cbz'])
 const AUDIOBOOK_ONLY_EXTENSIONS = new Set(['m4b'])
 const AUDIOBOOK_EXTENSIONS = new Set(['m4b', 'm4a', 'mp3', 'aac', 'ogg', 'oga', 'opus', 'flac', 'wav'])
-const BOOK_SHELF_FOLDER = /^(?:books?|ebooks?|audiobooks?|图书|电子书|有声书)$/iu
 const AUDIOBOOK_FOLDER = /^(?:audiobooks?|有声书)$/iu
 
 export interface BookFilePlacement {
@@ -115,67 +105,4 @@ export function scannedBookFormat(path: string): BookFormat | null {
   const extension = extensionOf(fileNameOf(path))
   if (EBOOK_EXTENSIONS.has(extension)) return 'ebook'
   return AUDIOBOOK_EXTENSIONS.has(extension) ? 'audiobook' : null
-}
-
-export function readBookGuess(
-  path: string,
-  root: string,
-  directories?: StorageDirectories | null,
-): StorageScanFileGuess {
-  const folders = foldersBelow(path, root)
-  const stripped = stripLeadingDirectory(folders, [directories?.ebook, directories?.audiobook])
-  if (!stripped && folders[0] && BOOK_SHELF_FOLDER.test(folders[0])) folders.shift()
-  const audiobook = scannedBookFormat(path) === 'audiobook'
-  const name = audiobook ? folders.at(-1) || stemOf(fileNameOf(path)) : stemOf(fileNameOf(path))
-  const named = readNamedTitle(name.replace(ISBN_TEXT, ' '))
-  const dashed = splitDashed(named.title) ?? splitAttributed(named.title)
-  const outer = audiobook ? folders.at(-2) : undefined
-  return {
-    title: dashed ? dashed[0] : named.title,
-    creator: dashed ? dashed[1] : outer ? readNamedTitle(outer).title || null : null,
-    year: named.year,
-    seasonNumber: null,
-    episodeNumber: null,
-  }
-}
-
-const ISBN_TEXT = /(?:isbn[\s:_-]*)?(?<!\d)(?:97[89][\s-]?)?\d(?:[\s-]?\d){8}[\s-]?[\dX](?![\dX])/giu
-
-const ATTRIBUTED = /^(.+?)\s+by\s+((?:[A-Z][\p{L}.'-]*)(?:\s+[A-Z][\p{L}.'-]*)+|[\p{Script=Han}]{2,4})$/u
-
-function splitAttributed(name: string): [string, string] | null {
-  const match = name.match(ATTRIBUTED)
-  return match ? [match[1], match[2]] : null
-}
-
-export function readIsbn(path: string): string | null {
-  for (const found of path.matchAll(ISBN_TEXT)) {
-    const digits = found[0]
-      .replace(/^isbn[\s:_-]*/iu, '')
-      .replace(/[\s-]/gu, '')
-      .toUpperCase()
-    if (digits.length === 13 && /^97[89]\d{10}$/u.test(digits) && isbn13Valid(digits)) return digits
-    if (digits.length === 10 && /^\d{9}[\dX]$/u.test(digits) && isbn10Valid(digits)) {
-      const body = `978${digits.slice(0, 9)}`
-      return body + isbn13Check(body)
-    }
-  }
-  return null
-}
-
-function isbn13Check(body: string): string {
-  const sum = [...body].reduce((total, digit, index) => total + Number(digit) * (index % 2 === 0 ? 1 : 3), 0)
-  return String((10 - (sum % 10)) % 10)
-}
-
-function isbn13Valid(digits: string): boolean {
-  return isbn13Check(digits.slice(0, 12)) === digits[12]
-}
-
-function isbn10Valid(digits: string): boolean {
-  const sum = [...digits].reduce(
-    (total, digit, index) => total + (digit === 'X' ? 10 : Number(digit)) * (10 - index),
-    0,
-  )
-  return sum % 11 === 0
 }

@@ -697,6 +697,7 @@ describe('built-in Jellyfin server', () => {
                     {
                       releaseGroup,
                       title: 'OK Computer',
+                      names: [{ value: 'OK Computer', primary: true }],
                       artist: 'Radiohead',
                       artists: [{ mbid: artist, name: 'Radiohead' }],
                       firstReleaseDate: '1997-05-21',

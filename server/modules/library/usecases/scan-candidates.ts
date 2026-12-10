@@ -7,10 +7,11 @@ import {
   resolveSourceTarget,
 } from '@server/modules/metadata'
 import type { StorageScanCollectionType, StorageScanFileCandidate, StorageScanFileGuess } from '@shared/types/library'
-import { readIsbn, scannedBookFormat } from '../domain/book-file'
-import { rankAlbumCandidates, rankBookCandidates } from '../domain/scan-match'
+import { readIsbn } from '@tftt/airfin-core'
+import { scannedBookFormat } from '../domain/book-file'
 import { folderOf } from '../domain/scan-path'
 import type { LibraryKindDeps, ScanMemo } from './kinds/kind'
+import { rankScanAlbums, rankScanBooks } from './named-scan-candidates'
 import { rankScanCandidates } from './video-scan-candidates'
 
 const SEARCH_SIZE = 10
@@ -58,7 +59,7 @@ async function albumCandidates(deps: LibraryKindDeps, guess: StorageScanFileGues
   const query = { q: guess.title, page: 1, pageSize: SEARCH_SIZE }
   let { results } = await search.albums(guess.creator ? { ...query, artist: guess.creator } : query)
   if (results.length === 0 && guess.creator) results = (await search.albums(query)).results
-  return rankAlbumCandidates(guess, results)
+  return rankScanAlbums(guess, results)
 }
 
 async function bookCandidates(
@@ -82,5 +83,5 @@ async function bookCandidates(
   const search = (q: string) => readBookPage(deps, 'works', 1, SEARCH_SIZE, { q })
   let { results } = await search([guess.title, guess.creator].filter(Boolean).join(' '))
   if (results.length === 0 && guess.creator) results = (await search(guess.title)).results
-  return rankBookCandidates(guess, results)
+  return rankScanBooks(guess, results)
 }

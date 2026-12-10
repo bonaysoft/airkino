@@ -5,8 +5,6 @@ import {
   isAudiobookFile,
   isEbookFile,
   placeBookFile,
-  readBookGuess,
-  readIsbn,
   readPartNumber,
   readPartTitle,
   scannedBookFormat,
@@ -90,48 +88,6 @@ describe('book files', () => {
 })
 
 describe('scanned books', () => {
-  it('reads an ebook from its file name and an audiobook from its folder [spec: library/scan-music-and-books]', () => {
-    expect(readBookGuess('Books/The Three-Body Problem - Liu Cixin (2008).epub', 'Books')).toEqual({
-      title: 'The Three-Body Problem',
-      creator: 'Liu Cixin',
-      year: 2008,
-      seasonNumber: null,
-      episodeNumber: null,
-    })
-    expect(readBookGuess('Books/Dune [z-lib.org].pdf', 'Books')).toMatchObject({ title: 'Dune', creator: null })
-    expect(readBookGuess('Books/Nineteen Eighty-Four by George Orwell.epub', 'Books')).toMatchObject({
-      title: 'Nineteen Eighty-Four',
-      creator: 'George Orwell',
-    })
-    expect(
-      readBookGuess('Audiobooks/Jane Austen/Pride and Prejudice (1853)/Disc 01 of 11.mp3', 'Audiobooks'),
-    ).toMatchObject({
-      title: 'Pride and Prejudice',
-      creator: 'Jane Austen',
-    })
-    expect(readBookGuess('Books/9780441013593 Dune.epub', 'Books')).toMatchObject({ title: 'Dune' })
-    expect(readBookGuess('Audiobooks/Frank Herbert/Dune/03 - Chapter 3.mp3', 'Audiobooks')).toMatchObject({
-      title: 'Dune',
-      creator: 'Frank Herbert',
-    })
-    expect(readBookGuess('Audiobooks/Dune - Frank Herbert/03.m4b', 'Audiobooks')).toMatchObject({
-      title: 'Dune',
-      creator: 'Frank Herbert',
-    })
-    expect(readBookGuess('Airtrove/Audiobooks/Frank Herbert/Dune/03 - Chapter 3.mp3', 'Airtrove')).toMatchObject({
-      title: 'Dune',
-      creator: 'Frank Herbert',
-    })
-    expect(readBookGuess('Airtrove/Audiobooks/Dune/03.m4b', 'Airtrove')).toMatchObject({
-      title: 'Dune',
-      creator: null,
-    })
-    expect(readBookGuess('Airtrove/Books/Dune - Frank Herbert.m4b', 'Airtrove')).toMatchObject({
-      title: 'Dune',
-      creator: 'Frank Herbert',
-    })
-  })
-
   it('shelves ebooks by extension and audiobooks by m4b or audiobook folder', () => {
     expect(scannedBookFormat('Books/Dune.EPUB')).toBe('ebook')
     expect(scannedBookFormat('Books/Dune/01.mp3')).toBe('audiobook')
@@ -143,12 +99,5 @@ describe('scanned books', () => {
     expect(isAudiobookFile('Airtrove/有声书/Dune/01.mp3', 'Airtrove')).toBe(true)
     expect(isAudiobookFile('Airtrove/Music/Radiohead/OK Computer/01.mp3', 'Airtrove')).toBe(false)
     expect(isAudiobookFile('Airtrove/Audiobooks/Frank Herbert/Dune/cover.jpg', 'Airtrove')).toBe(false)
-  })
-
-  it('finds a valid ISBN-13, or an ISBN-10 turned into one, and nothing else', () => {
-    expect(readIsbn('Books/Dune 978-0-441-01359-3.epub')).toBe('9780441013593')
-    expect(readIsbn('Books/Dune ISBN 0441013597.epub')).toBe('9780441013593')
-    expect(readIsbn('Books/Dune 9780441013590.epub')).toBeNull()
-    expect(readIsbn('Books/Dune 2008.epub')).toBeNull()
   })
 })

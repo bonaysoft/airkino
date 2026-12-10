@@ -1,4 +1,9 @@
-import type { MusicAlbumSearchItem, MusicArtistSearchItem, MusicSongSearchItem } from '@shared/types/metadata'
+import type {
+  MusicAlbumName,
+  MusicAlbumSearchItem,
+  MusicArtistSearchItem,
+  MusicSongSearchItem,
+} from '@shared/types/metadata'
 import {
   type ComposedMultiSearch,
   type MetadataReadOptions,
@@ -18,6 +23,7 @@ interface Artwork {
 interface Album extends Artwork {
   releaseGroup: string
   title: string
+  names?: MusicAlbumName[]
   artist: string
   artists: { mbid: string; name: string }[]
   firstReleaseDate: string | null
@@ -58,6 +64,7 @@ function mapAlbum(item: Album): MusicAlbumSearchItem {
     mbid: item.releaseGroup,
     releaseGroupMbid: item.releaseGroup,
     title: item.title,
+    names: item.names,
     artist: item.artist || null,
     artists: item.artists.map(({ mbid, name }) => ({ id: mbid, name, joinPhrase: '' })),
     firstReleaseDate: item.firstReleaseDate,

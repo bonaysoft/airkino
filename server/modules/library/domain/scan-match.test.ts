@@ -1,9 +1,9 @@
 import type { StorageScanFileCandidate } from '@shared/types/library'
-import type { BookSearchItem, MediaSearchItem, MusicAlbumSearchItem } from '@shared/types/metadata'
+import type { MediaSearchItem } from '@shared/types/metadata'
 import { rankCandidates } from '@tftt/airfin-core'
 import { describe, expect, it, vi } from 'vitest'
 import { rankScanCandidates } from '../usecases/video-scan-candidates'
-import { normalizeTitle, rankAlbumCandidates, rankBookCandidates } from './scan-match'
+import { normalizeTitle } from './scan-match'
 
 vi.mock(import('@tftt/airfin-core'), { spy: true })
 
@@ -95,99 +95,16 @@ describe('rankScanCandidates', () => {
     expect(normalizeTitle('千与千寻')).toBe('千与千寻')
   })
 
-  it('compares a title written in the other Chinese script as the same title', () => {
-    expect(normalizeTitle('心太软')).toBe(normalizeTitle('心太軟'))
-    expect(normalizeTitle('任贤齐')).toBe(normalizeTitle('任賢齊'))
+  it('preserves the script of a title', () => {
+    expect(normalizeTitle('心太软')).not.toBe(normalizeTitle('心太軟'))
+    expect(normalizeTitle('任贤齐')).not.toBe(normalizeTitle('任賢齊'))
   })
 })
 
-const album = (mbid: string, title: string, artist: string, year: string | null) =>
-  ({ releaseGroupMbid: mbid, title, artist, artists: [{ name: artist }], releaseYear: year }) as MusicAlbumSearchItem
-const book = (mediaKey: string, title: string, authors: string[], aliases: string[] = []) =>
-  ({ mediaKey, title, authors, aliases, firstPublishYear: null }) as unknown as BookSearchItem
 const guess = (title: string, creator: string | null, year: number | null = null) => ({
   title,
   creator,
   year,
   seasonNumber: null,
   episodeNumber: null,
-})
-const picked = (ranked: StorageScanFileCandidate[]) =>
-  ranked.map((candidate) => [
-    candidate.kind === 'album'
-      ? candidate.album.releaseGroupMbid
-      : candidate.kind === 'book'
-        ? candidate.book.mediaKey
-        : null,
-    candidate.reason,
-    candidate.best,
-  ])
-
-describe('rankAlbumCandidates [spec: library/scan-music-and-books]', () => {
-  it('takes an album whose title and artist match, ahead of a namesake by another artist', () => {
-    expect(
-      picked(
-        rankAlbumCandidates(guess('OK Computer', 'Radiohead', 1997), [
-          album('cover', 'OK Computer', 'Tribute Band', '2006'),
-          album('ok', 'OK Computer (Collector’s Edition)', 'Radiohead', '1997'),
-        ]),
-      ),
-    ).toEqual([
-      ['ok', 'title_and_creator', true],
-      ['cover', 'title', false],
-    ])
-  })
-
-  it('takes an album whose title and artist are written in the other Chinese script', () => {
-    expect(
-      picked(
-        rankAlbumCandidates(guess('心太软', '任贤齐', 1996), [
-          album('soft', '心太軟.很受傷', '任賢齊', '1997'),
-          album('xintairuan', '心太軟', '任賢齊', '1996'),
-        ]),
-      ),
-    ).toEqual([
-      ['xintairuan', 'title_and_creator', true],
-      ['soft', 'search', false],
-    ])
-  })
-
-  it('takes an album with no artist named only when its year matches too', () => {
-    const results = [album('a', 'Greatest Hits', 'Queen', '1981'), album('b', 'Greatest Hits', 'ABBA', '1975')]
-    expect(picked(rankAlbumCandidates(guess('Greatest Hits', null), results)).map((row) => row[2])).toEqual([
-      false,
-      false,
-    ])
-    expect(picked(rankAlbumCandidates(guess('Greatest Hits', null, 1975), results))[0]).toEqual([
-      'b',
-      'title_and_year',
-      true,
-    ])
-  })
-})
-
-describe('rankBookCandidates [spec: library/scan-music-and-books]', () => {
-  it('reads either side of a dash as the title and wants the other among the authors', () => {
-    const results = [book('ol:1', 'Dune Messiah', ['Frank Herbert']), book('ol:2', 'Dune', ['Frank Herbert'])]
-    expect(picked(rankBookCandidates(guess('Dune', 'Frank Herbert'), results))[0]).toEqual([
-      'ol:2',
-      'title_and_creator',
-      true,
-    ])
-    expect(picked(rankBookCandidates(guess('Frank Herbert', 'Dune'), results))[0]).toEqual([
-      'ol:2',
-      'title_and_creator',
-      true,
-    ])
-  })
-
-  it('takes a book named by its title alone, but not one whose named author differs', () => {
-    const results = [book('db:1', '三体', ['刘慈欣'], ['The Three-Body Problem'])]
-    expect(picked(rankBookCandidates(guess('The Three-Body Problem', null), results))[0]).toEqual([
-      'db:1',
-      'title',
-      true,
-    ])
-    expect(picked(rankBookCandidates(guess('三体', '某某'), results))[0]).toEqual(['db:1', 'title', false])
-  })
 })

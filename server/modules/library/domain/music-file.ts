@@ -1,6 +1,4 @@
-import type { StorageScanFileGuess } from '@shared/types/library'
-import type { StorageDirectories } from '@shared/types/storage'
-import { extensionOf, foldersBelow, readNamedTitle, splitDashed, stemOf, stripLeadingDirectory } from './scan-path'
+import { extensionOf, stemOf } from './scan-path'
 
 const AUDIO_EXTENSIONS = new Set(['flac', 'mp3', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'wav', 'alac', 'ape', 'wv', 'dsf'])
 
@@ -155,36 +153,4 @@ const POSITION_ONLY = /^(?:track)?\d{1,4}$/u
 function namesATrack(title: string): boolean {
   const name = normalize(title)
   return name.length > 0 && !POSITION_ONLY.test(name)
-}
-
-const DISC_FOLDER = /^(?:cd|disc|disk)[\s._-]*\d{1,2}$/iu
-const MUSIC_SHELF_FOLDER = /^(?:music|audio|音乐)$/iu
-
-export function readAlbumGuess(
-  path: string,
-  root: string,
-  directories?: StorageDirectories | null,
-): StorageScanFileGuess {
-  const folders = foldersBelow(path, root)
-  const stripped = stripLeadingDirectory(folders, [directories?.music])
-  if (!stripped && folders[0] && MUSIC_SHELF_FOLDER.test(folders[0])) folders.shift()
-  if (folders.length > 0 && DISC_FOLDER.test(folders.at(-1) ?? '')) folders.pop()
-  const album = folders.at(-1)
-  const artistFolder = folders.at(-2) ?? null
-  const none = { creator: null, year: null, seasonNumber: null, episodeNumber: null }
-  if (!album) return { ...none, title: '' }
-  const named = readNamedTitle(album)
-  const dashed = splitDashed(named.title)
-  const artist = artistFolder ? readNamedTitle(artistFolder).title : null
-  const split = dashed && (!artist || sameName(dashed[0], artist))
-  return {
-    ...none,
-    title: split ? dashed[1] : named.title,
-    creator: split ? dashed[0] : artist || null,
-    year: named.year,
-  }
-}
-
-function sameName(a: string, b: string): boolean {
-  return normalize(a) === normalize(b)
 }
