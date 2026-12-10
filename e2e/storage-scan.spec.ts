@@ -27,8 +27,42 @@ const BOOK_WORK = {
   isbns13: ['9780441013593'],
 }
 
+const albumSearch = (url: URL) => {
+  const items =
+    url.searchParams.get('q') === 'OK Computer'
+      ? [
+          {
+            releaseGroup: RELEASE_GROUP,
+            title: 'OK Computer',
+            names: [{ value: 'OK Computer', primary: true }],
+            artist: 'Radiohead',
+            artists: [{ mbid: ARTIST, name: 'Radiohead' }],
+            firstReleaseDate: '1997-05-21',
+            primaryType: 'Album',
+            secondaryTypes: [],
+            imageUrl: null,
+            thumbnailUrl: null,
+            fallbackImageUrl: null,
+          },
+        ]
+      : []
+  return { items, pagination: { page: 1, total: items.length, totalPages: 1 }, degraded: false }
+}
+
+function readBody(req: IncomingMessage): Promise<string> {
+  return new Promise((resolve) => {
+    let body = ''
+    req.setEncoding('utf8')
+    req.on('data', (chunk: string) => {
+      body += chunk
+    })
+    req.on('end', () => resolve(body))
+  })
+}
+
 function serveScanUpstreams(outside: HeldPort, outsideOrigin: string) {
-  return outside.lend((req: IncomingMessage, res: ServerResponse) => {
+  const batches: string[][] = []
+  const release = outside.lend(async (req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? '/', outsideOrigin)
     const path = decodeURIComponent(url.pathname)
     const json = (status: number, body: unknown) => {
@@ -95,25 +129,18 @@ function serveScanUpstreams(outside: HeldPort, outsideOrigin: string) {
     }
     if (path.startsWith('/api/mirrors/tmdb/genre/')) return json(200, { genres: [] })
     if (path === '/api/music/albums') {
-      const items =
-        url.searchParams.get('q') === 'OK Computer'
-          ? [
-              {
-                releaseGroup: RELEASE_GROUP,
-                title: 'OK Computer',
-                names: [{ value: 'OK Computer', primary: true }],
-                artist: 'Radiohead',
-                artists: [{ mbid: ARTIST, name: 'Radiohead' }],
-                firstReleaseDate: '1997-05-21',
-                primaryType: 'Album',
-                secondaryTypes: [],
-                imageUrl: null,
-                thumbnailUrl: null,
-                fallbackImageUrl: null,
-              },
-            ]
-          : []
-      return json(200, { items, pagination: { page: 1, total: items.length, totalPages: 1 }, degraded: false })
+      return json(200, albumSearch(url))
+    }
+    if (path === '/api/lookup/batch-reads' && req.method === 'POST') {
+      const { requests } = JSON.parse(await readBody(req)) as { requests: { path: string }[] }
+      batches.push(requests.map(({ path: read }) => read))
+      return json(201, {
+        responses: requests.map(({ path: read }) => {
+          const read_url = new URL(read, outsideOrigin)
+          const body = decodeURIComponent(read_url.pathname) === '/api/music/albums' ? albumSearch(read_url) : null
+          return { status: body ? 200 : 404, etag: null, maxAge: 0, body }
+        }),
+      })
     }
     if (path === `/api/music/albums/${RELEASE_GROUP}`) {
       const edition = { mbid: RELEASE, title: 'OK Computer', date: '1997-05-21', country: null, status: 'Official' }
@@ -170,6 +197,7 @@ function serveScanUpstreams(outside: HeldPort, outsideOrigin: string) {
     res.writeHead(404)
     res.end('not found')
   })
+  return { batches, release }
 }
 
 test('scanning a storage starts in one click and files every media kind under its root [spec: library/scan-one-click]', async ({
@@ -177,7 +205,7 @@ test('scanning a storage starts in one click and files every media kind under it
   request,
   stack,
 }) => {
-  const releaseOutside = serveScanUpstreams(stack.outside, stack.outsideOrigin)
+  const { batches, release: releaseOutside } = serveScanUpstreams(stack.outside, stack.outsideOrigin)
   try {
     const created = await request.post('/api/storages', {
       data: {
@@ -233,6 +261,10 @@ test('scanning a storage starts in one click and files every media kind under it
       books: ['openlibrary:work:OL893415W'],
       unidentified: [['Airtrove/Movies/Mystery Home Video.mkv', 'movies']],
     })
+    const searched = batches.flat().map((read) => new URL(read, stack.outsideOrigin))
+    expect(
+      searched.map((read) => [read.pathname, read.searchParams.get('q'), read.searchParams.get('artistName')]),
+    ).toEqual([['/api/music/albums', 'OK Computer', 'Radiohead']])
   } finally {
     await releaseOutside()
   }

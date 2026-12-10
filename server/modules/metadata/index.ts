@@ -54,7 +54,7 @@ export {
 } from './usecases/cooldown'
 export { getMusicArtistPage } from './usecases/music-artist'
 export { readMusicAlbum, readMusicRecording } from './usecases/music-details'
-export { multiSearch, musicSearch } from './usecases/music-search'
+export { multiSearch, musicSearch, musicSearchBatch } from './usecases/music-search'
 export { askOnce } from './usecases/musicbrainz-busy'
 export {
   getAppRuntimeConfig,

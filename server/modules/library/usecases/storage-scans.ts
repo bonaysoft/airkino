@@ -10,10 +10,11 @@ import {
 } from '@server/modules/storage'
 import type { StorageScanCollectionType, StorageScanStatus } from '@shared/types/library'
 import type { StorageDirectories } from '@shared/types/storage'
+import type { ScannedFiles } from '../ports'
 import { fileStoredObject, type StorageScanDeps } from './files'
 import type { ScanMemo } from './kinds/kind'
 import { fileRemoved } from './library-files'
-import { type ScannedFile, scanCandidates } from './scan-candidates'
+import { prefetchCandidates, type ScannedFile, scanCandidates } from './scan-candidates'
 
 interface StorageScanPayload {
   storageId: string
@@ -108,6 +109,7 @@ export async function runStorageScanJob(
   }
 
   const memo: ScanMemo = new Map()
+  await prefetchCandidates(deps, musicFilesIn(deps.scannedFiles, page.files, root, directories), memo)
   const filed = await deps.libraryCatalog.filedPaths(
     scan.storageId,
     page.files.map((file) => file.key),
@@ -182,6 +184,19 @@ export async function runStorageScanJob(
     },
   })
   return { status: 'succeeded', progress }
+}
+
+function musicFilesIn(
+  scannedFiles: ScannedFiles,
+  files: readonly StoredFile[],
+  root: string,
+  directories: StorageDirectories | undefined,
+): ScannedFile[] {
+  return files.flatMap((file) => {
+    if (scannedFiles.classify(file.key, root, directories) !== 'music') return []
+    const guess = scannedFiles.read('music', file.key, root, directories)
+    return guess ? [{ collectionType: 'music' as const, path: file.key, guess }] : []
+  })
 }
 
 async function forgetFilesTheStorageNoLongerHolds(

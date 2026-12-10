@@ -77,6 +77,13 @@ const scannedFiles: ScannedFiles = {
 
 const PLACEMENT = { collection: 'movies' as const, items: [] }
 
+type AlbumSearch = (input: { q?: string; artist?: string }) => Promise<unknown>
+
+const batched = (albums: AlbumSearch) => ({
+  albums: async (inputs: readonly { q?: string; artist?: string }[]) =>
+    Promise.all(inputs.map((input) => albums(input))),
+})
+
 afterEach(() => {
   vi.restoreAllMocks()
 })
@@ -557,6 +564,7 @@ describe('storage scans', () => {
       scannedFiles: realScannedFiles,
       mediaKinds: testMediaKinds,
       composedMusicSearch: { albums },
+      musicSearchBatch: batched(albums),
       musicLibraryRepo: {
         findAlbum: async (albumKey: string) => ({
           itemId: 'album',
@@ -598,6 +606,86 @@ describe('storage scans', () => {
     ])
   })
 
+  const okComputer = {
+    releaseGroupMbid: 'b1392450-e666-3926-a536-22c65f834433',
+    title: 'OK Computer',
+    names: [{ value: 'OK Computer', primary: true }],
+    artist: 'Radiohead',
+    artists: [{ name: 'Radiohead' }],
+    releaseYear: '1997',
+  }
+  const emptyPage = { results: [], page: 1, totalPages: 1, totalResults: 0 }
+
+  async function scanAlbums(files: string[], search: { composedMusicSearch: unknown; musicSearchBatch: unknown }) {
+    const { deps } = await depsWith([{ files: files.map(file), cursor: null }], undefined, 'Airtrove')
+    Object.assign(deps, {
+      scannedFiles: realScannedFiles,
+      mediaKinds: testMediaKinds,
+      ...search,
+      musicLibraryRepo: {
+        findAlbum: async (albumKey: string) => ({
+          itemId: 'album',
+          albumKey,
+          title: 'OK Computer',
+          artist: 'Radiohead',
+          artistKey: null,
+          releaseYear: '1997',
+          coverUrl: null,
+          genres: [],
+          tracks: [
+            { discNumber: 1, trackNumber: 1, title: 'Airbag', recordingKey: null, durationMs: null },
+            { discNumber: 1, trackNumber: 2, title: 'Paranoid Android', recordingKey: null, durationMs: null },
+          ],
+        }),
+      },
+    })
+    const scan = await createStorageScan(deps, { storageId: 'storage-1', requestedByUserId: 'admin-1' })
+    await processStorageScan(deps, scan.id)
+    return getStorageScan(deps, scan.id)
+  }
+
+  it('reads a page’s album folders in one batch instead of one search per album [spec: library/scan-music-and-books]', async () => {
+    const albums = vi.fn(async () => emptyPage)
+    const albumsBatch = vi.fn(async (inputs: readonly { q?: string }[]) =>
+      inputs.map((input) => (input.q === 'OK Computer' ? { ...emptyPage, results: [okComputer] } : emptyPage)),
+    )
+    const scan = await scanAlbums(
+      [
+        'Airtrove/Music/Radiohead/OK Computer/01 Airbag.flac',
+        'Airtrove/Music/Radiohead/OK Computer/02 Paranoid Android.flac',
+        'Airtrove/Music/Nobody/Unknown Album/01 Song.flac',
+      ],
+      { composedMusicSearch: { albums, artists: vi.fn(), songs: vi.fn() }, musicSearchBatch: { albums: albumsBatch } },
+    )
+
+    expect(scan).toMatchObject({ addedCount: 2, unidentifiedCount: 1, failedCount: 0 })
+    expect(albumsBatch.mock.calls.map(([inputs]) => inputs)).toEqual([
+      [
+        { q: 'OK Computer', page: 1, pageSize: 10, artist: 'Radiohead' },
+        { q: 'Unknown Album', page: 1, pageSize: 10, artist: 'Nobody' },
+      ],
+      [{ q: 'Unknown Album', page: 1, pageSize: 10 }],
+    ])
+    expect(albums).not.toHaveBeenCalled()
+  })
+
+  it('searches one folder at a time when the batch could not read the page, and the scan still files it [spec: library/scan-music-and-books]', async () => {
+    const albums = vi.fn(async (input: { q?: string }) => ({
+      ...emptyPage,
+      results: input.q === 'OK Computer' ? [okComputer] : [],
+    }))
+    const albumsBatch = vi.fn(async (inputs: readonly unknown[]) => inputs.map(() => null))
+    const scan = await scanAlbums(['Airtrove/Music/Radiohead/OK Computer/01 Airbag.flac'], {
+      composedMusicSearch: { albums, artists: vi.fn(), songs: vi.fn() },
+      musicSearchBatch: { albums: albumsBatch },
+    })
+
+    expect(scan).toMatchObject({ addedCount: 1, unidentifiedCount: 0, failedCount: 0 })
+    expect(albums.mock.calls.map(([input]) => input)).toEqual([
+      { q: 'OK Computer', page: 1, pageSize: 10, artist: 'Radiohead' },
+    ])
+  })
+
   it.each([
     {
       outcome: 'files a Chinese album when the catalog supplies the folder spelling',
@@ -613,26 +701,26 @@ describe('storage scans', () => {
     const path = 'Music/五月天/后青春期的诗 (2008)/01 突然好想你.flac'
     const { deps, scanFiles } = await depsWith([{ files: [file(path)], cursor: null }])
     const releaseGroupMbid = 'b1392450-e666-3926-a536-22c65f834433'
+    const albums = async () => ({
+      results: [
+        {
+          releaseGroupMbid,
+          title: '後青春期的詩',
+          names: [{ value: '後青春期的詩', primary: true }, ...aliases],
+          artist: '五月天',
+          artists: [{ name: '五月天' }],
+          releaseYear: '2008',
+        },
+      ],
+      page: 1,
+      totalPages: 1,
+      totalResults: 1,
+    })
     Object.assign(deps, {
       scannedFiles: realScannedFiles,
       mediaKinds: testMediaKinds,
-      composedMusicSearch: {
-        albums: async () => ({
-          results: [
-            {
-              releaseGroupMbid,
-              title: '後青春期的詩',
-              names: [{ value: '後青春期的詩', primary: true }, ...aliases],
-              artist: '五月天',
-              artists: [{ name: '五月天' }],
-              releaseYear: '2008',
-            },
-          ],
-          page: 1,
-          totalPages: 1,
-          totalResults: 1,
-        }),
-      },
+      composedMusicSearch: { albums },
+      musicSearchBatch: batched(albums),
       musicLibraryRepo: {
         findAlbum: async (albumKey: string) => ({
           itemId: 'album',
@@ -684,6 +772,21 @@ describe('storage scans', () => {
           ]
         : [],
     })
+    const albums = async () => ({
+      results: [
+        {
+          releaseGroupMbid: 'b1392450-e666-3926-a536-22c65f834433',
+          title: 'OK Computer',
+          names: [{ value: 'OK Computer', primary: true }],
+          artist: 'Radiohead',
+          artists: [{ name: 'Radiohead' }],
+          releaseYear: '1997',
+        },
+      ],
+      page: 1,
+      totalPages: 1,
+      totalResults: 1,
+    })
     const scanOf = async (preferred: boolean) => {
       const { deps } = await depsWith(
         [
@@ -701,23 +804,8 @@ describe('storage scans', () => {
       Object.assign(deps, {
         scannedFiles: realScannedFiles,
         mediaKinds: testMediaKinds,
-        composedMusicSearch: {
-          albums: async () => ({
-            results: [
-              {
-                releaseGroupMbid: 'b1392450-e666-3926-a536-22c65f834433',
-                title: 'OK Computer',
-                names: [{ value: 'OK Computer', primary: true }],
-                artist: 'Radiohead',
-                artists: [{ name: 'Radiohead' }],
-                releaseYear: '1997',
-              },
-            ],
-            page: 1,
-            totalPages: 1,
-            totalResults: 1,
-          }),
-        },
+        composedMusicSearch: { albums },
+        musicSearchBatch: batched(albums),
         musicLibraryRepo: { findAlbum: async () => null },
         musicDetail: { album: async () => albumDetail(preferred) },
       })
@@ -872,6 +960,7 @@ describe('storage scans', () => {
       mediaKinds: testMediaKinds,
       mediaProvider,
       composedMusicSearch: { albums },
+      musicSearchBatch: batched(albums),
       musicLibraryRepo: {
         findAlbum: async (albumKey: string) => ({
           itemId: 'album',

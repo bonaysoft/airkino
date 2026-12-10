@@ -1,8 +1,10 @@
+import { MetadataBusyError } from '@server/kernel/errors'
 import {
   BookProviderError,
   getBook,
   isbnKey,
   musicSearch,
+  musicSearchBatch,
   readBookPage,
   resolveSourceTarget,
 } from '@server/modules/metadata'
@@ -28,7 +30,7 @@ export function scanCandidates(
   memo?: ScanMemo,
 ): Promise<StorageScanFileCandidate[]> {
   if (!memo) return searchCandidates(deps, file)
-  const key = `${file.collectionType}:${sharesFolder(file) ? `${folderOf(file.path)}/` : file.path}`
+  const key = candidatesKey(file)
   let found = memo.get(key)
   if (!found) {
     found = searchCandidates(deps, file)
@@ -38,10 +40,62 @@ export function scanCandidates(
   return found
 }
 
+export async function prefetchCandidates(
+  deps: LibraryKindDeps,
+  files: readonly ScannedFile[],
+  memo: ScanMemo,
+): Promise<void> {
+  const folders = albumFolders(files, memo)
+  if (folders.length === 0) return
+  const batch = musicSearchBatch(deps)
+  const pages = await batch.albums(folders.map(({ file }) => albumQuery(file.guess)))
+  const misses = folders.flatMap(({ file }, index) =>
+    pages[index]?.results.length === 0 && file.guess.creator ? [index] : [],
+  )
+  if (misses.length > 0) {
+    const retried = await batch.albums(misses.map((index) => titleQuery(folders[index]!.file.guess)))
+    misses.forEach((index, position) => {
+      pages[index] = retried[position] ?? null
+    })
+  }
+  for (const [index, { key, file }] of folders.entries()) {
+    const page = pages[index]
+    if (page) {
+      memo.set(key, Promise.resolve(rankScanAlbums(file.guess, page.results)))
+      continue
+    }
+    await searchOneFolder(deps, key, file, memo)
+  }
+}
+
 export function sharesFolder(file: Pick<ScannedFile, 'collectionType' | 'path'>): boolean {
   return (
     file.collectionType === 'music' || (file.collectionType === 'books' && scannedBookFormat(file.path) === 'audiobook')
   )
+}
+
+function candidatesKey(file: Pick<ScannedFile, 'collectionType' | 'path'>): string {
+  return `${file.collectionType}:${sharesFolder(file) ? `${folderOf(file.path)}/` : file.path}`
+}
+
+function albumFolders(files: readonly ScannedFile[], memo: ScanMemo): { key: string; file: ScannedFile }[] {
+  const folders = new Map<string, ScannedFile>()
+  for (const file of files) {
+    if (file.collectionType !== 'music' || !file.guess.title.trim()) continue
+    const key = candidatesKey(file)
+    if (memo.has(key) || folders.has(key)) continue
+    folders.set(key, file)
+  }
+  return [...folders].map(([key, file]) => ({ key, file }))
+}
+
+async function searchOneFolder(deps: LibraryKindDeps, key: string, file: ScannedFile, memo: ScanMemo): Promise<void> {
+  try {
+    const found = await searchCandidates(deps, file)
+    memo.set(key, Promise.resolve(found))
+  } catch (error) {
+    if (error instanceof MetadataBusyError) throw error
+  }
 }
 
 async function searchCandidates(deps: LibraryKindDeps, file: ScannedFile): Promise<StorageScanFileCandidate[]> {
@@ -53,12 +107,20 @@ async function searchCandidates(deps: LibraryKindDeps, file: ScannedFile): Promi
   return rankScanCandidates(guess, file.collectionType, results)
 }
 
+function albumQuery(guess: StorageScanFileGuess) {
+  const query = { q: guess.title, page: 1, pageSize: SEARCH_SIZE }
+  return guess.creator ? { ...query, artist: guess.creator } : query
+}
+
+function titleQuery(guess: StorageScanFileGuess) {
+  return { q: guess.title, page: 1, pageSize: SEARCH_SIZE }
+}
+
 async function albumCandidates(deps: LibraryKindDeps, guess: StorageScanFileGuess) {
   if (!guess.title.trim()) return []
   const search = musicSearch(deps)
-  const query = { q: guess.title, page: 1, pageSize: SEARCH_SIZE }
-  let { results } = await search.albums(guess.creator ? { ...query, artist: guess.creator } : query)
-  if (results.length === 0 && guess.creator) results = (await search.albums(query)).results
+  let { results } = await search.albums(albumQuery(guess))
+  if (results.length === 0 && guess.creator) results = (await search.albums(titleQuery(guess))).results
   return rankScanAlbums(guess, results)
 }
 

@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createAirMetaMultiSearch, createAirMetaMusicSearch } from './airmeta-music-search'
+import {
+  createAirMetaMultiSearch,
+  createAirMetaMusicAlbumBatch,
+  createAirMetaMusicSearch,
+} from './airmeta-music-search'
+import { createMetadataCloud } from './metadata-cloud'
 
 const origin = 'https://airmeta.test'
 const thumb = 'https://cdn.test/art.jpg'
@@ -243,5 +248,120 @@ describe('AirMeta composed multi search', () => {
       status: 502,
       code: 'MUSIC_SEARCH_FAILED',
     })
+  })
+})
+
+describe('AirMeta batched album search', () => {
+  const page = (title: string) => ({
+    items: [
+      {
+        releaseGroup: `group-${title}`,
+        title,
+        artists: [artist],
+        artist: 'Artist',
+        firstReleaseDate: '2002-03-07',
+        primaryType: 'album',
+        secondaryTypes: [],
+        imageUrl: null,
+        thumbnailUrl: null,
+        fallbackImageUrl: null,
+      },
+    ],
+    pagination: { page: 1, total: 1, totalPages: 1 },
+    degraded: false,
+  })
+  const refusal = () =>
+    Response.json(
+      { type: `${origin}/problems/upstream-busy`, title: 'Upstream busy', status: 503 },
+      {
+        status: 503,
+        headers: { 'Retry-After': '3' },
+      },
+    )
+  it('reads twenty album searches per request and maps each answer as its own search does', async () => {
+    const fetch = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      const { requests } = JSON.parse(String(init?.body)) as { requests: { path: string }[] }
+      return Response.json(
+        {
+          responses: requests.map(({ path }) => ({
+            status: 200,
+            etag: null,
+            maxAge: 0,
+            body: page(new URL(path, origin).searchParams.get('q') ?? ''),
+          })),
+        },
+        { status: 201 },
+      )
+    })
+    const cloud = createMetadataCloud(origin, fetch)
+    const batch = createAirMetaMusicAlbumBatch(cloud, async () => {})
+    const inputs = Array.from({ length: 25 }, (_, index) => ({
+      q: `Album${index}`,
+      artist: 'Artist',
+      page: 1,
+      pageSize: 10,
+    }))
+
+    const pages = await batch.albums(inputs)
+
+    expect(fetch).toHaveBeenCalledTimes(2)
+    const sent = fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).requests as unknown[])
+    expect([sent[0]?.length, sent[1]?.length]).toEqual([20, 5])
+    expect(sent[0]?.[0]).toEqual({ path: '/api/music/albums?page=1&pageSize=10&q=Album0&artistName=Artist' })
+    expect(pages.map((found) => found?.results[0]?.title)).toEqual(inputs.map(({ q }) => q))
+
+    const single = createAirMetaMusicSearch(
+      origin,
+      vi.fn(async () => Response.json(page('Album0'))),
+    )
+    expect(await pages[0]).toEqual(await single.albums({ q: 'Album0', artist: 'Artist', page: 1, pageSize: 10 }))
+  })
+
+  it('retries a refused batch once after the wait it was given, and answers null only for what it could not read', async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(refusal())
+      .mockResolvedValueOnce(
+        Response.json(
+          {
+            responses: [
+              { status: 200, etag: null, maxAge: 0, body: page('One') },
+              { status: 503, etag: null, maxAge: 0, body: { type: `${origin}/problems/upstream-busy` } },
+            ],
+          },
+          { status: 201 },
+        ),
+      )
+    const wait = vi.fn(async () => {})
+    const batch = createAirMetaMusicAlbumBatch(createMetadataCloud(origin, fetch), wait)
+
+    const pages = await batch.albums([
+      { q: 'One', page: 1, pageSize: 10 },
+      { q: 'Two', page: 1, pageSize: 10 },
+    ])
+
+    expect(wait.mock.calls).toEqual([[3000]])
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(pages[0]?.results[0]?.title).toBe('One')
+    expect(pages[1]).toBeNull()
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      `${origin}/api/lookup/batch-reads`,
+      `${origin}/api/lookup/batch-reads`,
+    ])
+  })
+
+  it('leaves every search unread when the batch is refused again, so the caller can read them one at a time', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(refusal())
+    const wait = vi.fn(async () => {})
+    const batch = createAirMetaMusicAlbumBatch(createMetadataCloud(origin, fetch), wait)
+
+    await expect(
+      batch.albums([
+        { q: 'One', page: 1, pageSize: 10 },
+        { q: 'Two', page: 1, pageSize: 10 },
+      ]),
+    ).resolves.toEqual([null, null])
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(wait).toHaveBeenCalledTimes(1)
   })
 })

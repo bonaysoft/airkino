@@ -1,4 +1,4 @@
-import type { ComposedMusicSearch, MetadataReadOptions } from '../ports'
+import type { ComposedMusicSearch, MetadataReadOptions, MusicSearchBatch } from '../ports'
 import { bookListResults } from './books'
 import type { Deps } from './deps'
 
@@ -10,6 +10,12 @@ export function musicSearch(deps: Deps, options?: MetadataReadOptions): Composed
     artists: (q) => search.artists(q, options),
     songs: (q) => search.songs(q, options),
   }
+}
+
+export function musicSearchBatch(deps: Deps): MusicSearchBatch {
+  const batch = deps.musicSearchBatch
+  if (!batch) throw new Error('Batch music search requires the AirMeta batch reads.')
+  return batch
 }
 
 export async function multiSearch(

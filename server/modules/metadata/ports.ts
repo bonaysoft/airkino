@@ -154,7 +154,7 @@ export interface MetadataCloud {
   batch(reads: MetadataRead[], options?: MetadataReadOptions): Promise<MetadataReadResult[]>
 }
 
-export type AirMetaService = 'ids'
+export type AirMetaService = 'ids' | 'music'
 
 export interface MetadataRead {
   provider: MetadataProviderId | AirMetaService
@@ -421,6 +421,10 @@ export interface ComposedMusicSearch {
   songs(q: string, options?: MetadataReadOptions): Promise<MusicSearchResults<MusicSongSearchItem>>
 }
 
+export interface MusicSearchBatch {
+  albums(inputs: readonly MusicSearchInput[], options?: MetadataReadOptions): Promise<(MusicSearchPage | null)[]>
+}
+
 export interface MultiSearchInput {
   q: string
   pageSize: number
@@ -500,6 +504,7 @@ export interface Metadata {
   musicProvider: MusicProvider
   composedMusicSearch?: ComposedMusicSearch
   composedMultiSearch?: ComposedMultiSearch
+  musicSearchBatch?: MusicSearchBatch
   musicDetail: MusicDetailProvider
   artistAlbums: ArtistAlbumsProvider
   musicCharts?: MusicChartProvider
