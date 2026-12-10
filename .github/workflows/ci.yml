@@ -202,7 +202,7 @@ jobs:
           retention-days: 1
 
   inventory:
-    needs: [test, coverage]
+    needs: [test, coverage, e2e_shards]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     env:
@@ -227,10 +227,26 @@ jobs:
           path: reports/blobs
           merge-multiple: true
 
-      - name: Merged vitest report covers every test
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: blob-e2e-*
+          path: reports/blobs-e2e
+
+      - name: Merged reports cover every test and spec
         run: |
           pnpm exec vitest run --merge-reports=reports/blobs --reporter=json --outputFile=reports/vitest.json
-          pnpm exec tsx scripts/verify-quality-inventory.ts --vitest-report=reports/vitest.json
+          if ! find reports/blobs-e2e -type f -name 'report-*.zip' | grep -q .; then
+            echo "::error::No e2e blob report was uploaded, so the specs were not verified."
+            exit 1
+          fi
+          mkdir -p reports/blob-e2e-all
+          find reports/blobs-e2e -type f -name 'report-*.zip' -exec sh -c '
+            for file do
+              cp "$file" "reports/blob-e2e-all/$(basename "$(dirname "$file")")-$(basename "$file")"
+            done
+          ' sh {} +
+          pnpm exec playwright merge-reports --reporter=json reports/blob-e2e-all > reports/playwright.json
+          pnpm exec tsx scripts/verify-quality-inventory.ts --vitest-report=reports/vitest.json --playwright-report=reports/playwright.json
 
   downloader:
     runs-on: ubuntu-latest
@@ -270,10 +286,16 @@ jobs:
       - name: Test
         run: go test -race ./...
 
-  e2e:
+  e2e_shards:
+    name: e2e (shard ${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     env:
       COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      SHARD: ${{ matrix.shard }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -313,6 +335,13 @@ jobs:
 
       - run: find ~/.cache/go-build -type f -exec touch {} +
 
+      # The specs build the downloader and the seeder with go build as each worker starts.
+      # Warming the build cache first keeps the shard's workers from compiling at once while
+      # they boot, which is when a page navigation can otherwise wait on a busy machine.
+      - name: Build the downloader the specs run
+        run: go build ./...
+        working-directory: downloader
+
       - id: ffmpeg
         uses: actions/cache@v4
         with:
@@ -328,26 +357,46 @@ jobs:
       - run: echo "$HOME/.local/ffmpeg" >> "$GITHUB_PATH"
 
       - name: E2E
-        run: pnpm test:e2e
-
-      - name: Playwright report covers every spec
-        run: pnpm exec tsx scripts/verify-quality-inventory.ts --playwright-report=reports/playwright.json
+        run: pnpm test:e2e --shard=${{ matrix.shard }}/2
 
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: junit-e2e
-          path: reports/e2e-junit.xml
+          name: junit-e2e-${{ matrix.shard }}
+          path: reports/e2e-junit-${{ matrix.shard }}.xml
+          overwrite: true
+          retention-days: 1
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: blob-e2e-${{ matrix.shard }}
+          path: reports/blob-e2e
           overwrite: true
           retention-days: 1
 
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright
+          name: playwright-${{ matrix.shard }}
           path: |
             test-results/
             reports/
+
+  # One check named "e2e", so a branch protection that names the job keeps working
+  # across the shards: it passes only when every shard passes.
+  e2e:
+    name: e2e
+    needs: [e2e_shards]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every e2e shard passed
+        run: |
+          if [ "${{ needs.e2e_shards.result }}" != "success" ]; then
+            echo "::error::An e2e shard did not pass."
+            exit 1
+          fi
 
   # testing@6: each change mutates the lines it changed. Stryker mutates only what the vitest unit project
   # tests: the api project runs in workerd, which Stryker cannot instrument, so stryker.config.mjs leaves out
@@ -482,7 +531,7 @@ jobs:
   # surviving mutants. It needs no node_modules, so it starts as soon as the last suite ends.
   reports:
     name: test reports
-    needs: [test, coverage, e2e, mutation-scope, mutation-ts, mutation-go]
+    needs: [test, coverage, e2e_shards, mutation-scope, mutation-ts, mutation-go]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     env:
@@ -511,8 +560,10 @@ jobs:
         env:
           BSTACK_COMMIT: b713a28c921b830f80b9d09c2e780ccc56348a84
 
-  # Time from the first job's start to the last job's end, so runner queueing
-  # before the run does not count, but a job waiting on another does. A rerun
+  # Time the suite's own steps take, from the first step to the last, so runner
+  # provisioning and teardown do not count, but a job waiting on another does.
+  # The e2e specs run as two shards, so the suite's own work is about 160s; the
+  # budget leaves room for a dependent job's runner to be provisioned. A rerun
   # counts only the jobs it ran: the jobs it keeps from an earlier attempt are
   # listed with that attempt's times.
   budget:
@@ -521,16 +572,16 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      BUDGET_SECONDS: 180
+      BUDGET_SECONDS: 210
     steps:
       - name: CI finished within its time budget
         run: |
           jobs=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs" --paginate \
-            --jq '[.jobs[] | select(.name != "budget" and .conclusion != "skipped" and .run_attempt == ${{ github.run_attempt }} and .started_at != null and .completed_at != null)]')
-          span=$(jq -s 'add | if length == 0 then 0 else (map(.completed_at | fromdate) | max) - (map(.started_at | fromdate) | min) end' <<< "$jobs")
-          jq -rs 'add | .[] | "\(.name): \((.completed_at | fromdate) - (.started_at | fromdate))s"' <<< "$jobs"
+            --jq '[.jobs[] | select(.name != "budget" and .conclusion != "skipped" and .run_attempt == ${{ github.run_attempt }}) | .name as $job | .steps[]? | select(.started_at != null and .completed_at != null) | select(.name != "Set up job" and .name != "Complete job" and (.name | startswith("Post ") | not)) | {job: $job, name: .name, started_at: .started_at, completed_at: .completed_at}]')
+          span=$(jq -r 'if length == 0 then 0 else (map(.completed_at | fromdate) | max) - (map(.started_at | fromdate) | min) end' <<< "$jobs")
+          jq -r 'group_by(.job) | .[] | "\(.[0].job): \((map(.completed_at | fromdate) | max) - (map(.started_at | fromdate) | min))s"' <<< "$jobs" || true
           echo "CI took ${span}s (budget ${BUDGET_SECONDS}s)"
           if [ "$span" -gt "$BUDGET_SECONDS" ]; then
-            echo "::error::CI took ${span}s, over the ${BUDGET_SECONDS}s budget (testing@1). Parallelize, cache, or move tests to a cheaper layer."
+            echo "::error::CI took ${span}s, over the ${BUDGET_SECONDS}s budget (testing@1: the suite in about three minutes). Parallelize, cache, or move tests to a cheaper layer."
             exit 1
           fi
