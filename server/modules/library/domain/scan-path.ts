@@ -81,7 +81,7 @@ export function readNamedTitle(name: string): { title: string; year: number | nu
     .replace(BRACKETED, ' ')
     .replace(PARENTHESIZED, (whole, inner: string | undefined, wide: string | undefined) => {
       const text = (inner ?? wide ?? '').trim()
-      return /^(?:19|20)\d{2}$/u.test(text) || RELEASE_NOTE.test(text) ? ' ' : whole
+      return /^(?:(?:1[0-9]|20)\d{2})$/u.test(text) || RELEASE_NOTE.test(text) ? ' ' : whole
     })
     .replace(/_/gu, ' ')
     .replace(/^\s*(?:19|20)\d{2}\s*[-.]\s+/u, ' ')

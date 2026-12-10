@@ -128,7 +128,7 @@ export function readBookGuess(
   const audiobook = scannedBookFormat(path) === 'audiobook'
   const name = audiobook ? folders.at(-1) || stemOf(fileNameOf(path)) : stemOf(fileNameOf(path))
   const named = readNamedTitle(name.replace(ISBN_TEXT, ' '))
-  const dashed = splitDashed(named.title)
+  const dashed = splitDashed(named.title) ?? splitAttributed(named.title)
   const outer = audiobook ? folders.at(-2) : undefined
   return {
     title: dashed ? dashed[0] : named.title,
@@ -140,6 +140,13 @@ export function readBookGuess(
 }
 
 const ISBN_TEXT = /(?:isbn[\s:_-]*)?(?<!\d)(?:97[89][\s-]?)?\d(?:[\s-]?\d){8}[\s-]?[\dX](?![\dX])/giu
+
+const ATTRIBUTED = /^(.+?)\s+by\s+((?:[A-Z][\p{L}.'-]*)(?:\s+[A-Z][\p{L}.'-]*)+|[\p{Script=Han}]{2,4})$/u
+
+function splitAttributed(name: string): [string, string] | null {
+  const match = name.match(ATTRIBUTED)
+  return match ? [match[1], match[2]] : null
+}
 
 export function readIsbn(path: string): string | null {
   for (const found of path.matchAll(ISBN_TEXT)) {
