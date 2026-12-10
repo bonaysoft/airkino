@@ -1,7 +1,8 @@
 import type { StorageScanFileCandidate } from '@shared/types/library'
 import type { BookSearchItem, MediaSearchItem, MusicAlbumSearchItem } from '@shared/types/metadata'
 import { describe, expect, it } from 'vitest'
-import { normalizeTitle, rankAlbumCandidates, rankBookCandidates, rankScanCandidates } from './scan-match'
+import { rankScanCandidates } from '../usecases/video-scan-candidates'
+import { normalizeTitle, rankAlbumCandidates, rankBookCandidates } from './scan-match'
 
 const item = (id: number, kind: MediaSearchItem['kind'], title: string, year: string | null, originalTitle = title) =>
   ({
