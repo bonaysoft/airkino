@@ -597,6 +597,77 @@ describe('storage scans', () => {
     ])
   })
 
+  it('files an album the catalog marks degraded while it lists its tracks [spec: library/scan-music-and-books]', async () => {
+    const albumDetail = (preferred: boolean) => ({
+      degraded: true,
+      releaseGroupMbid: 'b1392450-e666-3926-a536-22c65f834433',
+      title: 'OK Computer',
+      artist: 'Radiohead',
+      artists: [{ id: null, name: 'Radiohead', joinPhrase: '' }],
+      releaseYear: '1997',
+      genres: [],
+      coverArt: { frontUrl: null, frontThumbnailUrl: null, backUrl: null, backThumbnailUrl: null },
+      preferredRelease: preferred ? { mbid: 'release-1', title: 'OK Computer', date: '1997-05-21' } : null,
+      media: preferred
+        ? [
+            {
+              position: 1,
+              title: null,
+              format: 'CD',
+              trackCount: 2,
+              tracks: [
+                { position: 1, title: 'Airbag', lengthMs: null, recordingMediaKey: null },
+                { position: 2, title: 'Paranoid Android', lengthMs: null, recordingMediaKey: null },
+              ],
+            },
+          ]
+        : [],
+    })
+    const scanOf = async (preferred: boolean) => {
+      const { deps } = await depsWith(
+        [
+          {
+            files: [
+              file('Airtrove/Music/Radiohead/OK Computer/01 Airbag.flac'),
+              file('Airtrove/Music/Radiohead/OK Computer/02 Paranoid Android.flac'),
+            ],
+            cursor: null,
+          },
+        ],
+        undefined,
+        'Airtrove',
+      )
+      Object.assign(deps, {
+        scannedFiles: realScannedFiles,
+        mediaKinds: testMediaKinds,
+        composedMusicSearch: {
+          albums: async () => ({
+            results: [
+              {
+                releaseGroupMbid: 'b1392450-e666-3926-a536-22c65f834433',
+                title: 'OK Computer',
+                artist: 'Radiohead',
+                artists: [{ name: 'Radiohead' }],
+                releaseYear: '1997',
+              },
+            ],
+            page: 1,
+            totalPages: 1,
+            totalResults: 1,
+          }),
+        },
+        musicLibraryRepo: { findAlbum: async () => null },
+        musicDetail: { album: async () => albumDetail(preferred) },
+      })
+      const scan = await createStorageScan(deps, { storageId: 'storage-1', requestedByUserId: 'admin-1' })
+      await processStorageScan(deps, scan.id)
+      return getStorageScan(deps, scan.id)
+    }
+
+    expect(await scanOf(true)).toMatchObject({ addedCount: 2, unidentifiedCount: 0, failedCount: 0 })
+    expect(await scanOf(false)).toMatchObject({ addedCount: 0, unidentifiedCount: 2, failedCount: 2 })
+  })
+
   it('stops offering a file once a later scan files it [spec: library/scan-keeps-unidentified]', async () => {
     let known = false
     const locate = vi.fn<LibraryKind['locate']>(async () => (known ? PLACEMENT : null))

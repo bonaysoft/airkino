@@ -281,7 +281,7 @@ async function readAlbum(
     : null
   if (known && known.tracks.length > 0) return known
   const details = read ?? (await reads.musicAlbum(deps, mediaKey))
-  if (details.degraded || !details.preferredRelease) {
+  if (!details.preferredRelease) {
     if (known) return known
     throw new ResourceUpstreamError('Complete album details are unavailable.')
   }
