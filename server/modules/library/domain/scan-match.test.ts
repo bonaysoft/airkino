@@ -1,7 +1,11 @@
 import type { StorageScanFileCandidate } from '@shared/types/library'
 import type { BookSearchItem, MediaSearchItem, MusicAlbumSearchItem } from '@shared/types/metadata'
-import { describe, expect, it } from 'vitest'
-import { normalizeTitle, rankAlbumCandidates, rankBookCandidates, rankScanCandidates } from './scan-match'
+import { rankCandidates } from '@tftt/airfin-core'
+import { describe, expect, it, vi } from 'vitest'
+import { rankScanCandidates } from '../usecases/video-scan-candidates'
+import { normalizeTitle, rankAlbumCandidates, rankBookCandidates } from './scan-match'
+
+vi.mock(import('@tftt/airfin-core'), { spy: true })
 
 const item = (id: number, kind: MediaSearchItem['kind'], title: string, year: string | null, originalTitle = title) =>
   ({
@@ -56,6 +60,34 @@ describe('rankScanCandidates', () => {
         item(1, 'movie', 'Anything', null),
       ]),
     ).toEqual([expect.objectContaining({ reason: 'search', best: false })])
+  })
+
+  it('projects nonblank titles and distinguishes a movie and a series with the same TMDB ID', () => {
+    const coreRank = vi.mocked(rankCandidates).mockClear()
+    const series = item(1, 'tv', 'The Thing', '1982', ' ')
+    const alias = item(2, 'movie', ' ', '1982', 'The Thing')
+    const movie = item(1, 'movie', 'The Thing', '1982')
+    const movieGuess = guess('The Thing', null, 1982)
+
+    expect(rankScanCandidates(movieGuess, 'movies', [series, alias, movie])).toEqual([
+      { kind: 'video', media: movie, reason: 'title_and_year', best: true },
+      { kind: 'video', media: series, reason: 'title_and_year', best: false },
+      { kind: 'video', media: alias, reason: 'title_and_year', best: false },
+    ])
+    expect(coreRank).toHaveBeenCalledExactlyOnceWith(
+      movieGuess,
+      [
+        { id: 1, names: [{ value: 'The Thing', primary: true }], year: 1982, type: 'series' },
+        { id: 2, names: [{ value: 'The Thing' }], year: 1982, type: 'movie' },
+        {
+          id: 1,
+          names: [{ value: 'The Thing', primary: true }, { value: 'The Thing' }],
+          year: 1982,
+          type: 'movie',
+        },
+      ],
+      { type: 'movie' },
+    )
   })
 
   it('compares titles by their letters and digits only', () => {

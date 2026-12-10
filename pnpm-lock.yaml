@@ -44,8 +44,8 @@ importers:
         specifier: ^5.101.0
         version: 5.101.0(react@19.2.7)
       '@tftt/airfin-core':
-        specifier: 1.1.1
-        version: 1.1.1(drizzle-orm@0.45.2(@cloudflare/workers-types@4.20260623.1)(kysely@0.29.2))(hono@4.12.23)
+        specifier: 1.2.1
+        version: 1.2.1(drizzle-orm@0.45.2(@cloudflare/workers-types@4.20260623.1)(kysely@0.29.2))(hono@4.12.23)
       '@videojs/media':
         specifier: 10.6.0
         version: 10.6.0
@@ -2705,8 +2705,8 @@ packages:
       '@types/react-dom':
         optional: true
 
-  '@tftt/airfin-core@1.1.1':
-    resolution: {integrity: sha512-oy84N3z3J49XPwySyTWUsOOdTrT/BWXZyeb7SqHVR/PNfmAv0Lxiij1Z8QvSIt13nb0hGKsCUnzR+bgZpxm4Sw==}
+  '@tftt/airfin-core@1.2.1':
+    resolution: {integrity: sha512-a/wJxvpcytMvcYOFK9kVVTT0POz8HiNUasuQrinfIAnrCJfF1af2+pVqF3UB7GMzIKMQUT4H3W9t8bYHibdP/Q==}
     peerDependencies:
       drizzle-orm: ^0.44.0 || ^0.45.0
       hono: ^4.7.10
@@ -7451,7 +7451,7 @@ snapshots:
       '@types/react': 19.2.16
       '@types/react-dom': 19.2.3(@types/react@19.2.16)
 
-  '@tftt/airfin-core@1.1.1(drizzle-orm@0.45.2(@cloudflare/workers-types@4.20260623.1)(kysely@0.29.2))(hono@4.12.23)':
+  '@tftt/airfin-core@1.2.1(drizzle-orm@0.45.2(@cloudflare/workers-types@4.20260623.1)(kysely@0.29.2))(hono@4.12.23)':
     dependencies:
       drizzle-orm: 0.45.2(@cloudflare/workers-types@4.20260623.1)(kysely@0.29.2)
       hono: 4.12.23

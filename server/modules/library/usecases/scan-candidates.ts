@@ -8,9 +8,10 @@ import {
 } from '@server/modules/metadata'
 import type { StorageScanCollectionType, StorageScanFileCandidate, StorageScanFileGuess } from '@shared/types/library'
 import { readIsbn, scannedBookFormat } from '../domain/book-file'
-import { rankAlbumCandidates, rankBookCandidates, rankScanCandidates } from '../domain/scan-match'
+import { rankAlbumCandidates, rankBookCandidates } from '../domain/scan-match'
 import { folderOf } from '../domain/scan-path'
 import type { LibraryKindDeps, ScanMemo } from './kinds/kind'
+import { rankScanCandidates } from './video-scan-candidates'
 
 const SEARCH_SIZE = 10
 
