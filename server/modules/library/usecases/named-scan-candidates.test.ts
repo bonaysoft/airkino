@@ -80,7 +80,7 @@ describe('scan candidate projection [spec: library/scan-music-and-books]', () =>
     const titled = { ...album, title: 'OK Computer' }
     const albums = Array.from({ length: 5 }, (_, index) => ({ ...titled, releaseGroupMbid: `album-${index}` }))
     expect(rankScanAlbums(guess('OK Computer', null), albums)).toEqual(
-      albums.slice(0, 4).map((item, index) => ({ kind: 'album', album: item, reason: 'title', best: index === 0 })),
+      albums.slice(0, 4).map((item) => ({ kind: 'album', album: item, reason: 'title', best: false })),
     )
   })
 
@@ -100,6 +100,26 @@ describe('scan candidate projection [spec: library/scan-music-and-books]', () =>
       { kind: 'album', album: abba, reason: 'search', best: false },
     ])
     expect(rankScanAlbums(parsed, [abba])).toEqual([{ kind: 'album', album: abba, reason: 'search', best: false }])
+  })
+
+  it('takes an album with no artist named only when its year matches too', () => {
+    const queen = {
+      releaseGroupMbid: 'queen',
+      title: 'Greatest Hits',
+      artist: 'Queen',
+      artists: [{ name: 'Queen' }],
+      releaseYear: '1981',
+    } as MusicAlbumSearchItem
+    const abba = { ...queen, releaseGroupMbid: 'abba', artist: 'ABBA', artists: [], releaseYear: '1975' }
+
+    expect(rankScanAlbums(guess('Greatest Hits', null), [queen, abba])).toEqual([
+      { kind: 'album', album: queen, reason: 'title', best: false },
+      { kind: 'album', album: abba, reason: 'title', best: false },
+    ])
+    expect(rankScanAlbums(guess('Greatest Hits', null, 1975), [queen, abba])).toEqual([
+      { kind: 'album', album: abba, reason: 'title_and_year', best: true },
+      { kind: 'album', album: queen, reason: 'title', best: false },
+    ])
   })
 
   it('projects both book spellings once and passes the authors through', () => {

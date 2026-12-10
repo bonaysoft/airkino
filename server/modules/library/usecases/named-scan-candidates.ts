@@ -18,11 +18,15 @@ export function rankScanAlbums(
   }))
   return rankAlbumCandidates(guess, sources)
     .slice(0, MAX_SCAN_CANDIDATES)
-    .map((ranked, index) => ({
-      kind: 'album',
-      album: albums.get(ranked.candidate.id)!,
-      ...scanRank(guess, ranked, index),
-    }))
+    .map((ranked, index) => {
+      const { reason, best } = scanRank(guess, ranked, index)
+      return {
+        kind: 'album',
+        album: albums.get(ranked.candidate.id)!,
+        reason,
+        best: best && Boolean(guess.creator || ranked.yearMatched),
+      }
+    })
 }
 
 export function rankScanBooks(
