@@ -53,6 +53,7 @@ Feature: Requests
     When another format of the same work is still held
     Then the request stays completed
     And when nothing it was completed by is held any more, it is open again and waiting for a release
+    And losing the last track of an album or the only audio copy of a book also reopens the corresponding request
 
   @requests/completes-after-filing-retry @unit
   Scenario: A request still completes when filing its download had to be retried
@@ -73,6 +74,8 @@ Feature: Requests
     Given an album or a book someone asked for
     When the indexers answer with releases of other works and with one of the work itself
     Then only the release of the work itself is taken
+    And a collection of different books does not qualify merely because it mentions the requested title
+    And a source rejected for containing the wrong files is not automatically chosen again for that request
     And when none of them is of that work, the request waits as it does when nothing acceptable was found
 
   @requests/release-not-another-version @unit

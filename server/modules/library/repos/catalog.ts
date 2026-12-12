@@ -153,7 +153,13 @@ export function createLibraryCatalog(db: Db): LibraryCatalog & { catalog: MediaC
         const rows = await db
           .select({ path: jfMediaFiles.remotePath })
           .from(jfMediaFiles)
-          .where(and(eq(jfMediaFiles.storageId, storageId), inArray(jfMediaFiles.remotePath, chunk)))
+          .where(
+            and(
+              eq(jfMediaFiles.storageId, storageId),
+              inArray(jfMediaFiles.remotePath, chunk),
+              isNull(jfMediaFiles.deletedAt),
+            ),
+          )
         for (const row of rows) filed.add(row.path)
       }
       return filed
