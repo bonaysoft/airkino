@@ -102,6 +102,27 @@ describe('media indexer search planning', () => {
     expect(uniqueById([first, duplicate])).toEqual([first])
   })
 
+  it('keeps multi-work bundles and alternate performances out of single-work search matches', () => {
+    const book = release('book', 'Jane Austen - Pride and Prejudice MP3')
+    const bundle = release('bundle', 'Jane Austen - 3 Books - Emma, Pride and Prejudice MP3')
+    const album = release('album', 'Taylor Swift - Fearless [FLAC]')
+    const karaoke = release('karaoke', 'Taylor Swift - Fearless (Karaoke Version) [FLAC]')
+    expect(
+      scoreResourceResults([bundle, book], {
+        target: 'audiobook',
+        query: 'Pride and Prejudice',
+        creators: ['Jane Austen'],
+      }).map((item) => item.id),
+    ).toEqual(['book'])
+    expect(
+      scoreResourceResults([karaoke, album], {
+        target: 'music',
+        query: 'Fearless',
+        creators: ['Taylor Swift'],
+      }).map((item) => item.id),
+    ).toEqual(['album'])
+  })
+
   it('does not drop title matches only because the release title omits the year', () => {
     const results = filterExactMediaMatches([release('cn-release', '流浪地球 WEB-DL 1080p')], {
       query: '流浪地球 2019',

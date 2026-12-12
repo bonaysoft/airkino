@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { normalizeReleaseText } from './indexer-search'
+import { isOtherBookBundle, namesWantedPerformance, normalizeReleaseText } from './indexer-search'
 import { analyzeIndexerRelease } from './release-analysis'
 import { releaseCoversSeason } from './release-season'
 import type { IndexerSearchItem } from './types/acquisition'
@@ -312,7 +312,7 @@ export function judgeRelease(
     const format = musicFormat(release.title)
     if (target.subject) {
       if (!releaseNamesSubject(release, target.subject, target.kind)) return verdict('wrong-title', format)
-      if (!namesWantedVersion(release.title, target.subject)) return verdict('wrong-version', format)
+      if (!namesWantedPerformance(release.title, target.subject.titles)) return verdict('wrong-version', format)
     }
     return judgeMusic(rules.music, release, verdict)
   }
@@ -367,6 +367,7 @@ export function releaseNamesSubject(
   ) {
     return false
   }
+  if (kind === 'book') return !isOtherBookBundle(release.title, subject.titles)
   if (kind !== 'movie') return true
   if (/(^| )(collection|合集)( |$)/.test(text)) return false
   const wanted = Number(subject.year)
@@ -377,15 +378,6 @@ export function releaseNamesSubject(
 
 function matchText(value: string): string {
   return normalizeReleaseText(value.normalize('NFKD').replace(/[\u0300-\u036f]/g, ''))
-}
-
-const PERFORMANCE_MARKER =
-  /\b(?:instrumentals?|karaoke|backing\s?tracks?|off\s?vocal|acapp?ella|sing\s?along)\b|伴奏|纯音乐|去人声|卡拉\s?OK/iu
-
-function namesWantedVersion(title: string, subject: ReleaseSubject): boolean {
-  const marker = PERFORMANCE_MARKER.exec(matchText(title))
-  if (!marker) return true
-  return subject.titles.some((name) => matchText(name).includes(marker[0]))
 }
 
 function namesTitle(text: string, title: string): boolean {

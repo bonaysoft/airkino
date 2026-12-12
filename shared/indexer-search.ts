@@ -190,6 +190,34 @@ export function normalizeReleaseText(value: string): string {
   )
 }
 
+const PERFORMANCE_MARKER =
+  /\b(?:instrumentals?|karaoke|backing\s?tracks?|off\s?vocal|acapp?ella|sing\s?along)\b|伴奏|纯音乐|去人声|卡拉\s?OK/iu
+const BOOK_BUNDLE =
+  /\b(?:collection|omnibus|box(?:ed)? set|complete works|anthology|(?:[2-9]|\d{2,3}) (?:\w+ ){0,3}(?:books|ebooks|audiobooks|novels)|(?:books|volumes) \d+ (?:to )?\d+)\b|合集|全集|套装|合订本|合辑|文集|作品集/u
+
+export function namesWantedPerformance(title: string, titles: readonly string[]): boolean {
+  const marker = PERFORMANCE_MARKER.exec(normalizeReleaseText(title))
+  return !marker || titles.some((name) => normalizeReleaseText(name).includes(marker[0]))
+}
+
+export function isOtherBookBundle(title: string, titles: readonly string[]): boolean {
+  const text = normalizeReleaseText(title)
+  const marker = BOOK_BUNDLE.exec(text)
+  if (marker && !titles.some((name) => normalizeReleaseText(name).includes(marker[0]))) return true
+  const parts = title.split(/[,，、;；+]/u)
+  if (parts.length === 1) return false
+  const works = parts
+    .map(normalizeReleaseText)
+    .filter(
+      (part) => part && !/^(?:by|read by|narrated by|unabridged|abridged|mp3|m4b|epub|pdf|mobi|azw3|\d+)\b/.test(part),
+    )
+  if (works.length < 2 || (works.length === 2 && !/[、;；+]/u.test(title))) return false
+  return titles.some((name) => {
+    const wanted = normalizeReleaseText(name)
+    return wanted && works.some((part) => textIncludesPhrase(part, wanted))
+  })
+}
+
 function buildResourceQueries(input: ResourceDownloadSearchInput): string[] {
   const title = input.title?.trim() || input.query.trim()
   const aliases = uniqueStrings(input.aliases ?? []).slice(0, 2)
@@ -213,9 +241,11 @@ function scoreResourceResult(item: TorrentFull, input: ResourceDownloadSearchInp
   const haystack = normalizeReleaseText(
     [item.title, item.fileName, item.categories.join(' ')].filter(Boolean).join(' '),
   )
-  const titleCandidates = uniqueStrings([input.title || input.query, ...(input.aliases ?? [])]).map(
-    normalizeReleaseText,
-  )
+  const titles = uniqueStrings([input.title || input.query, ...(input.aliases ?? [])])
+  if (input.target === 'music' ? !namesWantedPerformance(item.title, titles) : isOtherBookBundle(item.title, titles)) {
+    return null
+  }
+  const titleCandidates = titles.map(normalizeReleaseText)
   const creatorCandidates = uniqueStrings(input.creators ?? []).map(normalizeReleaseText)
   const formatCandidates = uniqueStrings([...(input.formats ?? []), ...config.formatTerms]).map(normalizeReleaseText)
 

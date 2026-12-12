@@ -229,6 +229,29 @@ beforeEach(() => {
 })
 
 describe('song requests [spec: music/get/song-from-source]', () => {
+  it('skips the source track whose files were rejected and takes another match', async () => {
+    const f = await fixture({
+      search: async () => [neteaseSong('1', 'Paranoid Android'), neteaseSong('2', 'Paranoid Android')],
+    })
+    const wanted = {
+      recordingMbid: REC,
+      albumKey: `musicbrainz:release-group:${RG}`,
+      title: 'Paranoid Android',
+      artists: ['Radiohead'],
+      lengthMs: 383_500,
+      disambiguation: null,
+    }
+    await startSongFromSources(
+      f.deps,
+      env,
+      request(`musicbrainz:recording:${REC}`),
+      wanted,
+      'retry',
+      new Set(['netease:track:1']),
+    )
+    expect(f.deps.songsRepo.record).toHaveBeenCalledWith([expect.objectContaining({ externalId: '2' })])
+  })
+
   it('fetches the song from a music source, filed under its MusicBrainz album, and that download completes the request', async () => {
     const f = await fixture({
       search: async () => [neteaseSong('9', 'Paranoid Android (Live)'), neteaseSong('1', 'Paranoid Android')],

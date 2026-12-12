@@ -80,8 +80,16 @@ export function createRequestRows(db: Db): RequestRows {
     },
 
     async completedForItem(itemId) {
+      const album = db
+        .select({ id: jfMediaItems.parentId })
+        .from(jfMediaItems)
+        .where(and(eq(jfMediaItems.id, itemId), eq(jfMediaItems.type, 'Audio')))
       const rows = await select().where(
-        and(eq(requests.itemId, itemId), eq(requests.status, 'completed'), isNull(requests.deletedAt)),
+        and(
+          or(eq(requests.itemId, itemId), inArray(requests.itemId, album)),
+          eq(requests.status, 'completed'),
+          isNull(requests.deletedAt),
+        ),
       )
       return rows.map(toRow)
     },

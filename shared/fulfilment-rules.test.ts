@@ -232,13 +232,28 @@ describe('fulfilment rules [spec: indexing/rules-pick]', () => {
       judgeRelease(DEFAULT_FULFILMENT_RULES, book, release('Dungeon Crawler Carl by Matt Dinniman.epub')).reason,
     ).toBe('wrong-title')
 
-    const audiobook = { ...book, bookFormat: 'audiobook' as const }
+    const audiobook = {
+      ...book,
+      bookFormat: 'audiobook' as const,
+      subject: { ...book.subject, titles: ['Pride and Prejudice'] },
+    }
+    const single = release('Austen, Jane - Pride and Prejudice (Unabridged) MP3', { seeders: 1 })
+    const bundles = [
+      release('[Audiobook] 3 Jane Austen Books - Pride and Prejudice, Sense and Sensibility MP3'),
+      release('Jane Austen - Pride and Prejudice, Emma, Persuasion [M4B]'),
+      release('Jane Austen - Emma + Pride and Prejudice [M4B]'),
+      release('Jane Austen Collection - Emma + Pride and Prejudice [M4B]'),
+    ]
+    expect(pickRelease(DEFAULT_FULFILMENT_RULES, audiobook, bundles)).toBeNull()
+    expect(pickRelease(DEFAULT_FULFILMENT_RULES, audiobook, [...bundles, single])?.release).toBe(single)
     expect(
-      judgeRelease(
-        DEFAULT_FULFILMENT_RULES,
-        { ...audiobook, subject: { titles: ['Pride and Prejudice'], year: null, imdbId: null, tmdbId: null } },
-        release('[Audiobook] 3 Jane Austen Books - Pride and Prejudice, Sense and Sensibility MP3'),
-      ).accepted,
+      judgeRelease(DEFAULT_FULFILMENT_RULES, audiobook, release('Pride and Prejudice, by Jane Austen, unabridged MP3'))
+        .accepted,
+    ).toBe(true)
+    expect(judgeRelease(DEFAULT_FULFILMENT_RULES, book, release('余华作品合集 - 活着.epub')).reason).toBe('wrong-title')
+    const omnibus = { ...book, subject: { ...book.subject, titles: ['The Complete Works of Shakespeare'] } }
+    expect(
+      judgeRelease(DEFAULT_FULFILMENT_RULES, omnibus, release('The Complete Works of Shakespeare.epub')).accepted,
     ).toBe(true)
   })
 
@@ -254,6 +269,9 @@ describe('fulfilment rules [spec: indexing/rules-pick]', () => {
     ).toBe('wrong-version')
     expect(
       judgeRelease(DEFAULT_FULFILMENT_RULES, music, release('Taylor Swift - Fearless Karaoke [MP3 320]')).reason,
+    ).toBe('wrong-version')
+    expect(
+      judgeRelease(DEFAULT_FULFILMENT_RULES, music, release('Taylor Swift - Fearless (Karaoke Version) [FLAC]')).reason,
     ).toBe('wrong-version')
     const asked = {
       kind: 'music' as const,

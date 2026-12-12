@@ -6,7 +6,7 @@ import { type FulfilmentRules, formatRank, isUpgrade, MUSIC_FORMATS } from '@sha
 import { musicRequestTarget } from '@shared/media-key'
 import { RequestItemInvalidError } from '../../errors'
 import { fillingSongBySong, fulfilAlbumFromSources, fulfilSongRequest } from '../music-fulfilment'
-import { ACTIVE_DOWNLOAD } from './fetch'
+import { ACTIVE_DOWNLOAD, waitingForFiling } from './fetch'
 import type { RequestKind } from './kind'
 
 function upgradeMusicRules(rules: FulfilmentRules, current: string | null): FulfilmentRules {
@@ -70,7 +70,16 @@ export function createMusicRequestKind(library: MusicLibraryKind, acquisition: A
         await run.note({ fulfilment: null, fulfilmentMessage: null, lastSearchedAt: run.now, nextSearchAt: null })
         return { kind: 'skipped' }
       }
-      if (fillingSongBySong(downloads)) return fulfilAlbumFromSources(run)
+      if (fillingSongBySong(downloads)) {
+        const held = await run.deps.musicLibraryRepo.listTracks(run.request.mediaKey)
+        if (
+          held.length > 0 ||
+          downloads.some((item) => item.resourceKind === 'music_track' && ACTIVE_DOWNLOAD.has(item.status))
+        ) {
+          return fulfilAlbumFromSources(run, held)
+        }
+        if (await waitingForFiling(run, newest)) return { kind: 'skipped' }
+      }
       let found: Awaited<ReturnType<typeof run.find>>
       try {
         found = await run.find(await this.requestPlans(run.deps, run.request))
