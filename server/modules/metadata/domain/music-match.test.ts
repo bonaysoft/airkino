@@ -22,9 +22,11 @@ describe('matchSourceSong [spec: music/get/song-from-source]', () => {
     ).toBe('晴天')
   })
 
-  it('matches an artist spelling only when it appears in the credits', () => {
+  it('accepts either Chinese writing for title and artist but still checks the credit', () => {
     const traditional = { ...recording, artists: ['周杰倫'] }
-    expect(matchSourceSong(traditional, [offered('晴天')])).toBeNull()
+    expect(matchSourceSong(traditional, [offered('晴天')])?.id).toBe('晴天')
+    expect(matchSourceSong(traditional, [offered('晴天', { artists: ['林俊杰'] })])).toBeNull()
+    expect(matchSourceSong({ ...traditional, title: '聽媽媽的話' }, [offered('听妈妈的话')])?.id).toBe('听妈妈的话')
     expect(matchSourceSong(traditional, [offered('晴天', { artists: ['周杰伦', '周杰倫'] })])?.id).toBe('晴天')
   })
 

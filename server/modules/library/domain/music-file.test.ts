@@ -62,6 +62,11 @@ describe('readTrackTitle', () => {
 })
 
 describe('placeAudioFile [spec: music/get/album-filed]', () => {
+  it('places a track by its title in either Chinese writing before considering the number', () => {
+    const track = { ...okComputer[0]!, title: '心太軟' }
+    expect(placeAudioFile('02 - 心太软.flac', [track, okComputer[1]!])).toMatchObject(track)
+  })
+
   it('matches a file to its track by title, whatever its number', () => {
     expect(placeAudioFile('Music/Radiohead/OK Computer (1997)/09 - Paranoid Android.flac', okComputer)).toEqual({
       discNumber: 1,

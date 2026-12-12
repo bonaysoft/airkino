@@ -2,11 +2,12 @@ import { buildMusicBrainzMediaKey as key, parseMusicBrainzMediaKey } from '@shar
 import type { MusicMedium, MusicReleaseSummary } from '@shared/types/metadata'
 import { z } from 'zod'
 import { type MusicDetailProvider, type MusicProvider, MusicProviderError } from '../ports'
+import { catalogNames } from './airmeta-names'
 import { AIRMETA_ORIGIN, throwIfMetadataBusy } from './metadata-cloud'
 
 const str = z.string().nullable()
 const num = z.number().nullable()
-const credit = z.object({ mbid: str, name: z.string(), joinPhrase: z.string() })
+const credit = z.object({ mbid: str, name: z.string(), names: catalogNames, joinPhrase: z.string() })
 const edition = z.object({ mbid: z.string(), title: z.string(), date: str, country: str, status: str })
 const release = edition.extend({ barcode: str, formats: z.array(z.string()) })
 const images = z.object({ imageUrl: str, thumbnailUrl: str })
@@ -19,6 +20,7 @@ const detail = images.extend({
 const album = detail.extend({
   releaseGroup: z.string(),
   title: z.string(),
+  names: catalogNames,
   artist: z.string(),
   artists: z.array(credit),
   firstReleaseDate: str,
@@ -206,6 +208,7 @@ export function createAirMetaMusicDetail(
         mbid: id,
         releaseGroupMbid: value.releaseGroup,
         title: value.title,
+        names: value.names,
         artist: value.artist,
         artists: value.artists.map(({ mbid: id, ...artist }) => ({ id, ...artist })),
         firstReleaseDate: value.firstReleaseDate,

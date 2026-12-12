@@ -4,7 +4,7 @@ import type { StorageScanFileCandidate, StorageScanFileMatch } from '@shared/typ
 import { folderOf } from '../domain/scan-path'
 import type { StorageScanFileRecord } from '../ports'
 import { fileStoredObject, type StorageScanDeps } from './files'
-import { scanCandidates, sharesFolder } from './scan-candidates'
+import { scanCandidates, scanGroupKey } from './scan-candidates'
 
 export async function listUnidentifiedFiles(
   deps: StorageScanDeps,
@@ -19,7 +19,9 @@ export async function listUnidentifiedFiles(
 
 export async function scanFileCandidates(deps: StorageScanDeps, id: string): Promise<StorageScanFileCandidate[]> {
   const file = await requireUnidentified(deps, id)
-  return scanCandidates(deps, file)
+  const shelf = await bookShelf(deps, file)
+  const guess = shelf ? deps.scannedFiles.read('books', file.path, shelf.root, shelf.directories) : file.guess
+  return guess ? scanCandidates(deps, { ...file, guess }) : []
 }
 
 export async function matchScanFile(
@@ -29,25 +31,34 @@ export async function matchScanFile(
   now = Date.now(),
 ): Promise<StorageScanFileRecord> {
   const file = await requireUnidentified(deps, id)
+  const shelf = await bookShelf(deps, file)
+  const group = file.collectionType === 'books' && !shelf ? null : scanGroupKey({ ...file, ...shelf })
   if (!(await fileMatched(deps, file, match))) {
     throw new ResourceConflictError('The file cannot be filed as that match.')
   }
   if (!(await deps.unidentifiedFilesRepo.resolve(id, { status: 'matched', match, updatedAt: now }))) {
     throw new ResourceConflictError('The file was matched or skipped meanwhile.')
   }
-  if (sharesFolder(file)) {
+  if (group !== null) {
     const folder = await deps.unidentifiedFilesRepo.inFolder({
       storageId: file.storageId,
       collectionType: file.collectionType,
       folder: folderOf(file.path),
     })
     for (const sibling of folder) {
-      if (sibling.id === file.id || !sharesFolder(sibling)) continue
+      if (sibling.id === file.id || scanGroupKey({ ...sibling, ...shelf }) !== group) continue
       const filed = await fileMatched(deps, sibling, match).catch(() => null)
       if (filed) await deps.unidentifiedFilesRepo.resolve(sibling.id, { status: 'matched', match, updatedAt: now })
     }
   }
   return { ...file, status: 'matched', match, updatedAt: now }
+}
+
+async function bookShelf(deps: StorageScanDeps, file: StorageScanFileRecord) {
+  if (file.collectionType !== 'books') return null
+  const storage = await deps.storagesRepo?.getEnabled(file.storageId)
+  if (!storage) return null
+  return { root: storage.prefix?.replace(/^\/+|\/+$/gu, '') ?? '', directories: storage.options.directories }
 }
 
 function fileMatched(deps: StorageScanDeps, file: StorageScanFileRecord, match: StorageScanFileMatch) {

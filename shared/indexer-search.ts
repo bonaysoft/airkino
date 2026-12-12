@@ -1,3 +1,4 @@
+import { normalizeTitle } from './media-names'
 import { releaseCoversSeason, seasonSearchToken } from './release-season'
 import type { DownloadSearchTarget, TorrentFull } from './types/acquisition'
 import type { MediaKind } from './types/common'
@@ -180,13 +181,13 @@ export function uniqueStrings(values: Array<string | null | undefined>): string[
 }
 
 export function normalizeReleaseText(value: string): string {
-  return value
-    .normalize('NFKD')
-    .toLowerCase()
-    .replace(/['']/g, '')
-    .replace(/[^a-z0-9\u4e00-\u9fff]+/g, ' ')
-    .trim()
-    .replace(/\s+/g, ' ')
+  return normalizeTitle(
+    value
+      .normalize('NFKD')
+      .toLowerCase()
+      .replace(/['']/g, '')
+      .replace(/[^a-z0-9\u4e00-\u9fff]+/g, ' '),
+  )
 }
 
 function buildResourceQueries(input: ResourceDownloadSearchInput): string[] {

@@ -3,6 +3,7 @@ import type {
   BookDetails,
   BookEditionSummary,
   CalendarRange,
+  CatalogName,
   MediaChartPage,
   MediaCollection,
   MediaDetails,
@@ -339,7 +340,8 @@ export interface BookListItem {
   doubanIds?: string[]
   title: string
   localizedTitle: string | null
-  authors?: { id: string | null; name: string | null; doubanId?: string | null }[]
+  names?: CatalogName[]
+  authors?: { id: string | null; name: string | null; doubanId?: string | null; names?: CatalogName[] }[]
   languages?: string[]
   firstPublishYear: number | null
   coverUrl: string | null

@@ -49,6 +49,7 @@ describe('book files', () => {
       ),
     ).toBe(true)
 
+    expect(bookFileNamesItsFolders('Ebooks/刘慈欣/三体/三體.epub', 'ebook')).toBe(true)
     const ebooks = 'Ebooks/余华/活着 (2012)'
     expect(bookFileNamesItsFolders(`${ebooks}/Dungeon Crawler Carl by Matt Dinniman.epub`, 'ebook')).toBe(false)
     expect(bookFileNamesItsFolders(`${ebooks}/活着.epub`, 'ebook')).toBe(true)

@@ -1,7 +1,7 @@
+import { normalizeTitle } from '@shared/media-names'
 import type { BookFormat } from '@shared/types/library'
 import type { StorageDirectories } from '@shared/types/storage'
 import { readTrackPosition, readTrackTitle } from './music-file'
-import { normalizeTitle } from './scan-match'
 import { extensionOf, fileNameOf, foldersBelow, isInsideDirectory, readNamedTitle, stemOf } from './scan-path'
 
 const EBOOK_EXTENSIONS = new Set(['epub', 'pdf', 'mobi', 'azw3', 'azw', 'fb2', 'fbz', 'djvu', 'cbz'])

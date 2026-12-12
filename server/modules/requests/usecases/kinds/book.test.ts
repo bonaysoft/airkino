@@ -22,6 +22,7 @@ vi.mock('@server/modules/metadata/usecases/books', () => ({
     description: null,
     subjects: [],
     aliases: [],
+    names: [{ value: '沙丘' }],
   })),
 }))
 
@@ -100,7 +101,7 @@ describe('book requests [spec: books/get-whole]', () => {
         target: expect.objectContaining({
           kind: 'book',
           bookFormat: 'audiobook',
-          subject: expect.objectContaining({ titles: ['Dune'] }),
+          subject: expect.objectContaining({ titles: ['Dune', '沙丘'] }),
         }),
       }),
     )

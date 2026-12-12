@@ -6,6 +6,7 @@ export {
   type ScheduledTitle,
 } from './domain/calendar'
 export { patchStringMap } from './domain/connection-patch'
+export { creditNames } from './domain/credit-names'
 export { matchSourceSong } from './domain/music-match'
 export { resetMetadataCloudListings } from './gateways/metadata-cloud'
 export { metadataRoutes } from './http/sources'

@@ -7,6 +7,7 @@ import { createMemoryJobQueue, createMemoryJobsRepo } from '@server/modules/plat
 import { JOB_LEASE_MS } from '@server/modules/platform/usecases/jobs'
 import type { StorageGateway, StorageRecord, StoredFilePage } from '@server/modules/storage'
 import type { Deps } from '@server/modules/views/usecases/deps'
+import { bookWork } from '@server/test-support/composed-books'
 import { testMediaKinds } from '@server/test-support/media-kinds'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type {
@@ -131,7 +132,7 @@ async function depsWith(
     unidentifiedFilesRepo: scanFiles.repo,
     mediaKinds: { ...testMediaKinds, library: [{ ...testMediaKinds.video.library, locate }] },
   } as unknown as Deps
-  return { deps, jobsRepo, jobQueue, scanFiles, listFiles, inbox: inbox.inboxRepo }
+  return { deps, jobsRepo, jobQueue, scanFiles, listFiles, inbox: inbox.inboxRepo, storage }
 }
 
 const file = (key: string) => ({ key, name: key.split('/').pop() as string, sizeBytes: 10 })
@@ -840,6 +841,94 @@ describe('storage scans', () => {
     known = true
     await scanOnce()
     expect(scanFiles.rows.size).toBe(0)
+  })
+
+  it('files a numeric title by its author even when searching the author alone finds a biography [spec: library/scan-music-and-books]', async () => {
+    const { deps, scanFiles } = await depsWith([{ files: [file('Books/George Orwell - 1984.epub')], cursor: null }])
+    const read = vi.fn(async (_kind: string, _path: string, params: URLSearchParams) => {
+      const items =
+        params.get('q') === '1984 George Orwell'
+          ? [
+              bookWork({
+                work: 'OL2W',
+                title: '1984',
+                authors: [{ id: null, name: 'George Orwell' }],
+                firstPublishYear: 1949,
+              }),
+            ]
+          : [bookWork({ work: 'OL1W', title: 'George Orwell' })]
+      return { items, pagination: { page: 1, pageSize: 10, total: items.length, totalPages: 1 } }
+    })
+    Object.assign(deps, { scannedFiles: realScannedFiles, mediaKinds: testMediaKinds, composedBooks: { read } })
+    deps.libraryCatalog.knows = async () => true
+    const scan = await createStorageScan(deps, { storageId: 'storage-1', requestedByUserId: 'admin-1' })
+    await processStorageScan(deps, scan.id)
+    expect(vi.mocked(deps.libraryCatalog.file).mock.calls.map(([placement]) => placement.items[0]?.key)).toMatchObject([
+      { type: 'Book', externalId: 'OL2W' },
+    ])
+    expect(scanFiles.rows.size).toBe(0)
+  })
+
+  it.each([
+    ['George Orwell', '1984', 'Animal Farm'],
+    ['Frank Herbert', 'Dune', 'Dune Messiah'],
+  ])('searches and files each standalone audiobook by title and author under %s [spec: library/scan-music-and-books]', async (author, first, second) => {
+    const titles = [first, second]
+    const files = titles.map((title) => file(`vault/Spoken/${author}/${title}.m4b`))
+    const { deps, storage } = await depsWith([{ files, cursor: null }], undefined, '/vault/')
+    storage.options.directories = { audiobook: 'Spoken' }
+    const works = titles.map((title, i) =>
+      bookWork({ title, work: `OL${i + 1}W`, authors: [{ id: null, name: author }] }),
+    )
+    const read = vi.fn(async (_kind: string, _path: string, params: URLSearchParams) => {
+      const items = works.filter((work) => params.get('q') === `${work.title} ${author}`)
+      return { items, pagination: { page: 1, pageSize: 10, total: items.length, totalPages: 1 } }
+    })
+    Object.assign(deps, {
+      scannedFiles: realScannedFiles,
+      mediaKinds: testMediaKinds,
+      composedBooks: { read },
+    })
+    deps.libraryCatalog.knows = async () => true
+    const scan = await createStorageScan(deps, { storageId: storage.id, requestedByUserId: 'admin-1' })
+    await processStorageScan(deps, scan.id)
+    expect(read.mock.calls.map(([, , query]) => query.get('q'))).toEqual(titles.map((title) => `${title} ${author}`))
+    expect(
+      vi
+        .mocked(deps.libraryCatalog.file)
+        .mock.calls.map(([placement, object]) => [object.name, placement.items[0]?.key]),
+    ).toMatchObject([
+      [`${first}.m4b`, { type: 'AudioBook', externalId: 'OL1W' }],
+      [`${second}.m4b`, { type: 'AudioBook', externalId: 'OL2W' }],
+    ])
+  })
+
+  it('looks up separate books on a custom shelf and shares only chapter lookups [spec: library/scan-music-and-books]', async () => {
+    const paths = ['Dune.m4b', 'Foundation.m4b', 'Dune/01.mp3', 'Dune/02.mp3', 'Unknown.m4b']
+    const { deps, scanFiles } = await depsWith([
+      { files: paths.map((name) => file(`Media/Local/Spoken/${name}`)), cursor: null },
+    ])
+    const storage = await storageRecord('/Media/')
+    storage.options.directories = { audiobook: 'Local/Spoken' }
+    const read = vi.fn(async (_kind: string, _path: string, params: URLSearchParams) => {
+      const title = params.get('q')!
+      const items = title === 'Unknown' ? [] : [bookWork({ title, work: title === 'Dune' ? 'OL1W' : 'OL2W' })]
+      return { items, pagination: { page: 1, pageSize: 10, total: items.length, totalPages: 1 } }
+    })
+    Object.assign(deps, {
+      storagesRepo: { getEnabled: async () => storage },
+      scannedFiles: realScannedFiles,
+      mediaKinds: testMediaKinds,
+      composedBooks: { read },
+      libraryCatalog: { ...deps.libraryCatalog, knows: async () => true },
+    })
+    const scan = await createStorageScan(deps, { storageId: storage.id, requestedByUserId: 'admin-1' })
+    await processStorageScan(deps, scan.id)
+    expect(read.mock.calls.map(([, , query]) => query.get('q'))).toEqual(['Dune', 'Foundation', 'Dune', 'Unknown'])
+    expect(vi.mocked(deps.libraryCatalog.file).mock.calls.map(([placement]) => placement.items[0]?.key)).toMatchObject(
+      ['OL1W', 'OL2W', 'OL1W', 'OL1W'].map((externalId) => ({ type: 'AudioBook', externalId })),
+    )
+    expect(scanFiles.rows.get('Media/Local/Spoken/Unknown.m4b')).toMatchObject({ guessed: false })
   })
 
   it('classifies and files films, series, albums, ebooks and audiobooks in one pass under the storage prefix [spec: library/scan-music-and-books]', async () => {

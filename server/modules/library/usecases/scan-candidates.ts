@@ -9,9 +9,10 @@ import {
   resolveSourceTarget,
 } from '@server/modules/metadata'
 import type { StorageScanCollectionType, StorageScanFileCandidate, StorageScanFileGuess } from '@shared/types/library'
-import { readIsbn } from '@tftt/airfin-core'
-import { scannedBookFormat } from '../domain/book-file'
+import type { StorageDirectories } from '@shared/types/storage'
+import { audiobookGroupKey, readIsbn } from '@tftt/airfin-core'
 import { folderOf } from '../domain/scan-path'
+import type { ScanGuess } from '../ports'
 import type { LibraryKindDeps, ScanMemo } from './kinds/kind'
 import { rankScanAlbums, rankScanBooks } from './named-scan-candidates'
 import { rankScanCandidates } from './video-scan-candidates'
@@ -21,7 +22,9 @@ const SEARCH_SIZE = 10
 export interface ScannedFile {
   collectionType: StorageScanCollectionType
   path: string
-  guess: StorageScanFileGuess
+  guess: ScanGuess
+  root?: string
+  directories?: StorageDirectories | null
 }
 
 export function scanCandidates(
@@ -68,14 +71,20 @@ export async function prefetchCandidates(
   }
 }
 
-export function sharesFolder(file: Pick<ScannedFile, 'collectionType' | 'path'>): boolean {
-  return (
-    file.collectionType === 'music' || (file.collectionType === 'books' && scannedBookFormat(file.path) === 'audiobook')
-  )
+export function scanGroupKey({
+  collectionType,
+  path,
+  root = '',
+  directories,
+}: Omit<ScannedFile, 'guess'>): string | null {
+  if (collectionType === 'music') return `music:${folderOf(path)}/`
+  if (collectionType !== 'books') return null
+  const folder = audiobookGroupKey(path, root, directories)
+  return folder === null ? null : JSON.stringify([folder, readIsbn(path)])
 }
 
-function candidatesKey(file: Pick<ScannedFile, 'collectionType' | 'path'>): string {
-  return `${file.collectionType}:${sharesFolder(file) ? `${folderOf(file.path)}/` : file.path}`
+function candidatesKey(file: ScannedFile): string {
+  return scanGroupKey(file) ?? `${file.collectionType}:${file.path}`
 }
 
 function albumFolders(files: readonly ScannedFile[], memo: ScanMemo): { key: string; file: ScannedFile }[] {
@@ -127,7 +136,7 @@ async function albumCandidates(deps: LibraryKindDeps, guess: StorageScanFileGues
 async function bookCandidates(
   deps: LibraryKindDeps,
   path: string,
-  guess: StorageScanFileGuess,
+  guess: ScanGuess,
 ): Promise<StorageScanFileCandidate[]> {
   const isbn = readIsbn(path)
   if (isbn) {
@@ -138,11 +147,22 @@ async function bookCandidates(
     if (book && !book.degraded) {
       const { mediaKey, title, authors, languages, firstPublishYear, coverUrl, isbnCandidates, aliases } = book
       const found = { mediaKey, title, authors, languages, firstPublishYear, coverUrl, isbnCandidates, aliases }
-      return [{ kind: 'book', book: { ...found, editionKeys: [] }, reason: 'isbn', best: true }]
+      return [
+        {
+          kind: 'book',
+          book: { ...found, names: book.names, authorRefs: book.authorRefs, editionKeys: [] },
+          reason: 'isbn',
+          best: true,
+        },
+      ]
     }
   }
   if (!guess.title.trim()) return []
   const search = (q: string) => readBookPage(deps, 'works', 1, SEARCH_SIZE, { q })
+  if (guess.yearMayBeTitle) {
+    const [direct, numeric] = await Promise.all([search(guess.title), search(`${guess.year} ${guess.title}`)])
+    return rankScanBooks(guess, [...direct.results, ...numeric.results])
+  }
   let { results } = await search([guess.title, guess.creator].filter(Boolean).join(' '))
   if (results.length === 0 && guess.creator) results = (await search(guess.title)).results
   return rankScanBooks(guess, results)

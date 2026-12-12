@@ -1,5 +1,5 @@
 import { isAlbumKey, type MusicLibraryKind } from '@server/modules/library'
-import { readMusicAlbum } from '@server/modules/metadata'
+import { creditNames, readMusicAlbum } from '@server/modules/metadata'
 import { resolveStorageDirectories } from '@shared/download-metadata'
 import type { ReleaseSubject } from '@shared/fulfilment-rules'
 import { uniqueStrings } from '@shared/indexer-search'
@@ -43,8 +43,12 @@ export function createMusicAcquisitionKind(library: MusicLibraryKind): Acquisiti
       const album = await readMusicAlbum(deps, work.mediaKey)
       const query = [album.artist, album.title].filter(Boolean).join(' ')
       const subject: ReleaseSubject = {
-        titles: uniqueStrings([album.title, ...album.aliases.map((alias) => alias.name)]),
-        creators: uniqueStrings([album.artist, ...album.artists.map((credit) => credit.name)]),
+        titles: uniqueStrings([
+          album.title,
+          ...(album.names ?? []).map(({ value }) => value),
+          ...album.aliases.map((alias) => alias.name),
+        ]),
+        creators: uniqueStrings([album.artist, ...creditNames(album.artists)]),
         year: album.releaseYear,
         imdbId: null,
         tmdbId: null,

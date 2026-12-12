@@ -2,12 +2,14 @@ import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/err
 import { createMemoryUserSettings } from '@server/modules/identity/testing'
 import { createMemorySiteSettings } from '@server/modules/platform'
 import type { Deps } from '@server/modules/views/usecases/deps'
+import { bookWork } from '@server/test-support/composed-books'
 import { testMediaKinds } from '@server/test-support/media-kinds'
 import { buildMusicBrainzMediaKey } from '@shared/media-key'
 import type { MediaSearchItem } from '@shared/types/metadata'
 import { describe, expect, it, vi } from 'vitest'
 import { episodeKey, movieKey, PROVIDERS, seriesKey } from '../domain/item-keys'
 import type { FilePlacement, StorageScanFileRecord, StoredObject, UnidentifiedFilesRepo } from '../ports'
+import { scannedFiles } from '../repos/scanned-files'
 import { listUnidentifiedFiles, matchScanFile, scanFileCandidates, skipScanFile } from './scan-matches'
 
 function scanFile(overrides: Partial<StorageScanFileRecord> = {}): StorageScanFileRecord {
@@ -304,6 +306,117 @@ describe('scan matches', () => {
       expect.objectContaining({ kind: 'book', book: expect.objectContaining({ title: '沙丘' }), best: true }),
       expect.objectContaining({ kind: 'book', best: false }),
     ])
+  })
+
+  it('reopens both readings of a dashed year without recommending a title alone [spec: library/scan-music-and-books]', async () => {
+    const { deps } = fakeDeps([
+      scanFile({ id: 'orwell', path: 'Books/George Orwell - 1984.epub', collectionType: 'books' }),
+      scanFile({ id: 'dune', path: 'Books/Dune - 1965.epub', collectionType: 'books' }),
+      scanFile({ id: 'dated', path: 'Books/1984 - George Orwell (1949).epub', collectionType: 'books' }),
+    ])
+    const biography = bookWork({ work: 'OL1W', title: 'George Orwell', firstPublishYear: null })
+    const other = bookWork({ work: 'OL2W', title: '1984' })
+    const orwell = [{ id: null, name: 'George Orwell' }]
+    const wrongTitle = bookWork({ work: 'OL3W', title: 'Animal Farm', authors: orwell })
+    const novel = bookWork({ work: 'OL4W', title: '1984', authors: orwell, firstPublishYear: 1949 })
+    const dune = bookWork({ work: 'OL5W' })
+    const pages = new Map([
+      ['George Orwell', [biography]],
+      ['1984 George Orwell', [biography, other, wrongTitle]],
+      ['1965 Dune', [other]],
+      ['Dune', [dune]],
+    ])
+    const read = vi.fn(async (_kind: string, _path: string, params: URLSearchParams) => {
+      const items = pages.get(params.get('q')!) ?? []
+      return { items, pagination: { page: 1, pageSize: 10, total: items.length, totalPages: 1 } }
+    })
+    Object.assign(deps, {
+      scannedFiles,
+      storagesRepo: { getEnabled: async () => ({ prefix: null, options: {} }) },
+      composedBooks: { read },
+    })
+    expect(await scanFileCandidates(deps, 'orwell')).toMatchObject([
+      { book: { title: 'George Orwell' }, best: false, reason: 'search' },
+      { book: { title: '1984' }, best: false },
+      { book: { title: 'Animal Farm' }, best: false },
+    ])
+    expect(await scanFileCandidates(deps, 'dune')).toMatchObject([
+      { book: { title: 'Dune' }, best: true, reason: 'title_and_year' },
+      { best: false },
+    ])
+    pages.set('1984 George Orwell', [novel])
+    expect(await scanFileCandidates(deps, 'orwell')).toMatchObject([
+      { book: { title: '1984' }, best: true, reason: 'title_and_creator' },
+      { book: { title: 'George Orwell' }, best: false },
+    ])
+    read.mockClear()
+    expect(await scanFileCandidates(deps, 'dated')).toMatchObject([
+      { book: { title: '1984' }, best: true, reason: 'title_and_creator' },
+    ])
+    expect(read.mock.calls.map(([, , query]) => query.get('q'))).toEqual(['1984 George Orwell'])
+  })
+
+  it.each([
+    'Books/George Orwell by Jane Austen.epub',
+    'Audiobooks/Jane Austen/George Orwell/01.mp3',
+  ])('keeps the author fixed in %s when reopening candidates [spec: library/scan-music-and-books]', async (path) => {
+    const { deps } = fakeDeps([scanFile({ path, collectionType: 'books' })])
+    const reversed = bookWork({ title: 'Jane Austen', authors: [{ id: null, name: 'George Orwell' }] })
+    Object.assign(deps, {
+      scannedFiles,
+      storagesRepo: { getEnabled: async () => ({ prefix: null, options: {} }) },
+      composedBooks: {
+        read: async () => ({ items: [reversed], pagination: { page: 1, pageSize: 10, total: 1, totalPages: 1 } }),
+      },
+    })
+    expect(await scanFileCandidates(deps, 'file-1')).toMatchObject([{ best: false, reason: 'search' }])
+  })
+
+  it('respects an explicit author when reopening book candidates [spec: library/scan-music-and-books]', async () => {
+    const files = ['Frank Herbert - Dune.epub', 'Frank Herbert by Dune.epub'].map((name, i) =>
+      scanFile({ id: String(i), path: `Books/${name}`, collectionType: 'books' }),
+    )
+    const { deps } = fakeDeps(files)
+    Object.assign(deps, {
+      scannedFiles,
+      storagesRepo: { getEnabled: async () => ({ prefix: null, options: {} }) },
+      composedBooks: {
+        read: async () => ({ items: [bookWork()], pagination: { page: 1, pageSize: 10, total: 1, totalPages: 1 } }),
+      },
+    })
+    expect(await scanFileCandidates(deps, '0')).toMatchObject([{ best: true, reason: 'title_and_creator' }])
+    expect(await scanFileCandidates(deps, '1')).toMatchObject([{ best: false, reason: 'search' }])
+  })
+
+  it.each([
+    ['Audiobooks', ['Dune.m4b', 'Foundation.m4b'], ['matched', 'unidentified']],
+    ['Local/Spoken', ['Dune.m4b', 'Foundation.m4b'], ['matched', 'unidentified']],
+    ['Local/Spoken/Frank Herbert', ['Dune.m4b', 'Dune Messiah.m4b'], ['matched', 'unidentified']],
+    ['Local/Spoken/Frank Herbert/Dune', ['01.mp3', '02.mp3'], ['matched', 'matched']],
+    ['Local/Spoken/Dune', ['01.mp3', '02.mp3', 'Dune.epub'], ['matched', 'matched', 'unidentified']],
+    [
+      'Audiobooks/Dune',
+      ['01 [9780441013593].mp3', '02 [9780441013593].mp3', '03 [9780140328721].mp3'],
+      ['matched', 'matched', 'unidentified'],
+    ],
+  ] as const)('matches only parts of the same audiobook in %s [spec: library/match-folder]', async (folder, names, statuses) => {
+    const { deps, rows, catalog } = fakeDeps(
+      names.map((name, i) => {
+        const path = `Media/${folder}/${name}`
+        return scanFile({ id: String(i), name, path, objectKey: path, collectionType: 'books' })
+      }),
+    )
+    Object.assign(deps, {
+      storagesRepo: {
+        getEnabled: async () => ({ prefix: '/Media/', options: { directories: { audiobook: 'Local/Spoken' } } }),
+      },
+    })
+    catalog.knows.mockResolvedValue(true)
+    await matchScanFile(deps, '0', { kind: 'book', mediaKey: 'openlibrary:work:OL893415W' })
+    expect([...rows.values()].map(({ status }) => status)).toEqual(statuses)
+    expect(catalog.file.mock.calls.map(([, object]) => object.name)).toEqual(
+      names.filter((_, i) => statuses[i] === 'matched'),
+    )
   })
 
   it('files a book file as the book it was matched to [spec: library/match-folder]', async () => {

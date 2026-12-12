@@ -1,5 +1,5 @@
 import type { DownloadRecord } from '@server/modules/acquisition'
-import { askOnce, readMusicAlbum, readMusicRecording } from '@server/modules/metadata'
+import { askOnce, creditNames, readMusicAlbum, readMusicRecording } from '@server/modules/metadata'
 import { buildMusicBrainzMediaKey, parseMusicBrainzMediaKey } from '@shared/media-key'
 import type { FulfilmentMessage } from '@shared/types/requests'
 import { ACTIVE_DOWNLOAD } from './kinds/fetch'
@@ -37,7 +37,7 @@ async function wantedSong(deps: Deps, recordingMbid: string): Promise<WantedSong
     recordingMbid,
     albumKey: recording.album.mediaKey,
     title: recording.title,
-    artists: recording.artists.map(({ name }) => name),
+    artists: creditNames(recording.artists),
     lengthMs: recording.durationMs,
     disambiguation: recording.disambiguation ?? null,
   }
@@ -52,7 +52,7 @@ export async function fulfilAlbumFromSources(run: FulfilmentRun): Promise<Fulfil
   const album = await askOnce(() => readMusicAlbum(deps, request.mediaKey))
   if (!album) return later(run)
   const albumKey = buildMusicBrainzMediaKey('release-group', album.releaseGroupMbid)
-  const albumArtists = album.artists.map((artist) => artist.name)
+  const albumArtists = creditNames(album.artists)
   const songs: WantedSong[] = album.media.flatMap((medium) =>
     medium.tracks.flatMap((track) =>
       track.recordingMbid

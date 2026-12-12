@@ -1,18 +1,25 @@
 import { buildMediaKey, parseMediaKey } from '@shared/media-key'
 import { z } from 'zod'
 import { type BookProvider, BookProviderError, type ComposedBookResponses, type ComposedBooks } from '../ports'
+import { catalogNames } from './airmeta-names'
 import { AIRMETA_ORIGIN, throwIfMetadataBusy } from './metadata-cloud'
 
 const nullableText = z.string().nullable()
 const nullableNumber = z.number().nullable()
 const strings = z.array(z.string())
-const author = z.object({ id: nullableText, name: nullableText, doubanId: nullableText.optional() })
+const author = z.object({
+  id: nullableText,
+  name: nullableText,
+  names: catalogNames,
+  doubanId: nullableText.optional(),
+})
 const listItem = z.object({
   work: nullableText,
   doubanId: nullableText.optional(),
   doubanIds: strings.optional(),
   title: z.string(),
   localizedTitle: nullableText,
+  names: catalogNames,
   authors: z.array(author).optional(),
   languages: strings.optional(),
   firstPublishYear: nullableNumber,
@@ -78,7 +85,8 @@ const editionDetails = z.object({
   title: z.string(),
   subtitle: nullableText,
   description: nullableText,
-  authors: z.array(z.object({ id: z.string(), name: z.string() })),
+  names: catalogNames,
+  authors: z.array(z.object({ id: z.string(), name: z.string(), names: catalogNames })),
   subjects: strings,
   firstPublishYear: nullableNumber,
   coverUrl: nullableText,
@@ -148,6 +156,7 @@ export function createAirMetaBooks(
       return {
         mediaKey,
         title: book.title,
+        names: book.names,
         subtitle: book.subtitle,
         authors: book.authors.map(({ name }) => name),
         authorRefs: book.authors,

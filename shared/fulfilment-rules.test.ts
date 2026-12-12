@@ -208,6 +208,7 @@ describe('fulfilment rules [spec: indexing/rules-pick]', () => {
       tmdbId: null,
     }
     const music = { kind: 'music' as const, subject: album }
+    expect(judgeRelease(DEFAULT_FULFILMENT_RULES, music, release('周杰伦 - 依然范特西 [FLAC]')).accepted).toBe(true)
     expect(judgeRelease(DEFAULT_FULFILMENT_RULES, music, release('周杰倫 - 依然范特西 (2006) [FLAC]')).accepted).toBe(
       true,
     )

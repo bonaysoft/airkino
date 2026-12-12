@@ -13,6 +13,7 @@ import type {
 } from '@shared/types/library'
 import type { BookAuthorRef, CalendarMovieRelease, SubtitleSourceId } from '@shared/types/metadata'
 import type { StorageDirectories, StorageScanFileMedia } from '@shared/types/storage'
+import type { Guess } from '@tftt/airfin-core'
 import type { CatalogItemType, CatalogKey, ExternalId } from './domain/item-keys'
 import type { AlbumTrack } from './domain/music-file'
 import type { SubtitleCandidateInfo } from './domain/subtitle-search'
@@ -273,6 +274,7 @@ export interface LibraryUsage {
 }
 
 export type ScannedFileKind = StorageScanCollectionType | 'subtitle' | 'other'
+export type ScanGuess = StorageScanFileGuess & Omit<Guess, 'season' | 'episode'>
 
 export interface ScannedFiles {
   classify(path: string, root?: string, directories?: StorageDirectories | null): ScannedFileKind
@@ -281,7 +283,7 @@ export interface ScannedFiles {
     path: string,
     root: string,
     directories?: StorageDirectories | null,
-  ): StorageScanFileGuess | null
+  ): ScanGuess | null
 }
 
 export interface LibraryVideoItems {

@@ -40,8 +40,12 @@ describe('scan candidate projection [spec: library/scan-music-and-books]', () =>
         id: 'mayday',
         title: ' Display title ',
         names: [
+          { value: '後青春期的詩', primary: false },
           { value: '後青春期的詩', primary: true },
+          { value: '後青春期的詩', primary: true, locale: 'zh-TW' },
           { value: '后青春期的诗', locale: 'zh-CN', primary: false },
+          { value: '后青春期的诗' },
+          { value: 'Display title', primary: true },
         ],
         artist: '五月天 feat. Guest',
         artists: ['五月天', 'Guest', ' '],
@@ -137,8 +141,8 @@ describe('scan candidate projection [spec: library/scan-music-and-books]', () =>
     expect(coreRank).toHaveBeenCalledExactlyOnceWith(parsed, [
       {
         id: book.mediaKey,
-        title: 'Dune',
-        localizedTitle: '沙丘',
+        title: '沙丘',
+        names: [{ value: 'Dune' }],
         authors: ['Frank Herbert', 'Brian Herbert'],
         firstPublishYear: 1965,
       },

@@ -37,12 +37,13 @@ const doubanKey = (id: string) => buildMediaKey({ provider: 'doubanbook', resour
 function card(item: BookListItem, mediaKey: string): BookSearchItem {
   const title = item.title.trim()
   const localizedTitle = item.localizedTitle?.trim()
-  const authorRefs = (item.authors ?? []).flatMap(({ name, id, doubanId }) =>
-    name ? [{ name, id: id ?? (doubanId ? `douban-${doubanId}` : null) }] : [],
+  const authorRefs = (item.authors ?? []).flatMap(({ name, names, id, doubanId }) =>
+    name ? [{ name, names, id: id ?? (doubanId ? `douban-${doubanId}` : null) }] : [],
   )
   return {
     mediaKey,
     title: localizedTitle || title,
+    names: item.names,
     authors: authorRefs.map(({ name }) => name),
     authorRefs,
     languages: item.languages ?? [],

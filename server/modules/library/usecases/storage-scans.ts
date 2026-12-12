@@ -229,7 +229,7 @@ async function recordUnidentifiedFile(
 ): Promise<boolean> {
   const guess = deps.scannedFiles.read(collectionType, file.key, root, directories)
   if (!guess) return false
-  const guessed = await hasLikelyMatch(deps, memo, { collectionType, path: file.key, guess })
+  const guessed = await hasLikelyMatch(deps, memo, { collectionType, path: file.key, guess, root, directories })
   return deps.unidentifiedFilesRepo.record({
     id: generateUuidV7(now),
     scanId,

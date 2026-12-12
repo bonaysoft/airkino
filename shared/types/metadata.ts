@@ -30,6 +30,7 @@ export interface BookEditionSummary {
 }
 
 export interface BookSearchItem {
+  names?: CatalogName[]
   held?: boolean
   isbnCount?: number
   mediaKey: string
@@ -45,6 +46,7 @@ export interface BookSearchItem {
 }
 
 export interface BookAuthorRef {
+  names?: CatalogName[]
   name: string
   id: string | null
 }
@@ -127,6 +129,7 @@ export interface MediaChartPage extends MediaDiscoverPage {
 }
 
 export interface MusicArtistCredit {
+  names?: CatalogName[]
   id: string | null
   name: string
   joinPhrase: string
@@ -146,7 +149,7 @@ export interface MusicAlbumSearchItem {
   mbid: string
   releaseGroupMbid: string
   title: string
-  names?: MusicAlbumName[]
+  names?: CatalogName[]
   artist: string | null
   artists: MusicArtistCredit[]
   firstReleaseDate: string | null
@@ -160,7 +163,7 @@ export interface MusicAlbumSearchItem {
   scoreLabel?: string | null
 }
 
-export interface MusicAlbumName {
+export interface CatalogName {
   value: string
   locale?: string | null
   primary?: boolean | null
