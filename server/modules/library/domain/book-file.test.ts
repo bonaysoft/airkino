@@ -34,11 +34,13 @@ describe('book files', () => {
   it('requires a chapter marker or an unqualified part number [spec: books/file-names-the-book]', () => {
     for (const name of [
       'Disc 01 of 11.mp3',
-      '第12章 红岸之一.mp3',
-      '第十二章 红岸之一.mp3',
+      '第12章.mp3',
+      '第十二章.mp3',
       '01.mp3',
       '01 - Chapter 1.mp3',
       'Chapter 02.mp3',
+      'Chapter 02 of 03.mp3',
+      '０２ - Chapter ２.mp3',
       '01 [9780441013593].mp3',
     ]) {
       expect(isBookChapter(name)).toBe(true)
@@ -48,6 +50,14 @@ describe('book files', () => {
       '1984.m4b',
       '01 - Emma.mp3',
       '01 - Chapter 2.mp3',
+      '00.mp3',
+      'Chapter 3 of 2.mp3',
+      'Chapter 2 of 3 - The Test.mp3',
+      '02 - Ch. 02: Emma.mp3',
+      'Chapter 02 Dune Messiah.mp3',
+      '第十二章 - 其他作者 - 其他作品.mp3',
+      '第十二章 沙丘救世主.mp3',
+      '第12章活着.mp3',
       'Chapter 1 -- Other Author -- Emma.mp3',
       '01 - Another Author -- Emma.mp3',
       'Atomic Habits.mp3',

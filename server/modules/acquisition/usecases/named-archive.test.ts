@@ -68,6 +68,10 @@ describe('music and book archive paths', () => {
       ),
     ).toEqual([])
     expect(paths({ ...album, releaseTitle: 'Unknown' }, '01 Airbag.mp3')).toEqual([])
+    for (const version of ['Live', 'Remix', 'Acoustic']) {
+      const releaseTitle = `Radiohead - OK Computer (${version}) [FLAC]`
+      expect(paths({ ...album, releaseTitle }, 'Radiohead/OK Computer/01 Airbag.flac')).toEqual([])
+    }
   })
 
   it('rejects two sources for one recording, chapter or book instead of inventing extra parts', () => {
@@ -96,7 +100,22 @@ describe('music and book archive paths', () => {
     expect(paths(book, '01.mp3', '03.mp3')).toEqual([])
     expect(paths(book, 'Disc 01 of 2.mp3', 'Disc 02 of 3.mp3')).toEqual([])
     expect(paths(book, 'Chapter 01 of 03.mp3', 'Chapter 2.mp3')).toEqual([])
+    expect(paths(book, '02 - Chapter 2 of 2 - Emma.mp3', 'Chapter 1.mp3')).toEqual([])
+    expect(paths(book, 'Chapter 1 of 1.mp3', 'Jane Austen/Pride and Prejudice/Disc 2 of 3: Emma.mp3')).toEqual([])
     expect(paths(book, 'Chapter 02.mp3')).toEqual([])
+  })
+
+  it('keeps complete chapter sets independent of totals declared for other books', () => {
+    const group = 'Library/Spoken/Jane Austen/Pride and Prejudice (1813)'
+    expect(
+      paths(
+        book,
+        'Jane Austen/Emma/Chapter 02 of 13 - The Test.mp3',
+        'Austen, Jane -- Emma -- Disc 03 of 13.mp3',
+        '简·奥斯汀/傲慢与偏见/第１章.mp3',
+        'Chapter 02 of 02.mp3',
+      ),
+    ).toEqual([`${group}/Chapter 01.mp3`, `${group}/Chapter 02.mp3`])
   })
 
   it('keeps slashes in titles and credits within a single path segment', () => {

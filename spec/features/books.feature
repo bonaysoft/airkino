@@ -107,6 +107,8 @@ Feature: Books
     When the download holds files named after another book, such as the discs of three novels in one release
     Then only the files that name that book are filed with it, and the others are left out
     And a numbered part needs evidence that the containing release or folder identifies that book
+    And a chapter number cannot override a conflicting book or author in the file name
+    And a gap, a duplicate chapter or a missing part of a declared total stops the whole chapter upload
     And without reliable book metadata the upload stops before creating a file on the drive
 
   @books/discover-rails-and-grid @web

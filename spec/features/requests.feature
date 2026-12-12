@@ -74,14 +74,14 @@ Feature: Requests
     Given an album or a book someone asked for
     When the indexers answer with releases of other works and with one of the work itself
     Then only the release of the work itself is taken
-    And a collection of different books does not qualify merely because it mentions the requested title
+    And a sequel or collection does not qualify merely because it mentions the requested title
     And a source rejected for containing the wrong files is not automatically chosen again for that request
     And when none of them is of that work, the request waits as it does when nothing acceptable was found
 
   @requests/release-not-another-version @unit
-  Scenario: An album is not filled from an instrumental or karaoke release of it
+  Scenario: An album request requires the requested version
     Given an album someone asked for
-    When the indexers answer with an instrumental or a karaoke release of that album
+    When the indexers offer an instrumental, karaoke, live, remix or acoustic version of that album
     Then it is refused as another version, and the request waits for the album itself
     And asking for the instrumental edition itself is fulfilled from such a release
 

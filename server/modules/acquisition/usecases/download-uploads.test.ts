@@ -649,6 +649,15 @@ describe('download upload usecases', () => {
     expect(storageGateway.createMultipartUpload).toHaveBeenCalledOnce()
   })
 
+  it('opens no upload when an ambiguous chapter declares an incomplete book [spec: books/file-names-the-book]', async () => {
+    getBook.mockResolvedValue(book)
+    const { deps, storageGateway } = await bookDownload('media:audiobook')
+    await expect(manifest(deps, 'Chapter 1.mp3', 'Chapter 2 of 3 - The Test.mp3')).rejects.toBeInstanceOf(
+      NoMatchingFilesError,
+    )
+    expect(storageGateway.createMultipartUpload).not.toHaveBeenCalled()
+  })
+
   it('returns the session another request opened for the same file at the same moment', async () => {
     const { deps, storageGateway } = await createUploadDeps()
     const repo = deps.downloadUploadsRepo as NonNullable<Deps['downloadUploadsRepo']>

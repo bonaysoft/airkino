@@ -36,17 +36,17 @@ export function isBookChapter(fileName: string): boolean {
     .normalize('NFKC')
     .replace(/\s*\[(?:ISBN[\s:-]*)?[\dX-]{10,17}\]$/iu, '')
     .trim()
-  if (/^\d{1,3}$|^0\d{3}$/u.test(stem)) return true
+  if (/^\d{1,3}$|^0\d{3}$/u.test(stem)) return Number(stem) > 0
   const numbered = stem.match(/^(\d{1,4})[\s._–—-]+(.+)$/u)
   const label = numbered?.[2] ?? stem
-  const explicit = label.match(/^(?:(?:track|disc|disk|cd|part|pt|chapter|ch)[\s._-]*|第)(\d+)/iu)
-  if (numbered && explicit && Number(numbered[1]) !== Number(explicit[1])) return false
-  if (/\s+--\s+/u.test(label)) return false
-  return (
-    /^(?:track|disc|disk|cd|part|pt)[\s._-]*\d{1,4}(?:\s+of\s+\d{1,4})?$/iu.test(label) ||
-    /^(?:chapter|ch)[\s._-]*\d{1,4}(?=$|[\s._:–—-])/iu.test(label) ||
-    /^第[\d零〇一二三四五六七八九十百千两兩]+[章節节回集]/u.test(label)
-  )
+  const chapter =
+    label.match(/^(?:track|disc|disk|cd|part|pt|chapter|ch)[\s._-]*(\d{1,4})(?:\s+of\s+(\d{1,4}))?$/iu) ??
+    label.match(/^第(\d{1,4}|[零〇一二三四五六七八九十百千两兩]+)[章節节回集]$/u)
+  if (!chapter) return false
+  const number = Number(chapter[1])
+  if (Number.isNaN(number)) return !numbered
+  if (numbered && Number(numbered[1]) !== number) return false
+  return number > 0 && (!chapter[2] || number <= Number(chapter[2]))
 }
 
 export function readPartNumber(path: string): number | null {

@@ -46,6 +46,10 @@ interface Destination {
   total?: number
 }
 
+interface ChapterDeclaration {
+  total: number
+}
+
 export type ArchiveSubject = GeneralSubject | Album | Book
 
 export function planDownloadArchive(
@@ -64,13 +68,14 @@ export function planDownloadArchive(
   for (const file of candidates) {
     const target = subject.kind === 'album' ? albumPath(file.path, subject, dirs) : bookPath(file.path, subject, dirs)
     if (!target) continue
-    if (slots.has(target.slot)) return []
-    slots.add(target.slot)
-    if (typeof target.slot === 'number') lastChapter = Math.max(lastChapter, target.slot)
     if (target.total !== undefined) {
       if (declaredTotal !== undefined && declaredTotal !== target.total) return []
       declaredTotal = target.total
     }
+    if (!('slot' in target)) continue
+    if (slots.has(target.slot)) return []
+    slots.add(target.slot)
+    if (typeof target.slot === 'number') lastChapter = Math.max(lastChapter, target.slot)
     placements.push({ ...file, sourcePath: file.path, path: target.path, fileName: baseName(target.path) })
   }
   if (slots.has('whole') && placements.length > 1) return []
@@ -114,7 +119,11 @@ function albumPath(source: string, album: Album, dirs: ResolvedStorageDirectorie
   return { path, slot: `${discNumber}/${trackNumber}` }
 }
 
-function bookPath(source: string, book: Book, dirs: ResolvedStorageDirectories): Destination | null {
+function bookPath(
+  source: string,
+  book: Book,
+  dirs: ResolvedStorageDirectories,
+): Destination | ChapterDeclaration | null {
   const ext = extensionOf(source)
   if (scannedBookFormat(source) !== book.format) return null
   const name = baseName(source)
@@ -129,10 +138,15 @@ function bookPath(source: string, book: Book, dirs: ResolvedStorageDirectories):
     path = book.format === 'ebook' ? `${shelf}/${dated(book, ` - ${author}`)}.${ext}` : `${shelf}/${dated(book)}.${ext}`
   } else {
     if (book.format !== 'audiobook') return null
-    const chapter = chapterNumber(stem, folders, book)
+    const normalized = stem.normalize('NFKC').trim()
+    const count = normalized.match(/(?<=[\d章節节回集])\s+of\s+(\d{1,4})(\D.*)?$/iu)
+    const chapter = chapterNumber(normalized.slice(0, count?.index), folders, book)
     if (!chapter) return null
-    slot = chapter.number
-    total = chapter.total
+    if (count) {
+      total = Number(count[1])
+      if (count[2]) return { total }
+    }
+    slot = chapter
     path = `${shelf}/${dated(book)}/Chapter ${pad(slot)}.${ext}`
   }
   const grouped = Boolean(audiobookGroupKey(path, '', dirs))
@@ -142,10 +156,8 @@ function bookPath(source: string, book: Book, dirs: ResolvedStorageDirectories):
 }
 
 function chapterNumber(stem: string, folders: string[], book: Book) {
-  const parts = stem.normalize('NFKC').split(/\s+(?:--?|–|—)\s+/u)
-  const label = parts.pop()!.trim()
-  const count = label.match(/\s+of\s+(\d{1,4})$/iu)
-  const bare = count ? label.slice(0, count.index) : label
+  const parts = stem.split(/\s+(?:--?|–|—)\s+/u)
+  const bare = parts.pop()!.trim()
   if (/^[1-9]\d{3}$/u.test(bare)) return null
   const chapter = bare.match(
     /^(?:(?:chapter|ch|track|part|pt|disc|disk|cd)[\s._-]*)?(\d{1,4})$|^第(\d{1,4})[章節节回集]$/iu,
@@ -159,7 +171,7 @@ function chapterNumber(stem: string, folders: string[], book: Book) {
   if (parts.length === 2) parts[0] = parts[0]!.replace(/^([^,]+),\s+([^,]+)$/u, '$2 $1')
   const context = parts.length ? [...folders, parts.join(' - ')] : folders
   if (!identifiesWork(book, context) || number < 1) return null
-  return { number, total: count ? Number(count[1]) : undefined }
+  return number
 }
 
 function dated(work: Work, suffix = '') {

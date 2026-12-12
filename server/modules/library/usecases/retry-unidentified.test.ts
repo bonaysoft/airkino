@@ -216,6 +216,8 @@ describe('retrying unidentified files', () => {
       '02 - Dune Messiah.mp3',
       '03 - Chapter 3.mp3',
       '04 - Other Writer -- Other Book.mp3',
+      'Chapter 02 - Jane Austen - Emma.mp3',
+      'Chapter 03 - Dune Messiah.mp3',
     ]
     const files = paths.map((name) => {
       const path = `Audiobooks/Frank Herbert/Dune (1965)/${name}`
@@ -232,6 +234,8 @@ describe('retrying unidentified files', () => {
     expect([...byKey.values()]).toMatchObject([
       { name: paths[1], reason: 'no_match' },
       { name: paths[3], reason: 'no_match' },
+      { name: paths[4], reason: 'no_match' },
+      { name: paths[5], reason: 'no_match' },
     ])
     expect(read).toHaveBeenCalledOnce()
   })
