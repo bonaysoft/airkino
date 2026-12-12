@@ -975,6 +975,7 @@ export const storageUnidentifiedFiles = sqliteTable(
     objectKey: text('object_key').notNull(),
     path: text('path').notNull(),
     name: text('name').notNull(),
+    revision: text('revision'),
     sizeBytes: integer('size_bytes').notNull(),
     collectionType: text('collection_type', { enum: STORAGE_SCAN_COLLECTION_TYPES }).notNull(),
     status: text('status', { enum: STORAGE_SCAN_FILE_STATUSES }).notNull(),

@@ -8,7 +8,14 @@ import { AIRMETA_ORIGIN, throwIfMetadataBusy } from './metadata-cloud'
 const str = z.string().nullable()
 const num = z.number().nullable()
 const credit = z.object({ mbid: str, name: z.string(), names: catalogNames, joinPhrase: z.string() })
-const edition = z.object({ mbid: z.string(), title: z.string(), date: str, country: str, status: str })
+const edition = z.object({
+  mbid: z.string(),
+  title: z.string(),
+  date: str,
+  country: str,
+  status: str,
+  trackCount: num.optional(),
+})
 const release = edition.extend({ barcode: str, formats: z.array(z.string()) })
 const images = z.object({ imageUrl: str, thumbnailUrl: str })
 const detail = images.extend({
@@ -36,6 +43,8 @@ const album = detail.extend({
       position: num,
       discNumber: num,
       title: z.string(),
+      names: catalogNames,
+      artists: z.array(credit).optional(),
       recording: z.string(),
       length: num,
       number: str.optional(),
@@ -191,6 +200,8 @@ export function createAirMetaMusicDetail(
           position: track.position ?? disc.tracks.length + 1,
           number: track.number ?? null,
           title: track.title,
+          names: track.names,
+          artists: track.artists?.map(({ mbid: id, ...artist }) => ({ id, ...artist })),
           lengthMs: track.length,
           recordingMbid: track.recording,
           recordingMediaKey: key('recording', track.recording),

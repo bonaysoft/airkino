@@ -20,6 +20,7 @@ function scanFile(overrides: Partial<StorageScanFileRecord> = {}): StorageScanFi
     objectKey: 'Movies/Zone.of.Interest.2023.mkv',
     path: 'Movies/Zone.of.Interest.2023.mkv',
     name: 'Zone.of.Interest.2023.mkv',
+    revision: null,
     sizeBytes: 14_000,
     collectionType: 'movies',
     status: 'unidentified',
@@ -38,6 +39,8 @@ function scanFile(overrides: Partial<StorageScanFileRecord> = {}): StorageScanFi
 function fakeDeps(files: StorageScanFileRecord[], search: MediaSearchItem[] = []) {
   const rows = new Map(files.map((file) => [file.id, file]))
   const repo: UnidentifiedFilesRepo = {
+    markListed: async () => new Map(),
+    forgetMissing: async () => {},
     record: vi.fn(async () => true),
     get: async (id) => rows.get(id) ?? null,
     list: vi.fn(async ({ status, limit, offset }) => {

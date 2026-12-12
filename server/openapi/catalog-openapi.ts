@@ -411,6 +411,7 @@ export function catalogSchemas() {
         mediaKey: string,
         mbid: string,
         title: string,
+        trackCount: { type: ['integer', 'null'], minimum: 0 },
         date: { type: ['string', 'null'] },
         country: { type: ['string', 'null'] },
         status: { type: ['string', 'null'] },
@@ -428,6 +429,27 @@ export function catalogSchemas() {
         number: { type: ['string', 'null'] },
         title: string,
         lengthMs: { type: ['integer', 'null'], minimum: 0 },
+        names: {
+          type: 'array',
+          items: {
+            type: 'object',
+            required: ['value'],
+            properties: {
+              value: string,
+              locale: { type: ['string', 'null'] },
+              primary: { type: ['boolean', 'null'] },
+              source: string,
+            },
+          },
+        },
+        artists: {
+          type: 'array',
+          items: {
+            type: 'object',
+            required: ['id', 'name', 'joinPhrase'],
+            properties: { id: { type: ['string', 'null'] }, name: string, joinPhrase: string },
+          },
+        },
         recordingMbid: { type: ['string', 'null'] },
         recordingMediaKey: { type: ['string', 'null'] },
         isrcs: strings,

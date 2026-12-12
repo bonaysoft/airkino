@@ -30802,6 +30802,13 @@
           "title": {
             "type": "string"
           },
+          "trackCount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
           "date": {
             "type": [
               "string",
@@ -30913,6 +30920,60 @@
               "null"
             ],
             "minimum": 0
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "value"
+              ],
+              "properties": {
+                "value": {
+                  "type": "string"
+                },
+                "locale": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "primary": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "source": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "artists": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "joinPhrase"
+              ],
+              "properties": {
+                "id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "joinPhrase": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "recordingMbid": {
             "type": [
@@ -33676,6 +33737,12 @@
               "string",
               "null"
             ]
+          },
+          "releaseStatuses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "secondaryTypes": {
             "type": "array",

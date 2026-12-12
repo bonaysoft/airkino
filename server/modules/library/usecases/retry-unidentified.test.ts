@@ -23,6 +23,7 @@ function file(path: string, overrides: Partial<StorageScanFileRecord> = {}): Sto
     objectKey: `music/${path}`,
     path: `music/${path}`,
     name: path,
+    revision: null,
     sizeBytes: 10,
     collectionType: 'music',
     status: 'unidentified',
@@ -41,6 +42,8 @@ function file(path: string, overrides: Partial<StorageScanFileRecord> = {}): Sto
 function fakeRepo(rows: StorageScanFileRecord[]) {
   const byKey = new Map(rows.map((row) => [row.objectKey, row]))
   const repo: UnidentifiedFilesRepo = {
+    markListed: async () => new Map(),
+    forgetMissing: async () => {},
     async record(record) {
       byKey.set(record.objectKey, record)
       return true

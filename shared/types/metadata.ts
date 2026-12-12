@@ -143,6 +143,7 @@ export interface MusicCoverArt {
 }
 
 export interface MusicAlbumSearchItem {
+  releaseStatuses?: string[]
   mediaKey: string
   provider: 'musicbrainz'
   resourceType: 'release-group' | 'release'
@@ -207,6 +208,7 @@ export interface MusicAlias {
 }
 
 export interface MusicReleaseSummary {
+  trackCount?: number | null
   mediaKey: string
   mbid: string
   title: string
@@ -218,6 +220,8 @@ export interface MusicReleaseSummary {
 }
 
 export interface MusicTrack {
+  names?: CatalogName[]
+  artists?: MusicArtistCredit[]
   position: number
   number: string | null
   title: string

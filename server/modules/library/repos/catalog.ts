@@ -1,5 +1,5 @@
 import { jfLibraries, jfMediaFiles, jfMediaItemExternalIds, jfMediaItems } from '@server/db/schema'
-import { type ItemKey, MediaCatalog } from '@tftt/airfin-core'
+import { type ItemKey, MediaCatalog, normalizeMatchName } from '@tftt/airfin-core'
 import type { MediaInfo, MediaItemRow } from '@tftt/airfin-core/schema'
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 import {
@@ -9,6 +9,7 @@ import {
   catalogKeyOf,
   type ExternalId,
   mediaKeyOfIds,
+  PROVIDERS,
 } from '../domain/item-keys'
 import type {
   CatalogItemView,
@@ -19,7 +20,7 @@ import type {
   LibraryCollection,
   LibraryFileRecord,
 } from '../ports'
-import { chunks, type Db, itemsByExternalIds, liveItem } from './jf'
+import { chunks, type Db, externalIdOf, itemsByExternalIds, liveItem } from './jf'
 import { createMediaFileRevisions } from './media-file-revisions'
 import { createScanIndex } from './scan-index'
 
@@ -59,11 +60,45 @@ export function createLibraryCatalog(db: Db): LibraryCatalog & { catalog: MediaC
 
   const ensure = async (node: CatalogNode, libraryId: string, parent: MediaItemRow | null) => {
     const numbered = node.key.type === 'Season' || node.key.type === 'Episode'
-    const item = await catalog.findOrCreateItem(node.key as ItemKey, {
+    let indexNumber = node.indexNumber
+    let key = node.key as ItemKey
+    if (key.type === 'Audio' && key.provider === PROVIDERS.musicbrainzAlbumTrack && parent) {
+      const recording = node.externalIds?.find((id) => id.provider === PROVIDERS.musicbrainzRecording)
+      if (recording) {
+        const existing = await catalog.findItem({ type: 'Audio', ...recording })
+        if (existing?.parentId === parent.id) return existing
+        if (indexNumber != null && node.parentIndexNumber != null) {
+          const [slot] = await db
+            .select({ item: jfMediaItems, recording: externalIdOf(jfMediaItems.id, PROVIDERS.musicbrainzRecording) })
+            .from(jfMediaItems)
+            .where(
+              and(
+                liveItem,
+                eq(jfMediaItems.type, 'Audio'),
+                eq(jfMediaItems.parentId, parent.id),
+                eq(jfMediaItems.parentIndexNumber, node.parentIndexNumber),
+                eq(jfMediaItems.indexNumber, indexNumber),
+              ),
+            )
+            .limit(1)
+          if (slot) {
+            if (
+              !slot.recording &&
+              node.card &&
+              normalizeMatchName(slot.item.title) === normalizeMatchName(node.card.title)
+            )
+              return slot.item
+            indexNumber = undefined
+          }
+        }
+        key = { ...key, externalId: `${parent.id}/recording/${recording.externalId}` }
+      }
+    }
+    const item = await catalog.findOrCreateItem(key, {
       card: node.card,
       libraryId,
       parentId: numbered ? undefined : parent?.id,
-      indexNumber: node.indexNumber,
+      indexNumber,
       parentIndexNumber: node.parentIndexNumber,
       externalIds: node.externalIds,
     })

@@ -110,12 +110,16 @@ Feature: Library
     When an administrator scans the storage
     Then the scan counts the unidentified file and keeps it with its detected kind, the title its name gives, whether a likely match exists, and what the storage reports about it
     And a later scan does not offer it again once it was skipped
+    And a successful complete listing clears missing paths from the pending list, while a partial listing keeps them
+    And a manual match stays in place while the storage confirms that the file version and size are unchanged
 
   @library/scan-music-and-books @unit
   Scenario: A scan identifies albums and books by their folder and file names
     Given a storage with albums laid out as "Artist/Album/track" or "Artist - Album (Year)/track", and books named "Title - Author", by title alone, or with an ISBN
     When an administrator scans the storage
     Then an album is filed when the catalog has one of that title by that artist, whether the two are written in simplified or traditional Chinese, and each track takes its place on it
+    And an official album takes precedence over a promotional or bootleg edition with the same credited artist and year
+    And recordings at the same position on different editions stay separate
     And the scan accepts the names the catalog supplies for a work and its creators, including aliases
     And a book is filed by its ISBN or by its title and author in either order
     And the scan identifies "George Orwell/1984.m4b" and "George Orwell/Animal Farm.m4b" as separate books by George Orwell

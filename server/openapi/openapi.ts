@@ -2362,6 +2362,7 @@ function schemas() {
         releaseDate: nullableString,
         country: nullableString,
         primaryType: nullableString,
+        releaseStatuses: { type: 'array', items: { type: 'string' } },
         secondaryTypes: { type: 'array', items: { type: 'string' } },
         disambiguation: nullableString,
         durationMs: { type: ['integer', 'null'], minimum: 0 },

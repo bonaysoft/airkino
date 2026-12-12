@@ -1,10 +1,10 @@
 import { storages, storageUnidentifiedFiles } from '@server/db/schema'
 import type { StorageScanFileMatch } from '@shared/types/library'
 import type { StorageScanFileMedia } from '@shared/types/storage'
-import { and, asc, count, eq, isNull, sql } from 'drizzle-orm'
+import { and, asc, count, eq, inArray, isNull, lt, ne, sql } from 'drizzle-orm'
 import { folderOf } from '../domain/scan-path'
-import type { StorageScanFileRecord, UnidentifiedFilesRepo } from '../ports'
-import type { Db } from './jf'
+import type { ManualScanMatch, StorageScanFileRecord, UnidentifiedFilesRepo } from '../ports'
+import { chunks, type Db } from './jf'
 
 const live = isNull(storageUnidentifiedFiles.deletedAt)
 
@@ -16,20 +16,52 @@ export function createUnidentifiedFilesRepo(db: Db): UnidentifiedFilesRepo {
   )
 
   return {
-    async record(record) {
-      const [existing] = await db
-        .select({ status: storageUnidentifiedFiles.status })
-        .from(storageUnidentifiedFiles)
+    async markListed(storageId, scanId, keys) {
+      const matches = new Map<string, ManualScanMatch>()
+      for (const batch of chunks(keys)) {
+        const listed = and(
+          eq(storageUnidentifiedFiles.storageId, storageId),
+          inArray(storageUnidentifiedFiles.objectKey, batch),
+          live,
+        )
+        const [, rows] = await db.batch([
+          db
+            .update(storageUnidentifiedFiles)
+            .set({ scanId })
+            .where(and(listed, eq(storageUnidentifiedFiles.status, 'unidentified'))),
+          db
+            .select({
+              id: storageUnidentifiedFiles.id,
+              key: storageUnidentifiedFiles.objectKey,
+              revision: storageUnidentifiedFiles.revision,
+              sizeBytes: storageUnidentifiedFiles.sizeBytes,
+            })
+            .from(storageUnidentifiedFiles)
+            .where(and(listed, eq(storageUnidentifiedFiles.status, 'matched'))),
+        ])
+        for (const { key, ...match } of rows) matches.set(key, match)
+      }
+      return matches
+    },
+
+    async forgetMissing(storageId, scanId, startedAt, now) {
+      await db
+        .update(storageUnidentifiedFiles)
+        .set({ deletedAt: now, updatedAt: now })
         .where(
           and(
-            eq(storageUnidentifiedFiles.storageId, record.storageId),
-            eq(storageUnidentifiedFiles.objectKey, record.objectKey),
+            eq(storageUnidentifiedFiles.storageId, storageId),
+            eq(storageUnidentifiedFiles.status, 'unidentified'),
+            ne(storageUnidentifiedFiles.scanId, scanId),
+            lt(storageUnidentifiedFiles.createdAt, startedAt),
+            lt(storageUnidentifiedFiles.updatedAt, startedAt),
             live,
           ),
         )
-        .limit(1)
-      if (existing && existing.status !== 'unidentified') return false
-      await db
+    },
+
+    async record(record) {
+      const rows = await db
         .insert(storageUnidentifiedFiles)
         .values(toRow(record))
         .onConflictDoUpdate({
@@ -40,6 +72,7 @@ export function createUnidentifiedFilesRepo(db: Db): UnidentifiedFilesRepo {
             path: record.path,
             name: record.name,
             sizeBytes: record.sizeBytes,
+            revision: record.revision,
             collectionType: record.collectionType,
             reason: record.reason,
             error: record.error,
@@ -54,7 +87,8 @@ export function createUnidentifiedFilesRepo(db: Db): UnidentifiedFilesRepo {
           },
           setWhere: eq(storageUnidentifiedFiles.status, 'unidentified'),
         })
-      return true
+        .returning({ id: storageUnidentifiedFiles.id })
+      return rows.length > 0
     },
 
     async get(id) {
@@ -120,7 +154,7 @@ export function createUnidentifiedFilesRepo(db: Db): UnidentifiedFilesRepo {
       return Object.fromEntries(rows.map((row) => [row.storageId, row.total]))
     },
 
-    async forget(storageId, objectKey, now) {
+    async forget(storageId, objectKey, now, replacedMatchId) {
       await db
         .update(storageUnidentifiedFiles)
         .set({ deletedAt: now, updatedAt: now })
@@ -128,7 +162,9 @@ export function createUnidentifiedFilesRepo(db: Db): UnidentifiedFilesRepo {
           and(
             eq(storageUnidentifiedFiles.storageId, storageId),
             eq(storageUnidentifiedFiles.objectKey, objectKey),
-            eq(storageUnidentifiedFiles.status, 'unidentified'),
+            replacedMatchId
+              ? and(eq(storageUnidentifiedFiles.status, 'matched'), eq(storageUnidentifiedFiles.id, replacedMatchId))
+              : eq(storageUnidentifiedFiles.status, 'unidentified'),
             live,
           ),
         )
@@ -158,6 +194,7 @@ function toRow(record: StorageScanFileRecord): typeof storageUnidentifiedFiles.$
     path: record.path,
     name: record.name,
     sizeBytes: record.sizeBytes,
+    revision: record.revision,
     collectionType: record.collectionType,
     status: record.status,
     reason: record.reason,
@@ -184,6 +221,7 @@ function toRecord(row: typeof storageUnidentifiedFiles.$inferSelect): StorageSca
     path: row.path,
     name: row.name,
     sizeBytes: row.sizeBytes,
+    revision: row.revision,
     collectionType: row.collectionType,
     status: row.status,
     reason: row.reason,

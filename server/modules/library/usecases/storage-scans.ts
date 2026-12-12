@@ -158,7 +158,7 @@ async function scanScope(config: StorageRecord) {
 
 const SETTINGS_CHANGED = 'Storage settings changed during the scan. Start another scan.'
 
-const RECOGNITION_VERSION = 1
+const RECOGNITION_VERSION = 2
 
 export async function runStorageScanJob(
   deps: StorageScanDeps,
@@ -218,6 +218,18 @@ export async function runStorageScanJob(
           listing.reconcile ? now() : null,
         )
       : new Set<string>()
+  const keys = [...unique].filter((key) => !unchanged.has(key))
+  const [filed, matches] = await Promise.all([
+    catalog.filedPaths(storageId, keys),
+    deps.unidentifiedFilesRepo.markListed(storageId, id, keys),
+  ])
+  for (const file of page.files) {
+    const match = matches.get(file.key)
+    if (!match || !filed.has(file.key) || !versions.has(file.key)) continue
+    if (match.revision !== file.revision || match.sizeBytes !== file.sizeBytes) continue
+    if (listing.reconcile) await catalog.markFileSeen(storageId, file.key, now())
+    unchanged.add(file.key)
+  }
   const files = page.files.filter((file) => !unchanged.has(file.key))
   const replayed = [...unchanged].filter((key) => retryAdded.has(key)).length
   progress.addedCount += replayed
@@ -226,12 +238,6 @@ export async function runStorageScanJob(
   if (page.foldersVisited !== undefined) progress.foldersVisited = (progress.foldersVisited ?? 0) + page.foldersVisited
   progress.pendingFolders = page.pendingFolders
   progress.currentFolder = page.currentFolder
-  const filed = files.length
-    ? await catalog.filedPaths(
-        storageId,
-        files.map((file) => file.key),
-      )
-    : new Set<string>()
 
   const revisions: { key: string; revision: string | null; fileId?: string; updatedAt?: number }[] = []
   let lastReport = now()
@@ -282,7 +288,7 @@ export async function runStorageScanJob(
               progress.addedCount++
               retryAdded.add(file.key)
             }
-            await deps.unidentifiedFilesRepo.forget(storageId, file.key, now())
+            await deps.unidentifiedFilesRepo.forget(storageId, file.key, now(), matches.get(file.key)?.id)
             const revision = versions.get(file.key)
             if (revision) revisions.push({ key: file.key, revision, fileId: entry.id, updatedAt: entry.updatedAt })
             continue
@@ -298,6 +304,15 @@ export async function runStorageScanJob(
           revisions.push({ key: file.key, revision: null })
           await catalog.markFileSeen(storageId, file.key, now())
           if (unidentified.reason === 'failed') continue
+        }
+        const match = matches.get(file.key)
+        if (
+          match &&
+          (!filed.has(file.key) ||
+            match.sizeBytes !== file.sizeBytes ||
+            (match.revision && file.revision && match.revision !== file.revision))
+        ) {
+          await deps.unidentifiedFilesRepo.forget(storageId, file.key, now(), match.id)
         }
         if (await recordUnidentifiedFile(deps, memo, id, storageId, kind, root, directories, file, unidentified, now()))
           progress.unidentifiedCount++
@@ -341,6 +356,7 @@ export async function runStorageScanJob(
   try {
     if (listing.reconcile) await forgetFilesTheStorageNoLongerHolds(deps, scan.storageId, job.createdAt, progress)
     await listing.publish?.()
+    if (listing.reconcile) await deps.unidentifiedFilesRepo.forgetMissing(storageId, id, job.createdAt, now())
     delete progress.checkpoint
   } catch (error) {
     if (job.leaseOwner)
@@ -423,6 +439,7 @@ async function recordUnidentifiedFile(
     scanId,
     storageId,
     objectKey: file.key,
+    revision: file.revision ?? null,
     path: file.key,
     name: file.name,
     sizeBytes: file.sizeBytes,

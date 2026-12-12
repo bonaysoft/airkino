@@ -1,7 +1,7 @@
 import type { BookSearchItem, MusicAlbumSearchItem } from '@shared/types/metadata'
 import { rankAlbumCandidates, rankBookCandidates } from '@tftt/airfin-core'
 import { describe, expect, it, vi } from 'vitest'
-import { rankScanAlbums, rankScanBooks } from './named-scan-candidates'
+import { rankScanAlbums, rankScanBooks, unambiguousMatch } from './named-scan-candidates'
 
 vi.mock(import('@tftt/airfin-core'), { spy: true })
 
@@ -14,6 +14,33 @@ const guess = (title: string, creator: string | null, year: number | null = null
 })
 
 describe('scan candidate projection [spec: library/scan-music-and-books]', () => {
+  it('requires a unique official album and explicit evidence about every competing edition', () => {
+    const album = {
+      title: '無限',
+      artist: 'F.I.R.',
+      artists: [{ id: 'fir', name: 'F.I.R.' }],
+      releaseYear: '2005',
+      releaseGroupMbid: 'a',
+      releaseStatuses: ['Official'],
+    } as unknown as MusicAlbumSearchItem
+    const parsed = guess('无限', 'F.I.R.')
+    const choose = (releaseStatuses: string[]) =>
+      unambiguousMatch(
+        parsed,
+        rankScanAlbums(parsed, [{ ...album, releaseGroupMbid: 'b', title: '无限', releaseStatuses }, album]),
+      )
+    const other = {
+      ...album,
+      releaseGroupMbid: 'b',
+      artists: [{ ...album.artists[0]!, id: 'different' }],
+      releaseStatuses: ['Promotion'],
+    }
+    expect(unambiguousMatch(parsed, rankScanAlbums(parsed, [album, other]))).toBeNull()
+    expect(choose(['Promotion'])).toMatchObject({ album })
+    expect(choose(['Bootleg'])).toMatchObject({ album })
+    for (const status of [[], ['Official'], ['Withdrawn'], ['Official', 'Bootleg']]) expect(choose(status)).toBeNull()
+  })
+
   it('projects only the named album spellings, with their locale and primary flag, and projects the artist credits', () => {
     const coreRank = vi.mocked(rankAlbumCandidates).mockClear()
     const album = {

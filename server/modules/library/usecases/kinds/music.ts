@@ -356,6 +356,8 @@ async function readAlbum(
           discNumber: medium.position,
           trackNumber: track.position,
           title: track.title,
+          names: track.names?.map(({ value }) => value),
+          artists: track.artists?.map(({ name }) => name),
           recordingKey: track.recordingMediaKey ?? null,
           durationMs: track.lengthMs,
         }),

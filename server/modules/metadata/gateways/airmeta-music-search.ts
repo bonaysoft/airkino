@@ -25,6 +25,7 @@ interface Artwork {
 }
 
 interface Album extends Artwork {
+  releaseStatuses?: string[]
   releaseGroup: string
   title: string
   names?: CatalogName[]
@@ -67,6 +68,7 @@ function mapAlbum(item: Album): MusicAlbumSearchItem {
     resourceType: 'release-group',
     mbid: item.releaseGroup,
     releaseGroupMbid: item.releaseGroup,
+    releaseStatuses: item.releaseStatuses,
     title: item.title,
     names: item.names,
     artist: item.artist || null,

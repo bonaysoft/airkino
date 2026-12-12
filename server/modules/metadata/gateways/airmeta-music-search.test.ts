@@ -22,6 +22,7 @@ describe('AirMeta composed music search', () => {
           items: [
             {
               ...album,
+              releaseStatuses: ['Official'],
               names: [{ value: 'Another spelling', locale: 'en', primary: false, source: 'airmeta' }],
               artists: [artist],
               artist: 'Artist',
@@ -56,6 +57,7 @@ describe('AirMeta composed music search', () => {
           mediaKey: 'musicbrainz:release-group:album',
           provider: 'musicbrainz',
           resourceType: 'release-group',
+          releaseStatuses: ['Official'],
           names: [{ value: 'Another spelling', locale: 'en', primary: false, source: 'airmeta' }],
           artist: 'Artist',
           artists: [{ id: 'artist', name: 'Artist', joinPhrase: '' }],

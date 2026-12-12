@@ -905,6 +905,51 @@ describe('built-in Jellyfin server', () => {
     ])
   })
 
+  it('retires only missing pending paths after a successful listing', async () => {
+    const kept = 'library/Movies/Mystery Kept.mkv'
+    const gone = 'library/Movies/Mystery Gone.mkv'
+    stubUpstreams({ [kept]: 10, [gone]: 20 })
+    const instance = await configureInstance()
+    const { scanStorage, unidentified } = storageScans(instance)
+    expect(await scanStorage()).toMatchObject({ status: 'completed', unidentifiedCount: 2 })
+    const original = await unidentified()
+    stubUpstreams({}, (url) => (url.origin === MOCK_S3_ORIGIN ? new Response('offline', { status: 403 }) : null))
+    expect(await scanStorage()).toMatchObject({ status: 'failed' })
+    expect(await unidentified()).toEqual(original)
+
+    stubUpstreams({ [kept]: 10 })
+    expect(await scanStorage()).toMatchObject({ status: 'completed', unidentifiedCount: 1 })
+    expect(await unidentified()).toMatchObject([{ id: original.find((file) => file.path === kept)!.id, path: kept }])
+    stubUpstreams({})
+    expect(await scanStorage()).toMatchObject({ status: 'completed', unidentifiedCount: 0 })
+    expect(await unidentified()).toEqual([])
+  })
+
+  it('protects a manual match for the same object version and reopens a same-size replacement', async () => {
+    const path = 'library/Movies/Mystery Home Video.mkv'
+    let revision = 'one'
+    stubUpstreams({}, (url) => {
+      if (url.origin !== MOCK_S3_ORIGIN || !url.searchParams.has('list-type')) return null
+      return new Response(`<ListBucketResult><IsTruncated>false</IsTruncated>
+        <Contents><Key>${path}</Key><Size>100</Size><ETag>"${revision}"</ETag></Contents></ListBucketResult>`)
+    })
+    const instance = await configureInstance()
+    const { scanStorage, unidentified } = storageScans(instance)
+    expect(await scanStorage()).toMatchObject({ status: 'completed', unidentifiedCount: 1 })
+    const [pending] = await unidentified()
+    const matched = await apiFetch(`/api/storage-scan-files/${pending!.id}/match`, {
+      method: 'PUT',
+      cookie: instance.admin.cookie,
+      body: JSON.stringify({ kind: 'movie', tmdbId: 550 }),
+    })
+    expect(matched.status).toBe(200)
+    expect(await scanStorage()).toMatchObject({ status: 'completed', skippedCount: 1, unidentifiedCount: 0 })
+    expect(await unidentified()).toEqual([])
+    revision = 'two'
+    expect(await scanStorage()).toMatchObject({ status: 'completed', skippedCount: 0, unidentifiedCount: 1 })
+    expect(await unidentified()).toMatchObject([{ path, reason: 'no_match' }])
+  })
+
   it('keeps the files a scan could not identify until they are matched or skipped [spec: library/match-unidentified]', async () => {
     stubUpstreams({
       'library/Movies/Mystery Home Video.mkv': 7_000,

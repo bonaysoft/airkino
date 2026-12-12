@@ -32,7 +32,15 @@ describe('AirMeta music detail', () => {
       backImageUrl: 'https://covers.test/back',
       discs: [{ discNumber: null, title: 'Disc one', format: 'CD' }],
       tracks: [
-        { position: 1, discNumber: 1, title: 'Song', recording: id, length: 1234 },
+        {
+          position: 1,
+          discNumber: 1,
+          title: 'Song',
+          names: [{ value: '歌曲' }],
+          artists: [credit],
+          recording: id,
+          length: 1234,
+        },
         { position: null, discNumber: 2, title: 'Bonus', recording: id, length: null },
         { position: null, discNumber: null, title: 'Hidden', recording: id, length: null },
       ],
@@ -44,7 +52,14 @@ describe('AirMeta music detail', () => {
       artists: [{ id, name: 'Artist', names: [{ value: '歌手' }] }],
       preferredRelease: { mbid: id, barcode: '1' },
       media: [
-        { position: 1, trackCount: 2 },
+        {
+          position: 1,
+          trackCount: 2,
+          tracks: [
+            expect.objectContaining({ names: [{ value: '歌曲' }], artists: [{ id, name: 'Artist', joinPhrase: '' }] }),
+            expect.anything(),
+          ],
+        },
         { position: 2, trackCount: 1 },
       ],
       coverArt: { frontUrl: detail.fallbackImageUrl, backUrl: 'https://covers.test/back' },
