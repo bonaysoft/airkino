@@ -19,8 +19,7 @@ function api(path: string, session: Session, init: RequestInit & { contentType?:
   return app.fetch(new Request(`https://app.test${path}`, { ...init, headers }), testEnv)
 }
 
-async function signIn(name: string, role: 'user' | 'admin'): Promise<Session> {
-  const userId = crypto.randomUUID()
+async function signIn(name: string, role: 'user' | 'admin', userId = crypto.randomUUID()): Promise<Session> {
   const token = crypto.randomUUID()
   await env.DB.batch([
     env.DB.prepare(
@@ -153,10 +152,20 @@ describe('The inbox', () => {
   })
 
   it('pages the inbox, newest first', async () => {
-    const alice = await signIn('Alice', 'user')
+    const alice = await signIn('Alice', 'user', '00000000-0000-7000-8000-000000000001')
     const deps = createDeps(testEnv)
+    const start = Date.now() - 1000
     for (let index = 0; index < 25; index += 1) {
-      await notify(deps, { event: 'request-completed', requesterId: alice.userId, payload: { title: `T${index}` } })
+      await notify(
+        deps,
+        {
+          event: 'request-completed',
+          requesterId: alice.userId,
+          payload: { title: `T${index}` },
+          onceKey: index === 0 ? 'oldest' : undefined,
+        },
+        start + index,
+      )
     }
     const first = await inbox(alice)
     expect(first.items).toHaveLength(20)
@@ -184,13 +193,21 @@ describe('The inbox', () => {
        VALUES (?, ?, 'request-completed', ?, '/requests', NULL, NULL, ?, ?)`,
     )
     await env.DB.batch(
-      rows.map(([userId, title, at]) => insert.bind(generateUuidV7(at), userId, JSON.stringify({ title }), at, at)),
+      rows.map(([userId, title, at]) =>
+        insert.bind(
+          title === 'new0' ? 'ffffffff-ffff-8000-8000-000000000001' : generateUuidV7(at),
+          userId,
+          JSON.stringify({ title }),
+          at,
+          at,
+        ),
+      ),
     )
 
     await purgeInbox(createDeps(testEnv), now)
 
     const kept = await env.DB.prepare(
-      `SELECT json_extract(payload, '$.title') AS title FROM inbox_messages WHERE user_id = ? ORDER BY id DESC`,
+      `SELECT json_extract(payload, '$.title') AS title FROM inbox_messages WHERE user_id = ? ORDER BY created_at DESC, id DESC`,
     )
       .bind(alice.userId)
       .all<{ title: string }>()
