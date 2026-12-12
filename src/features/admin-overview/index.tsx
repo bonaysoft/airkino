@@ -35,7 +35,7 @@ export function AdminOverviewPage() {
   const usage = useStorageUsage()
   const memberQuery = useQuery({ queryKey: queryKeys.members.root, queryFn: listMembers })
   const tasks = useRunningNodeTasks(false)
-  const scans = useStorageScans(false)
+  const scans = useStorageScans()
   const completed = useQuery({
     queryKey: queryKeys.nodeTasks.list({ group: 'completed', pageSize: 10 }),
     queryFn: () => listNodeTasks({ group: 'completed', page: 1, pageSize: 10 }),
@@ -170,7 +170,14 @@ export function AdminOverviewPage() {
       edge: 'storage',
       at: Date.parse(scan.finishedAt),
       failure: scan.status === 'failed',
-      label: t(scan.status === 'failed' ? 'overviewGraphScanFailed' : 'overviewGraphScanFinished', { name }),
+      label: t(
+        scan.status === 'cancelled'
+          ? 'overviewGraphScanCancelled'
+          : scan.status === 'failed'
+            ? 'overviewGraphScanFailed'
+            : 'overviewGraphScanFinished',
+        { name },
+      ),
     })
   }
   for (const task of completed.data?.items ?? []) {

@@ -1,5 +1,6 @@
-import type { StorageScanFileMatch } from '@shared/types/library'
+import type { StorageScan, StorageScanFileMatch } from '@shared/types/library'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef } from 'react'
 import {
   getStorageRouting,
   getStorageUsage,
@@ -38,17 +39,33 @@ export function useStorageChoices() {
   })
 }
 
-export function useStorageScans(poll = true) {
-  return useQuery({
+export function isScanning(scan: StorageScan) {
+  return scan.status === 'queued' || scan.status === 'running'
+}
+
+export function useStorageScans() {
+  const queryClient = useQueryClient()
+  const scans = useQuery({
     queryKey: queryKeys.storageScans,
-    queryFn: () => listStorageScans({ page: 1, pageSize: 20 }),
-    refetchInterval: (query) =>
-      poll &&
-      !isLiveConnected() &&
-      query.state.data?.some((scan) => scan.status === 'queued' || scan.status === 'running')
-        ? 3000
-        : false,
+    queryFn: () => listStorageScans({ page: 1, pageSize: 50 }),
+    staleTime: 0,
+    refetchInterval: (query) => (query.state.data?.some(isScanning) ? (isLiveConnected() ? 15_000 : 3000) : false),
   })
+  const previous = useRef(scans.data)
+  useEffect(() => {
+    const before = previous.current
+    previous.current = scans.data
+    if (!before || !scans.data) return
+    const active = new Set(scans.data.filter(isScanning).map((scan) => scan.id))
+    const known = new Set(before.map((scan) => scan.id))
+    const stopped = before.some((scan) => isScanning(scan) && !active.has(scan.id))
+    const finishedBetweenReads = scans.data.some((scan) => !isScanning(scan) && !known.has(scan.id))
+    if (stopped || finishedBetweenReads) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.scanFiles.root })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.storageUsage })
+    }
+  }, [scans.data, queryClient])
+  return scans
 }
 
 export function useStorageUsage() {

@@ -2,7 +2,7 @@ import type { StorageScan, StorageUsage } from '@shared/types/library'
 import type { StorageHealth, StorageSummary } from '@shared/types/storage'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { LoaderCircle } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
@@ -27,10 +27,23 @@ import {
 } from '@/components/admin/admin-ui'
 import { EditStorageSheet } from '@/components/admin/edit-storage-sheet'
 import { StorageRoutingTab } from '@/components/admin/storage-routing-tab'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useProGate } from '@/features/license/pro-gate'
-import { useStorageScans, useStorages, useStorageUsage, useUnidentifiedCounts } from '@/hooks/use-storage-queries'
+import { StorageScanProgress } from '@/features/storage-scans'
+import {
+  isScanning,
+  useStorageScans,
+  useStorages,
+  useStorageUsage,
+  useUnidentifiedCounts,
+} from '@/hooks/use-storage-queries'
 import { checkStorageHealth, createStorageScan } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
@@ -55,23 +68,16 @@ export function StoragesPage() {
   const unidentified = useUnidentifiedCounts()
 
   const startScan = useMutation({
-    mutationFn: (storageId: string) => createStorageScan({ storageId }),
-    onSuccess: async () => {
+    mutationFn: createStorageScan,
+    onSuccess: async (scan) => {
+      queryClient.setQueryData<StorageScan[]>(queryKeys.storageScans, (current = []) => [
+        scan,
+        ...current.filter((item) => item.id !== scan.id),
+      ])
       await queryClient.invalidateQueries({ queryKey: queryKeys.storageScans })
       toast.success(t('storageScanStarted'))
     },
-    onError: (error) => toast.error(error instanceof Error ? error.message : t('storageScanFailed')),
   })
-  const scanRunning = scans.data?.some((scan) => scan.status === 'queued' || scan.status === 'running') ?? false
-
-  const wasRunning = useRef(scanRunning)
-  useEffect(() => {
-    if (wasRunning.current && !scanRunning) {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.scanFiles.root })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.storageUsage })
-    }
-    wasRunning.current = scanRunning
-  }, [scanRunning, queryClient])
 
   useEffect(() => {
     if (storages.error) {
@@ -166,7 +172,7 @@ export function StoragesPage() {
           existingCount={items.length}
           onOpenChange={setCreateOpen}
           onCreated={handleCreated}
-          onScanCreated={(storage) => startScan.mutate(storage.id)}
+          onScanCreated={(storage) => startScan.mutate({ storageId: storage.id })}
           onEditCreated={(storage) => openEdit(storage)}
           onCreateError={(error) => {
             if (!gate.explains(error)) return false
@@ -222,10 +228,11 @@ export function StoragesPage() {
                     scan={scans.data?.find((scan) => scan.storageId === item.id)}
                     unidentified={unidentified.data?.[item.id] ?? 0}
                     checking={checkingId === item.id}
-                    starting={startScan.isPending && startScan.variables === item.id}
+                    starting={startScan.isPending && startScan.variables.storageId === item.id}
+                    startFailed={startScan.isError && startScan.variables.storageId === item.id}
                     onCheck={() => void handleHealthCheck(item.id)}
                     onEdit={() => openEdit(item)}
-                    onScan={() => startScan.mutate(item.id)}
+                    onScan={(mode) => startScan.mutate({ storageId: item.id, mode })}
                   />
                 ))}
               </div>
@@ -244,6 +251,7 @@ function StorageCard({
   unidentified,
   checking,
   starting,
+  startFailed,
   onCheck,
   onEdit,
   onScan,
@@ -254,18 +262,19 @@ function StorageCard({
   unidentified: number
   checking: boolean
   starting: boolean
+  startFailed: boolean
   onCheck: () => void
   onEdit: () => void
-  onScan: () => void
+  onScan: (mode?: StorageScan['mode']) => void
 }) {
   const { t, i18n } = useTranslation()
   const capacity = storageCapacity(usage)
-  const scanning = starting || scan?.status === 'queued' || scan?.status === 'running'
+  const scanning = starting || (scan && isScanning(scan))
   return (
-    <article aria-label={item.name} className={cn(adminCardClass, !item.isEnabled && 'opacity-70')}>
+    <article aria-label={item.name} className={cn(adminCardClass, 'min-w-0', !item.isEnabled && 'opacity-70')}>
       <div className="flex flex-wrap items-center gap-3.5">
         <GlyphTile name={STORAGE_GLYPHS[item.kind]} />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-auto basis-36">
           <b className="block truncate font-semibold text-[17px] text-ink">{item.name}</b>
           <small className="mt-[3px] block truncate text-[13px] text-ink-3">{storageSubtitle(item, t)}</small>
         </div>
@@ -284,14 +293,20 @@ function StorageCard({
               }
             />
             <DropdownMenuContent align="end" sideOffset={6} className="w-[180px] rounded-xl p-1.5">
-              <DropdownMenuItem disabled={checking} onClick={onCheck}>
-                <AdminGlyph name="refresh" />
-                {t('checkConnection')}
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={onEdit}>
-                <AdminGlyph name="edit" />
-                {t('editStorage')}
-              </DropdownMenuItem>
+              <DropdownMenuGroup>
+                <DropdownMenuItem disabled={!item.isEnabled || scanning} onClick={() => onScan('full')}>
+                  <AdminGlyph name="db" />
+                  {t('storageScanFull')}
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={checking} onClick={onCheck}>
+                  <AdminGlyph name="refresh" />
+                  {t('checkConnection')}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={onEdit}>
+                  <AdminGlyph name="edit" />
+                  {t('editStorage')}
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -323,27 +338,39 @@ function StorageCard({
       <CapacityLegend usage={usage} sizes />
       <div className="mt-4 flex flex-wrap items-center gap-3.5 border-line border-t pt-3.5 text-[13px] text-ink-3">
         <AdminGlyph name={unidentified > 0 || scan?.status === 'failed' ? 'alert' : 'refresh'} />
-        <span className="min-w-0 flex-1">
+        <span aria-live="polite" className="min-w-0 flex-auto basis-40 [overflow-wrap:anywhere]">
           {scan ? scanLine(scan, unidentified, t, i18n.language) : t('storageNeverScanned')}
-          {unidentified > 0 && scan?.status !== 'queued' && scan?.status !== 'running' ? (
+          {unidentified > 0 && !scanning ? (
             <>
               {' · '}
               <b className="font-semibold text-ink">{t('storageUnidentified', { count: unidentified })}</b>
             </>
           ) : null}
         </span>
-        <span className="ml-auto flex gap-2">
+        <span className="ml-auto flex flex-wrap gap-2">
           {unidentified > 0 ? (
             <Link to={`/admin/storages?match=1&storage=${item.id}`} className={adminButtonLightClass}>
               {t('storageGoMatch')}
             </Link>
           ) : null}
-          <button type="button" className={adminButtonClass} disabled={!item.isEnabled || scanning} onClick={onScan}>
-            {scanning ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : null}
+          <button
+            type="button"
+            className={adminButtonClass}
+            disabled={!item.isEnabled || scanning}
+            onClick={() => onScan()}
+            title={scanning ? undefined : t('storageScanIncremental')}
+          >
+            {scanning ? <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" /> : null}
             {scanning ? t('storageScanning') : t('storageScan')}
           </button>
         </span>
       </div>
+      {startFailed ? (
+        <p role="alert" className="mt-2 text-[13px] text-danger">
+          {t('storageScanFailed')}
+        </p>
+      ) : null}
+      {scan ? <StorageScanProgress key={scan.id} scan={scan} /> : null}
     </article>
   )
 }
@@ -387,13 +414,20 @@ function scanLine(
   t: (key: string, options?: Record<string, unknown>) => string,
   language: string,
 ): string {
-  if (scan.status === 'queued' || scan.status === 'running') return t('storageScanRunning')
+  if (isScanning(scan)) {
+    if (scan.cancelRequested) return t('storageScanStopping')
+    const waiting = scan.status === 'queued' && !scan.processedCount && !scan.foldersVisited
+    return t(waiting ? 'storageScanQueued' : 'storageScanRunning')
+  }
   const at = scan.finishedAt ?? scan.createdAt
   const when = isRecentDay(at)
     ? t('storageScannedOn', { day: spokenDay(at, t, language) })
     : t('storageScannedLast', { day: spokenDay(at, t, language) })
+  if (scan.status === 'cancelled') return t('storageScanCancelled', { when })
   if (scan.status === 'failed') return t('storageScanFailedLine', { when, error: scan.lastError ?? '' })
   const count = scan.addedCount + scan.updatedCount
-  const line = t('storageScanDoneLine', { when, count, number: count.toLocaleString('en-US') })
-  return unidentified === 0 && count > 0 ? `${line} · ${t('storageAllIdentified')}` : line
+  const line = t('storageScanDoneLine', { when, count, number: count.toLocaleString(language) })
+  return unidentified === 0 && scan.unidentifiedCount === 0 && scan.failedCount === 0 && count > 0
+    ? `${line} · ${t('storageAllIdentified')}`
+    : line
 }

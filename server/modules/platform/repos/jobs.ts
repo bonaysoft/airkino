@@ -15,6 +15,29 @@ export function createJobsRepo(db: Db): JobsRepo {
     and(eq(jobs.id, id), live, eq(jobs.status, 'running'), eq(jobs.leaseOwner, owner))
 
   return {
+    async replaceActivePayload(id, expected, next, owner) {
+      const [row] = await db
+        .update(jobs)
+        .set({ payload: JSON.stringify(next) })
+        .where(
+          and(
+            owner ? heldBy(id, owner) : and(eq(jobs.id, id), live, inArray(jobs.status, UNFINISHED)),
+            eq(jobs.payload, JSON.stringify(expected)),
+          ),
+        )
+        .returning()
+      return row ? toJob(row) : null
+    },
+
+    async reportProgress(id, owner, progress, now) {
+      const [row] = await db
+        .update(jobs)
+        .set({ progress: toJson(progress), updatedAt: now })
+        .where(heldBy(id, owner))
+        .returning()
+      return row ? toJob(row) : null
+    },
+
     async insert(job) {
       const inserted = await db.insert(jobs).values(toRow(job)).onConflictDoNothing().returning({ id: jobs.id })
       return inserted.length === 1
@@ -36,7 +59,11 @@ export function createJobsRepo(db: Db): JobsRepo {
           .select()
           .from(jobs)
           .where(where)
-          .orderBy(desc(jobs.createdAt), desc(jobs.id))
+          .orderBy(
+            ...(input.kind === 'storage_scan' ? [desc(inArray(jobs.status, UNFINISHED))] : []),
+            desc(jobs.createdAt),
+            desc(jobs.id),
+          )
           .limit(input.pageSize)
           .offset((input.page - 1) * input.pageSize),
         db.select({ total: count() }).from(jobs).where(where),

@@ -21562,7 +21562,7 @@
     "/storage-scans": {
       "get": {
         "operationId": "listStorageScans",
-        "summary": "List storage scans, newest first (administrators)",
+        "summary": "List active scans first, newest first within each group (administrators)",
         "tags": [
           "storage-scans"
         ],
@@ -21642,7 +21642,7 @@
       },
       "post": {
         "operationId": "createStorageScan",
-        "summary": "Scan a storage folder and add the videos found there to the Jellyfin libraries (administrators)",
+        "summary": "Scan a storage for media or return its active scan (administrators)",
         "tags": [
           "storage-scans"
         ],
@@ -21729,6 +21729,82 @@
       }
     },
     "/storage-scans/{scanId}": {
+      "delete": {
+        "operationId": "deleteStorageScan",
+        "summary": "Stop an active scan before removal of missing files (administrators)",
+        "tags": [
+          "storage-scans"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "x-local-role": "admin",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "scanId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Cancellation requested. Files already filed remain available.",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
       "get": {
         "operationId": "getStorageScan",
         "summary": "Get a storage scan and its progress (administrators)",
@@ -44911,8 +44987,52 @@
               "queued",
               "running",
               "completed",
-              "failed"
+              "failed",
+              "cancelled"
             ]
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "incremental",
+              "full"
+            ]
+          },
+          "strategy": {
+            "type": "string",
+            "enum": [
+              "changes",
+              "listing"
+            ],
+            "description": "The scan reads the change log or lists the storage."
+          },
+          "processedCount": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Listed files inspected, including skipped files. The total is unknown until listing finishes."
+          },
+          "skippedCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "removedCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "foldersVisited": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pendingFolders": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Discovered directories still waiting. More may be found."
+          },
+          "currentFolder": {
+            "type": "string"
+          },
+          "cancelRequested": {
+            "type": "boolean"
           },
           "addedCount": {
             "type": "integer",
@@ -44958,6 +45078,15 @@
           "storageId"
         ],
         "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "incremental",
+              "full"
+            ],
+            "default": "incremental",
+            "description": "Full scans identify files again even when their revision is unchanged."
+          },
           "storageId": {
             "type": "string",
             "minLength": 1,

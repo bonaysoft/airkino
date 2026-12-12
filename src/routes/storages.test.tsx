@@ -1,10 +1,11 @@
 import type { StorageScan, StorageScanFile, StorageScanFileCandidate, StorageUsageReport } from '@shared/types/library'
 import type { MediaSearchItem } from '@shared/types/metadata'
 import type { StorageSummary } from '@shared/types/storage'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import dayjs from 'dayjs'
 import { type HttpHandler, HttpResponse, http } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
+import { createLiveEventHandler } from '@/lib/live'
 import { editionSummary, editionUpgrade } from '@/test/edition'
 import { server } from '@/test/msw'
 import { paged } from '@/test/paged'
@@ -1104,6 +1105,189 @@ describe('StoragesPage', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(await within(card).findByText('Scanning…')).toBeInTheDocument()
     expect(within(card).getByRole('button', { name: 'Scanning' })).toBeDisabled()
+  })
+
+  it('shows full rescan progress and stops before the next batch without losing the result [spec: library/scan-progress]', async () => {
+    const drive = sampleStorages[1]!
+    const scan: StorageScan = {
+      id: 'scan-full',
+      storageId: drive.id,
+      mode: 'full',
+      status: 'running',
+      processedCount: 1234,
+      skippedCount: 0,
+      addedCount: 1200,
+      updatedCount: 29,
+      unidentifiedCount: 4,
+      failedCount: 1,
+      pendingFolders: 9,
+      foldersVisited: 37,
+      currentFolder: 'Movies/2026',
+      lastError: null,
+      createdAt: new Date(now - 65_000).toISOString(),
+      finishedAt: null,
+    }
+    const scans: StorageScan[] = []
+    const requests: unknown[] = []
+    server.use(
+      http.get('/api/edition', () => HttpResponse.json(editionSummary())),
+      ...storageExtras({ scans }),
+      http.get('/api/storages', () => HttpResponse.json(paged({ items: [drive] }))),
+      http.post('/api/storage-scans', async ({ request }) => {
+        requests.push(await request.json())
+        scans.push(scan)
+        return HttpResponse.json(scan, { status: 201 })
+      }),
+      http.delete('/api/storage-scans/:id', ({ params }) => {
+        requests.push(params.id)
+        scan.cancelRequested = true
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    const { queryClient } = renderApp('/admin/storages')
+    const card = within(await screen.findByRole('article', { name: drive.name }))
+    fireEvent.click(card.getByRole('button', { name: 'More for Personal ZPan' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Full rescan' }))
+    expect(await card.findByText('Movies/2026')).toBeVisible()
+    expect(requests).toEqual([{ storageId: drive.id, mode: 'full' }])
+    expect(card.getByText('Full rescan')).toBeVisible()
+    expect(card.getByText(/^Elapsed /)).toBeVisible()
+    expect(card.queryByRole('progressbar')).toBeNull()
+    expect(card.queryByText(/%/)).toBeNull()
+    for (const [label, value] of Object.entries({
+      Processed: '1,234',
+      Skipped: '0',
+      Added: '1,200',
+      Updated: '29',
+      Unidentified: '4',
+      Failed: '1',
+      'Folders pending': '9',
+      'Folders visited': '37',
+    })) {
+      expect(card.getByText(label).nextElementSibling).toHaveTextContent(value)
+    }
+    const cancel = card.getByRole('button', { name: 'Cancel scan' })
+    expect(cancel).toHaveAccessibleDescription(/before the next batch.*stay in the library/)
+    fireEvent.click(cancel)
+    expect(await card.findByText('Stopping before the next batch')).toBeVisible()
+    expect(requests.at(-1)).toBe(scan.id)
+    expect(card.getByRole('button', { name: 'Cancelling…' })).toBeDisabled()
+    scan.status = 'cancelled'
+    scan.finishedAt = new Date(now).toISOString()
+    const live = createLiveEventHandler(queryClient)
+    await act(() => live.resync())
+    expect(await card.findByText(/· cancelled/)).toBeVisible()
+    expect(card.getByText('Elapsed 1:05')).toBeVisible()
+    expect(card.getByText('1,200')).toBeVisible()
+    expect(card.getByRole('button', { name: 'Scan' })).toBeEnabled()
+    expect(card.queryByRole('button', { name: 'Cancelling…' })).toBeNull()
+    live.dispose()
+  })
+
+  it('allows cancelling a new scan even if the previous cancellation was still visible [spec: library/scan-progress]', async () => {
+    const drive = sampleStorages[0]!
+    const scan: StorageScan = {
+      id: 'old',
+      storageId: drive.id,
+      status: 'queued',
+      addedCount: 0,
+      updatedCount: 0,
+      failedCount: 0,
+      unidentifiedCount: 0,
+      lastError: null,
+      createdAt: new Date(now).toISOString(),
+      finishedAt: null,
+    }
+    server.use(
+      http.get('/api/edition', () => HttpResponse.json(editionSummary())),
+      ...storageExtras({ scans: [scan] }),
+      http.get('/api/storages', () => HttpResponse.json(paged({ items: [drive] }))),
+      http.delete('/api/storage-scans/old', () => {
+        scan.cancelRequested = true
+        return new HttpResponse(null, { status: 204 })
+      }),
+      http.delete('/api/storage-scans/new', () => new HttpResponse(null, { status: 409 })),
+    )
+    const { queryClient } = renderApp('/admin/storages')
+    expect(await screen.findByText('Waiting to scan…')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel scan' }))
+    expect(await screen.findByText('Stopping before the next batch')).toBeVisible()
+    scan.id = 'new'
+    scan.cancelRequested = false
+    const live = createLiveEventHandler(queryClient)
+    await act(() => live.resync())
+    const cancel = await screen.findByRole('button', { name: 'Cancel scan' })
+    expect(cancel).toBeEnabled()
+    fireEvent.click(cancel)
+    expect(await screen.findByText('Could not cancel the scan. Try again.')).toBeVisible()
+    expect(cancel).toBeEnabled()
+    live.dispose()
+  })
+
+  it('polls while disconnected and refreshes totals as each scan finishes [spec: library/scan-progress]', async ({
+    onTestFinished,
+  }) => {
+    vi.useFakeTimers({ now, toFake: ['Date', 'setInterval', 'clearInterval'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const first = sampleStorages[0]!
+    const second = sampleStorages[2]!
+    const scans: StorageScan[] = [first, second].map((storage) => ({
+      id: storage.id,
+      storageId: storage.id,
+      status: 'running',
+      mode: 'incremental',
+      strategy: 'changes',
+      processedCount: 2,
+      skippedCount: 2,
+      addedCount: 0,
+      updatedCount: 0,
+      failedCount: 0,
+      unidentifiedCount: 0,
+      createdAt: new Date(now).toISOString(),
+      finishedAt: null,
+      lastError: null,
+    }))
+    const usage = vi.fn(() => HttpResponse.json({ storages: [], library: { movies: 0, series: 0, episodes: 0 } }))
+    const files = vi.fn(() =>
+      HttpResponse.json({
+        ...paged({ items: [] }),
+        countsByStorage: { [first.id]: scans[0]?.unidentifiedCount },
+      }),
+    )
+    server.use(
+      http.get('/api/storages', () => HttpResponse.json(paged({ items: [first, second] }))),
+      http.get('/api/storage-usage', usage),
+      http.get('/api/storage-scan-files', files),
+      http.get('/api/edition', () => HttpResponse.json(editionSummary())),
+      ...storageExtras({ scans }),
+    )
+    const { queryClient } = renderApp('/admin/storages')
+    const live = createLiveEventHandler(queryClient)
+    const card = within(await screen.findByRole('article', { name: first.name }))
+    expect(await card.findByText('Incremental scan')).toBeVisible()
+    expect(card.getByText('Drive change log')).toBeVisible()
+    expect(card.queryByText('Last folder')).toBeNull()
+    expect(card.queryByText('Folders pending')).toBeNull()
+    expect(card.getByText('Skipped').nextElementSibling).toHaveTextContent('2')
+    expect(card.getByText('Elapsed 0:00')).toBeVisible()
+    scans[0]!.processedCount = 3
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000)
+    })
+    expect(await card.findByText('3')).toBeVisible()
+    expect(card.getByText('Elapsed 0:03')).toBeVisible()
+    expect(usage).toHaveBeenCalledTimes(1)
+    expect(files).toHaveBeenCalledTimes(1)
+
+    Object.assign(scans[0]!, { status: 'completed', unidentifiedCount: 1, finishedAt: new Date(now).toISOString() })
+    await act(() => live.resync())
+    expect(await card.findByRole('link', { name: 'Match them' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Cancel scan' })).toBeEnabled()
+    expect(usage).toHaveBeenCalledTimes(2)
+    expect(files).toHaveBeenCalledTimes(2)
+    live.dispose()
   })
 
   it('imports an rclone section and pre-fills credentials in the drawer [spec: storages/rclone-import]', async () => {

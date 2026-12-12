@@ -58,7 +58,6 @@ export function createMusicLibraryKind(
     if (cached) return cached
     const details = reads.musicAlbum(deps, key)
     memo.albums.set(key, details)
-    details.catch(() => memo.albums?.delete(key))
     return details
   }
   const songItem = async (deps: Deps, recordingKey: string, read?: MusicRecordingDetails): Promise<string> => {

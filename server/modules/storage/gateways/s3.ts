@@ -1,5 +1,7 @@
 import type { DownloadUploadPartGrant } from '@shared/types/storage'
+import { SaxesParser } from 'saxes'
 import type { StorageConfig, StorageGateway } from '../ports'
+import { listingFetch } from './folder-walk'
 
 const SERVICE = 's3'
 const ALGORITHM = 'AWS4-HMAC-SHA256'
@@ -113,19 +115,11 @@ export function createS3StorageGateway(
       if (prefix) target.searchParams.set('prefix', `${prefix}/`)
       if (input.cursor) target.searchParams.set('continuation-token', input.cursor)
       target.searchParams.set('max-keys', '200')
-      const response = await signedFetch(fetchImpl, config, 'GET', target, {}, '', now())
-      const body = await response.text()
+      const response = await signedFetch(listingFetch(fetchImpl), config, 'GET', target, {}, '', now())
       if (!response.ok) {
         throw new S3StorageError(`S3 ListObjectsV2 failed with HTTP ${response.status}.`, response.status)
       }
-      const files = [...body.matchAll(/<Contents>([\s\S]*?)<\/Contents>/gu)]
-        .map((match) => {
-          const key = decodeXmlEntities(extractXmlTag(match[1], 'Key') ?? '')
-          return { key, name: key.split('/').pop() ?? key, sizeBytes: Number(extractXmlTag(match[1], 'Size')) }
-        })
-        .filter((file) => file.name !== '')
-      const next = extractXmlTag(body, 'NextContinuationToken')
-      return { files, cursor: extractXmlTag(body, 'IsTruncated') === 'true' && next ? decodeXmlEntities(next) : null }
+      return parseListing(await response.text(), prefix ? `${prefix}/` : '', input.cursor)
     },
 
     async locateUpload(config, objectKey) {
@@ -140,6 +134,102 @@ export function createS3StorageGateway(
 }
 
 export const s3StorageGateway: StorageGateway = createS3StorageGateway()
+
+function incompleteListing(): never {
+  throw new S3StorageError('S3 returned an incomplete object listing.')
+}
+
+interface ListingElement {
+  name: string
+  text: string
+  children: ListingElement[]
+}
+
+const listingMetadata = new Set([
+  'Name',
+  'Prefix',
+  'Delimiter',
+  'MaxKeys',
+  'KeyCount',
+  'IsTruncated',
+  'ContinuationToken',
+  'NextContinuationToken',
+  'StartAfter',
+  'EncodingType',
+])
+
+function listingField(element: ListingElement, name: string) {
+  const fields = element.children.filter((child) => child.name === name)
+  if (fields.length > 1 || fields[0]?.children.length) incompleteListing()
+  return fields[0]?.text
+}
+
+function parseListing(xml: string, prefix: string, cursor: string | null) {
+  const parser = new SaxesParser({ xmlns: true })
+  const document: ListingElement = { name: '', text: '', children: [] }
+  const stack = [document]
+  parser.on('error', incompleteListing)
+  parser.on('doctype', incompleteListing)
+  parser.on('opentag', ({ local }) => {
+    const element = { name: local, text: '', children: [] }
+    stack[stack.length - 1].children.push(element)
+    stack.push(element)
+  })
+  const append = (text: string) => {
+    stack[stack.length - 1].text += text
+  }
+  parser.on('text', append)
+  parser.on('cdata', append)
+  parser.on('closetag', () => stack.pop())
+  parser.write(xml).close()
+
+  const root = document.children[0]
+  if (root?.name !== 'ListBucketResult' || root.text.trim()) incompleteListing()
+  const contents = root.children.filter((child) => child.name === 'Contents')
+  const count = listingField(root, 'KeyCount')?.trim()
+  const truncated = listingField(root, 'IsTruncated')?.trim()
+  const next = listingField(root, 'NextContinuationToken')
+  const echoedPrefix = listingField(root, 'Prefix')
+  const echoedCursor = listingField(root, 'ContinuationToken')
+  if (
+    root.children.some(
+      (child) => child.name !== 'Contents' && (child.children.length || !listingMetadata.has(child.name)),
+    ) ||
+    (echoedPrefix !== undefined && echoedPrefix !== prefix) ||
+    (echoedCursor !== undefined && echoedCursor !== (cursor ?? '')) ||
+    listingField(root, 'EncodingType') ||
+    (count !== undefined && (!/^\d+$/u.test(count) || Number(count) !== contents.length)) ||
+    (truncated !== 'true' && truncated !== 'false') ||
+    (truncated === 'true' ? !next?.trim() || next === cursor : next !== undefined)
+  )
+    incompleteListing()
+
+  const files = contents.flatMap((entry) => {
+    const key = listingField(entry, 'Key')
+    const size = listingField(entry, 'Size')?.trim()
+    if (
+      !key?.trim() ||
+      !key.startsWith(prefix) ||
+      entry.text.trim() ||
+      !size ||
+      !/^\d+$/u.test(size) ||
+      !Number.isSafeInteger(Number(size))
+    ) {
+      incompleteListing()
+    }
+    if (key.endsWith('/')) return []
+    const etag = listingField(entry, 'ETag')?.trim()
+    return [
+      {
+        key,
+        name: key.slice(key.lastIndexOf('/') + 1),
+        sizeBytes: Number(size),
+        ...(etag && etag !== '""' && !etag.startsWith('W/') ? { revision: `s3:${etag}` } : {}),
+      },
+    ]
+  })
+  return { files, cursor: next ?? null }
+}
 
 function buildS3Url(config: StorageConfig, objectKey: string | null): URL {
   const endpoint = new URL(config.endpoint)

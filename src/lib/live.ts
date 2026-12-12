@@ -89,10 +89,9 @@ const DOWNLOAD_ROOTS: QueryKey[] = [
 ]
 const LIBRARY_ROOTS: QueryKey[] = [queryKeys.books.drive.books.slice(0, 2), queryKeys.music.drive.albums.slice(0, 2)]
 
-const ROOTS_BY_EVENT: Record<Exclude<LiveEvent['type'], 'download.progress'>, QueryKey[]> = {
+const ROOTS_BY_EVENT: Record<Exclude<LiveEvent['type'], 'download.progress' | 'storage-scan.changed'>, QueryKey[]> = {
   'download.changed': [...DOWNLOAD_ROOTS, queryKeys.downloaders, ...LIBRARY_ROOTS],
   'request.changed': [queryKeys.requests.root, queryKeys.availability.root, ...LIBRARY_ROOTS],
-  'storage-scan.changed': [queryKeys.storageScans, queryKeys.storageUsage, queryKeys.scanFiles.root],
   'downloader.changed': [queryKeys.downloaders],
   'inbox.changed': [queryKeys.inbox],
 }
@@ -103,12 +102,14 @@ const startsWith = (key: QueryKey, root: QueryKey) => root.every((part, index) =
 const isPlayAddress = (key: QueryKey) => key[0] === 'availability' && key[1] === 'play-address'
 
 const CHANGE_DELAY_MS = 300
+const SCAN_REFRESH_MS = 1500
 const SUMMARY_REFRESH_MS = 10_000
 const SUMMARY_ROOTS: QueryKey[] = [queryKeys.downloaders, [...queryKeys.nodeTasks.root, 'detail']]
 
 export function createLiveEventHandler(queryClient: QueryClient) {
   const pending = new Set<QueryKey>()
   let timer: ReturnType<typeof setTimeout> | null = null
+  let scanTimer: ReturnType<typeof setTimeout> | null = null
   let summaryRefreshedAt = 0
 
   const refresh = (roots: readonly QueryKey[]) => {
@@ -125,6 +126,13 @@ export function createLiveEventHandler(queryClient: QueryClient) {
 
   return {
     handle(event: LiveEvent) {
+      if (event.type === 'storage-scan.changed') {
+        scanTimer ??= setTimeout(() => {
+          scanTimer = null
+          void queryClient.invalidateQueries({ queryKey: queryKeys.storageScans }, { cancelRefetch: false })
+        }, SCAN_REFRESH_MS)
+        return
+      }
       if (event.type === 'download.progress') {
         for (const root of DOWNLOAD_ROOTS) {
           queryClient.setQueriesData({ queryKey: root }, (data: unknown) =>
@@ -145,6 +153,8 @@ export function createLiveEventHandler(queryClient: QueryClient) {
       return refresh(LIVE_ROOTS)
     },
     dispose() {
+      if (scanTimer) clearTimeout(scanTimer)
+      scanTimer = null
       if (timer) clearTimeout(timer)
       timer = null
       pending.clear()

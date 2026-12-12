@@ -16,8 +16,14 @@ export async function listStorageScans(input: { page: number; pageSize: number }
   return result.items
 }
 
-export function createStorageScan(input: { storageId: string }) {
+export function createStorageScan(input: { storageId: string; mode?: StorageScan['mode'] }) {
   return apiRequest<StorageScan>('/api/storage-scans', 'Failed to start the scan.', jsonBody(input))
+}
+
+export function cancelStorageScan(scanId: string) {
+  return apiRequest<void>(`/api/storage-scans/${encodeURIComponent(scanId)}`, 'Failed to cancel the scan.', {
+    method: 'DELETE',
+  })
 }
 
 export type UnidentifiedFilesPage = Paged<StorageScanFile> & { countsByStorage: Record<string, number> }

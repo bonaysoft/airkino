@@ -19,7 +19,13 @@ import type {
 } from '../ports'
 import { scannedFiles as realScannedFiles } from '../repos/scanned-files'
 import type { LibraryKind } from './kinds/kind'
-import { createStorageScan, getStorageScan, listStorageScans, runStorageScanJob } from './storage-scans'
+import {
+  cancelStorageScan,
+  createStorageScan,
+  getStorageScan,
+  listStorageScans,
+  runStorageScanJob,
+} from './storage-scans'
 
 const SECRET = '0123456789abcdef0123456789abcdef'
 
@@ -153,6 +159,225 @@ const filedFile = (id: string, path: string, updatedAt: number): LibraryFileReco
 })
 
 describe('storage scans', () => {
+  it('skips only confirmed unchanged files and supports a full refresh [spec: library/scan-incremental]', async () => {
+    const old = { ...file('Movies/Old.mkv'), revision: 'v1' }
+    const page = { files: [old], cursor: null }
+    const locate = vi.fn<LibraryKind['locate']>(async () => PLACEMENT)
+    const { deps, storage } = await depsWith(
+      [
+        page,
+        page,
+        page,
+        { files: [{ ...old, revision: 'v2' }], cursor: null },
+        page,
+        { files: [file(old.key)], cursor: null },
+        { files: [old, old], cursor: null },
+      ],
+      locate,
+    )
+    const revisions = new Map<string, string | null>()
+    deps.libraryCatalog.markUnchangedSeen = vi.fn<NonNullable<LibraryCatalog['markUnchangedSeen']>>(
+      async (_storage, entries) =>
+        new Set(entries.filter((e) => revisions.get(e.key) === e.revision).map((e) => e.key)),
+    )
+    deps.libraryCatalog.rememberRevisions = vi.fn<NonNullable<LibraryCatalog['rememberRevisions']>>(
+      async (_storage, entries) => {
+        for (const e of entries) revisions.set(e.key, e.revision)
+      },
+    )
+    const run = async (mode?: 'full') => {
+      const scan = await createStorageScan(deps, { storageId: storage.id, requestedByUserId: 'admin', mode })
+      await processStorageScan(deps, scan.id)
+      return getStorageScan(deps, scan.id)
+    }
+    expect(await run()).toMatchObject({ mode: 'incremental', processedCount: 1, updatedCount: 1, skippedCount: 0 })
+    expect(await run()).toMatchObject({ processedCount: 1, updatedCount: 0, skippedCount: 1 })
+    expect(locate).toHaveBeenCalledTimes(1)
+    expect(await run('full')).toMatchObject({ mode: 'full', skippedCount: 0, updatedCount: 1 })
+    expect(deps.libraryCatalog.markUnchangedSeen).toHaveBeenCalledTimes(2)
+    expect(await run()).toMatchObject({ skippedCount: 0, updatedCount: 1 })
+    storage.prefix = 'Changed'
+    expect(await run()).toMatchObject({ skippedCount: 0, updatedCount: 1 })
+    expect(await run()).toMatchObject({ skippedCount: 0, updatedCount: 1 })
+    expect(await run()).toMatchObject({ skippedCount: 0, updatedCount: 2 })
+  })
+
+  it('returns one active scan and stops queued scans without listing or removing files [spec: library/scan-cancel]', async () => {
+    const { deps, listFiles, jobQueue } = await depsWith([])
+    const input = { storageId: 'storage-1', requestedByUserId: 'admin' }
+    const scan = await createStorageScan(deps, input)
+    expect(await createStorageScan(deps, input)).toEqual(scan)
+    expect(jobQueue.sent).toHaveLength(1)
+    expect(await cancelStorageScan(deps, 'absent')).toBe('missing')
+    expect(await cancelStorageScan(deps, scan.id)).toBe('accepted')
+    expect(await cancelStorageScan(deps, scan.id)).toBe('accepted')
+    expect(await getStorageScan(deps, scan.id)).toMatchObject({ status: 'queued', cancelRequested: true })
+    await processStorageScan(deps, scan.id)
+    expect(await getStorageScan(deps, scan.id)).toMatchObject({ status: 'cancelled', cancelRequested: false })
+    expect(listFiles).not.toHaveBeenCalled()
+    expect(deps.libraryCatalog.filesOf).not.toHaveBeenCalled()
+  })
+
+  it('publishes bounded progress during a page and cancels before reconciling missing files [spec: library/scan-cancel]', async () => {
+    const { deps, jobsRepo } = await depsWith([
+      {
+        files: Array.from({ length: 9 }, (_, i) => file(`Movies/${i}.mkv`)),
+        foldersVisited: 3,
+        pendingFolders: 2,
+        currentFolder: 'Movies',
+        cursor: 'private-token',
+      },
+    ])
+    const scan = await createStorageScan(deps, { storageId: 'storage-1', requestedByUserId: 'admin' }, 1)
+    const report = jobsRepo.reportProgress
+    let snapshot: Awaited<ReturnType<typeof getStorageScan>> | undefined
+    jobsRepo.reportProgress = async (...args) => {
+      await report(...args)
+      snapshot = await getStorageScan(deps, scan.id)
+      await cancelStorageScan(deps, scan.id)
+      return jobsRepo.get(scan.id)
+    }
+    let clock = 2
+    await processStorageScan(deps, scan.id, () => (clock += 3100))
+    expect(snapshot).toMatchObject({
+      status: 'running',
+      processedCount: 4,
+      foldersVisited: 3,
+      pendingFolders: 2,
+      currentFolder: 'Movies',
+    })
+    expect(snapshot).not.toHaveProperty('scope')
+    expect(snapshot).not.toHaveProperty('cursor')
+    expect(await getStorageScan(deps, scan.id)).toMatchObject({ status: 'cancelled', addedCount: 4 })
+    expect(deps.libraryCatalog.filesOf).not.toHaveBeenCalled()
+  })
+
+  it('honors cancellation during the final listing and rejects changes once removal starts [spec: library/scan-cancel]', async () => {
+    const { deps, listFiles } = await depsWith([{ files: [], cursor: null }])
+    const input = { storageId: 'storage-1', requestedByUserId: 'admin' }
+    const scan = await createStorageScan(deps, input)
+    listFiles.mockImplementationOnce(async () => {
+      await cancelStorageScan(deps, scan.id)
+      return { files: [], cursor: null }
+    })
+    await processStorageScan(deps, scan.id)
+    expect(await getStorageScan(deps, scan.id)).toMatchObject({ status: 'cancelled' })
+    expect(deps.libraryCatalog.filesOf).not.toHaveBeenCalled()
+    const second = await createStorageScan(deps, input)
+    await processStorageScan(deps, second.id)
+    expect(await cancelStorageScan(deps, second.id)).toBe('closed')
+    expect(await getStorageScan(deps, second.id)).toMatchObject({ status: 'completed' })
+  })
+
+  it('keeps missing files when the root changes during the last page [spec: library/scan-removes-after-a-full-listing]', async () => {
+    const { deps, storage, listFiles } = await depsWith([])
+    listFiles.mockImplementationOnce(async () => {
+      storage.bucket = 'different'
+      return { files: [], cursor: null }
+    })
+    const scan = await createStorageScan(deps, { storageId: storage.id, requestedByUserId: 'admin' })
+    await processStorageScan(deps, scan.id)
+    expect(await getStorageScan(deps, scan.id)).toMatchObject({
+      status: 'failed',
+      lastError: expect.stringContaining('settings changed'),
+    })
+    expect(deps.libraryCatalog.filesOf).not.toHaveBeenCalled()
+  })
+
+  it('does not apply a cursor to a changed storage root [spec: library/scan-removes-after-a-full-listing]', async () => {
+    const { deps, storage, listFiles } = await depsWith([{ files: [], cursor: 'cursor' }])
+    const scan = await createStorageScan(deps, { storageId: storage.id, requestedByUserId: 'admin' })
+    await processStorageScan(deps, scan.id)
+    storage.prefix = 'New'
+    await processStorageScan(deps, scan.id)
+    expect(await getStorageScan(deps, scan.id)).toMatchObject({
+      status: 'failed',
+      lastError: expect.stringContaining('settings changed'),
+    })
+    expect(listFiles).toHaveBeenCalledTimes(1)
+    expect(deps.libraryCatalog.filesOf).not.toHaveBeenCalled()
+  })
+
+  it('stops on an administrator credential change but not token refresh', async () => {
+    const { deps, storage, listFiles } = await depsWith([
+      { files: [], cursor: 'next' },
+      { files: [], cursor: 'last' },
+    ])
+    const scan = await createStorageScan(deps, { storageId: storage.id, requestedByUserId: 'admin' })
+    await processStorageScan(deps, scan.id)
+    storage.credentialsEncrypted = (await storageRecord()).credentialsEncrypted
+    await processStorageScan(deps, scan.id)
+    storage.updatedAt++
+    await processStorageScan(deps, scan.id)
+    expect(listFiles).toHaveBeenCalledTimes(2)
+    expect(await getStorageScan(deps, scan.id)).toMatchObject({
+      status: 'failed',
+      lastError: expect.stringContaining('settings changed'),
+    })
+  })
+  it('accepts concurrent cancellation even if listing then fails', async () => {
+    const { deps, storage, listFiles } = await depsWith([])
+    const scan = await createStorageScan(deps, { storageId: storage.id, requestedByUserId: 'admin' })
+    const replies: string[] = []
+    listFiles.mockImplementationOnce(async () => {
+      replies.push(...(await Promise.all([cancelStorageScan(deps, scan.id), cancelStorageScan(deps, scan.id)])))
+      throw new Error('unavailable')
+    })
+    await processStorageScan(deps, scan.id)
+    expect(replies).toEqual(['accepted', 'accepted'])
+    expect(await getStorageScan(deps, scan.id)).toMatchObject({ status: 'cancelled' })
+  })
+  it('can dispatch again after a rejected queue send', async () => {
+    const { deps, jobQueue } = await depsWith([])
+    const input = { storageId: 'storage-1', requestedByUserId: 'admin' }
+    vi.spyOn(jobQueue, 'send').mockRejectedValueOnce(new Error('offline'))
+    await expect(createStorageScan(deps, input)).rejects.toThrow()
+    const scan = await createStorageScan(deps, input)
+    expect(jobQueue.sent.map((row) => row.jobId)).toEqual([scan.id])
+  })
+  it('counts new files once across a busy page retry', async () => {
+    const files = Array.from({ length: 5 }, (_, i) => ({ ...file(`Movies/${i}.mkv`), revision: '1' }))
+    let calls = 0
+    const { deps } = await depsWith(
+      [
+        { files, cursor: null },
+        { files, cursor: null },
+      ],
+      async () => {
+        if (++calls === 5) throw new MetadataBusyError(1)
+        return PLACEMENT
+      },
+    )
+    const seen = new Set<string>()
+    deps.libraryCatalog.markUnchangedSeen = async () => new Set(seen)
+    deps.libraryCatalog.rememberRevisions = async (_, entries) => {
+      for (const entry of entries) seen.add(entry.key)
+    }
+    const scan = await createStorageScan(deps, { storageId: 'storage-1', requestedByUserId: 'admin' }, 100)
+    await processStorageScan(deps, scan.id, () => 100)
+    await processStorageScan(deps, scan.id, () => 999999)
+    expect(await getStorageScan(deps, scan.id)).toMatchObject({
+      status: 'completed',
+      addedCount: 5,
+      skippedCount: 0,
+      processedCount: 5,
+    })
+  })
+  it('keeps the removal count across a failed deletion', async () => {
+    const page = { files: [], cursor: null }
+    const { deps } = await depsWith([page, page])
+    const a = filedFile('a', 'Movies/A', 1),
+      b = filedFile('b', 'Movies/B', 1)
+    vi.mocked(deps.libraryCatalog.filesOf).mockResolvedValueOnce([a, b]).mockResolvedValueOnce([b])
+    vi.mocked(deps.libraryCatalog.removeFile)
+      .mockResolvedValueOnce(a)
+      .mockRejectedValueOnce(new Error('busy'))
+      .mockResolvedValueOnce(b)
+    const scan = await createStorageScan(deps, { storageId: 'storage-1', requestedByUserId: 'admin' }, 100)
+    await processStorageScan(deps, scan.id, () => 100)
+    await processStorageScan(deps, scan.id, () => 999999)
+    expect(await getStorageScan(deps, scan.id)).toMatchObject({ status: 'completed', removedCount: 2 })
+  })
   it('tells each administrator what a finished scan found [spec: notifications/scan-finished]', async () => {
     const locate = vi.fn<LibraryKind['locate']>(async (_deps, source) => {
       const path = source.from === 'scan' ? source.path : ''
@@ -519,8 +744,9 @@ describe('storage scans', () => {
 
   it('wakes again the scans whose queue message was lost or whose worker went away', async () => {
     const { deps, jobsRepo, jobQueue } = await depsWith([])
-    const create = () => createStorageScan(deps, { storageId: 'storage-1', requestedByUserId: 'admin' }, 0)
-    const [lost, abandoned, held] = [await create(), await create(), await create()]
+    const create = (storageId: string) => createStorageScan(deps, { storageId, requestedByUserId: 'admin' }, 0)
+    deps.storagesRepo!.getEnabled = async (id) => ({ ...(await storageRecord()), id })
+    const [lost, abandoned, held] = [await create('lost'), await create('abandoned'), await create('held')]
     await jobsRepo.claim(abandoned.id, 'stopped-worker', 0, JOB_LEASE_MS)
     await jobsRepo.claim(held.id, 'working', 0, 2 * 60 * 60 * 1000)
     jobQueue.sent.length = 0

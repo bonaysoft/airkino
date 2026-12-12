@@ -70,6 +70,7 @@ export interface ZpanAccessTokens {
 export class ZpanClient {
   private readonly baseUrl: string
   private readonly tokens: ZpanAccessTokens
+  private accessToken?: Promise<string>
   private readonly fetchImpl: typeof fetch
 
   constructor(
@@ -95,8 +96,14 @@ export class ZpanClient {
     const params = new URLSearchParams({ parent: input.parent, pageSize: '100' })
     if (input.name) params.set('name', input.name)
     if (input.pageToken) params.set('pageToken', input.pageToken)
-    const payload = await this.objectRequest('GET', `/api/objects?${params}`, undefined, 'ZPan list objects failed')
-    return expectObjectPage(payload)
+    const payload = await this.objectRequest('GET', `/api/objects?${params}`, undefined, 'ZPan list objects failed', {
+      omitErrorBody: true,
+    })
+    const page = expectObjectPage(payload, input.parent)
+    if (page.nextPageToken && page.nextPageToken === input.pageToken) {
+      throw new Error('ZPan returned a repeated page token.')
+    }
+    return page
   }
 
   async getObjectDownloadUrl(objectId: string): Promise<string> {
@@ -181,10 +188,10 @@ export class ZpanClient {
     path: string,
     body: unknown,
     fallbackMessage: string,
-    options?: { allowNotFound?: boolean },
+    options?: { allowNotFound?: boolean; omitErrorBody?: boolean },
   ): Promise<unknown> {
-    const send = async () => {
-      const headers = new Headers({ Authorization: `Bearer ${await this.tokens.accessToken()}` })
+    const send = async (token: Promise<string>) => {
+      const headers = new Headers({ Authorization: `Bearer ${await token}` })
       if (body !== undefined) headers.set('Content-Type', 'application/json')
       return this.fetchImpl(`${this.baseUrl}${path}`, {
         method,
@@ -192,12 +199,22 @@ export class ZpanClient {
         body: body !== undefined ? JSON.stringify(body) : undefined,
       })
     }
-    let response = await send()
+    this.accessToken ??= this.tokens.accessToken()
+    const token = this.accessToken
+    let response = await send(token)
     if (response.status === 401) {
-      this.tokens.invalidate()
-      response = await send()
+      await response.body?.cancel()
+      if (token === this.accessToken) {
+        this.tokens.invalidate()
+        this.accessToken = this.tokens.accessToken()
+      }
+      response = await send(this.accessToken)
     }
     if (options?.allowNotFound && response.status === 404) return null
+    if (!response.ok && options?.omitErrorBody) {
+      await response.body?.cancel()
+      throw new Error(`${fallbackMessage} (HTTP ${response.status})`)
+    }
     const text = await response.text()
     let parsed: unknown = null
     if (text) {
@@ -226,21 +243,34 @@ function expectQuota(value: unknown): ZpanQuota {
   return { quota: value.quota, used }
 }
 
-function expectObjectPage(value: unknown): ZpanObjectPage {
+function expectObjectPage(value: unknown, parent: string): ZpanObjectPage {
   if (!isRecord(value) || !Array.isArray(value.items)) throw new Error('ZPan object list response is invalid.')
+  if (value.nextPageToken != null && (typeof value.nextPageToken !== 'string' || !value.nextPageToken.trim())) {
+    throw new Error('ZPan object list response is invalid.')
+  }
   const items = value.items.map((item) => {
-    if (!isRecord(item) || typeof item.id !== 'string' || typeof item.name !== 'string') {
+    if (
+      !isRecord(item) ||
+      typeof item.id !== 'string' ||
+      !item.id.trim() ||
+      typeof item.name !== 'string' ||
+      !item.name.trim() ||
+      item.name.includes('/') ||
+      (item.parent !== undefined && item.parent !== parent) ||
+      (item.dirtype !== 0 && item.dirtype !== 1 && item.dirtype !== 2) ||
+      (item.size != null && (typeof item.size !== 'number' || !Number.isSafeInteger(item.size) || item.size < 0))
+    ) {
       throw new Error('ZPan object list response is invalid.')
     }
     return {
       id: item.id,
       name: item.name,
-      parent: typeof item.parent === 'string' ? item.parent : '',
-      size: typeof item.size === 'number' ? item.size : 0,
-      isFolder: typeof item.dirtype === 'number' && item.dirtype > 0,
+      parent,
+      size: item.size ?? 0,
+      isFolder: item.dirtype !== 0,
     }
   })
-  return { items, nextPageToken: typeof value.nextPageToken === 'string' ? value.nextPageToken : null }
+  return { items, nextPageToken: value.nextPageToken ?? null }
 }
 
 function expectObjectMatter(value: unknown): ZpanObjectMatter {

@@ -78,7 +78,10 @@ function serveScanUpstreams(outside: HeldPort, outsideOrigin: string) {
     if (path === '/s3/media' && req.method === 'GET' && url.searchParams.get('list-type') === '2') {
       const prefix = url.searchParams.get('prefix') ?? ''
       const contents = STORED.filter((item) => item.key.startsWith(prefix))
-        .map((item) => `<Contents><Key>${item.key}</Key><Size>${item.size}</Size></Contents>`)
+        .map(
+          (item) =>
+            `<Contents><Key>${item.key}</Key><Size>${item.size}</Size><ETag>&quot;stable-version&quot;</ETag></Contents>`,
+        )
         .join('')
       res.writeHead(200, { 'Content-Type': 'application/xml' })
       res.end(`<ListBucketResult><IsTruncated>false</IsTruncated>${contents}</ListBucketResult>`)
@@ -265,6 +268,15 @@ test('scanning a storage starts in one click and files every media kind under it
     expect(
       searched.map((read) => [read.pathname, read.searchParams.get('q'), read.searchParams.get('artistName')]),
     ).toEqual([['/api/music/albums', 'OK Computer', 'Radiohead']])
+    await card.getByRole('button', { name: 'Scan', exact: true }).click()
+    const skipped = card
+      .locator('dl div')
+      .filter({ has: page.getByText('Skipped', { exact: true }) })
+      .locator('dd')
+    await expect(skipped).toHaveText('4', { timeout: 15_000 })
+    await expect(card.getByRole('button', { name: 'Scan', exact: true })).toBeEnabled()
+    expect(batches.flat()).toHaveLength(1)
+    await expect(card.getByText('1 not identified')).toBeVisible()
   } finally {
     await releaseOutside()
   }

@@ -237,7 +237,7 @@ describe('scan candidate prefetch [spec: library/scan-music-and-books]', () => {
     ])
   })
 
-  it('leaves a folder the catalog could not answer out of the memo, so the file asks again', async () => {
+  it('shares one failed lookup across tracks on the same page', async () => {
     const deps = depsWith({
       batched: async () => [null],
       albums: async () => Promise.reject(new MusicProviderError('Music search could not be read (502)', 502, 'X')),
@@ -245,7 +245,8 @@ describe('scan candidate prefetch [spec: library/scan-music-and-books]', () => {
     const memo: ScanMemo = new Map()
 
     await expect(prefetchCandidates(libraryDeps(deps), [files[0]!], memo)).resolves.toBeUndefined()
-    expect(memo.size).toBe(0)
+    expect(memo.size).toBe(1)
+    await expect(scanCandidates(libraryDeps(deps), files[0]!, memo)).rejects.toThrow('502')
   })
 
   it('stops the page for the catalog to clear when a folder’s own search finds it busy [spec: metadata/busy-pauses-background-work]', async () => {

@@ -1,10 +1,37 @@
 import type { DownloadUploadPartGrant, StorageScanFileMedia } from '@shared/types/storage'
+import { z } from 'zod'
 import type { StorageConfig, StorageFolder, StorageGateway } from '../ports'
-import { joinPath, trimPath, walkFolders } from './folder-walk'
+import { joinPath, listingFetch, trimPath, walkFolders } from './folder-walk'
 
 const DEFAULT_GRAPH_ENDPOINT = 'https://graph.microsoft.com'
 const DEFAULT_TENANT_ID = 'common'
 const GRAPH_SCOPES = 'https://graph.microsoft.com/Files.ReadWrite offline_access'
+
+const graphItem = z
+  .object({
+    id: z.string().regex(/\S/u),
+    name: z
+      .string()
+      .regex(/\S/u)
+      .refine((name) => !name.includes('/') && name !== '.' && name !== '..'),
+    size: z.number().int().nonnegative().nullish(),
+    folder: z.object({}).nullish(),
+    file: z.object({}).nullish(),
+    video: z
+      .object({
+        width: z.number().nullish(),
+        height: z.number().nullish(),
+        duration: z.number().nullish(),
+        fourCC: z.string().nullish(),
+        audioFormat: z.string().nullish(),
+        audioChannels: z.number().nullish(),
+      })
+      .nullish(),
+    eTag: z.string().nullish(),
+    cTag: z.string().nullish(),
+  })
+  .refine((item) => Boolean(item.folder) !== Boolean(item.file))
+const graphListing = z.object({ value: z.array(graphItem), '@odata.nextLink': z.unknown().optional() })
 
 export class OneDriveStorageError extends Error {
   constructor(
@@ -134,29 +161,35 @@ export function createOneDriveStorageGateway(
     },
 
     async listFiles(config, input) {
-      const accessToken = await exchangeRefreshToken(fetchImpl, config)
+      const fetchPage = listingFetch(fetchImpl)
+      const accessToken = await exchangeRefreshToken(fetchPage, config)
       const drive = `${graphBaseUrl(config)}/v1.0/${resolveDrivePath(config.bucket)}`
-      return walkFolders(trimPath(input.path), input.cursor, async (folder, page) => {
-        const children = folder ? `root:/${encodeGraphItemPath(folder)}:/children` : 'root/children'
-        const url = page ?? `${drive}/${children}?$select=id,name,size,folder,file,video&$top=200`
-        const payload = await graphJson<{
-          value?: Array<{ id: string; name: string; size?: number; folder?: unknown; video?: GraphVideo }>
-          '@odata.nextLink'?: string
-        }>(fetchImpl, accessToken, url, 'OneDrive list children')
-        const items = payload.value ?? []
-        return {
-          files: items
-            .filter((item) => !item.folder)
-            .map((item) => ({
-              key: joinPath(folder, item.name),
-              name: item.name,
-              sizeBytes: item.size ?? 0,
-              ...(item.video ? { media: graphMedia(item.video) } : {}),
-            })),
-          folders: items.filter((item) => item.folder).map((item) => joinPath(folder, item.name)),
-          next: payload['@odata.nextLink'] ?? null,
-        }
-      })
+      return walkFolders(
+        trimPath(input.path),
+        input.cursor,
+        async (folder, page) => {
+          const children = folder ? `root:/${encodeGraphItemPath(folder)}:/children` : 'root/children'
+          const url =
+            graphPage(page, drive) ?? `${drive}/${children}?$select=id,name,size,folder,file,video,eTag,cTag&$top=100`
+          const payload = graphListing.safeParse(await graphJson(fetchPage, accessToken, url, 'OneDrive list children'))
+          if (!payload.success) throw new OneDriveStorageError('OneDrive returned an invalid file listing.')
+          const items = payload.data.value
+          return {
+            files: items
+              .filter((item) => !item.folder)
+              .map((item) => ({
+                key: joinPath(folder, item.name),
+                name: item.name,
+                sizeBytes: item.size ?? 0,
+                ...graphRevision(item),
+                ...(item.video ? { media: graphMedia(item.video) } : {}),
+              })),
+            folders: items.filter((item) => item.folder).map((item) => joinPath(folder, item.name)),
+            next: graphPage(payload.data['@odata.nextLink'], drive),
+          }
+        },
+        now,
+      )
     },
 
     async listFolders(config, input) {
@@ -172,7 +205,9 @@ export function createOneDriveStorageGateway(
         for (const item of payload.value ?? []) {
           if (item.folder) folders.push({ name: item.name, locator: joinPath(parent, item.name) })
         }
-        url = payload['@odata.nextLink'] ?? null
+        const next = graphPage(payload['@odata.nextLink'], drive)
+        if (next === url) throw new OneDriveStorageError('OneDrive returned a repeated pagination URL.')
+        url = next
       }
       return folders
     },
@@ -192,12 +227,27 @@ export function createOneDriveStorageGateway(
   }
 }
 
+function graphPage(page: unknown, drive: string): string | null {
+  if (page == null) return null
+  if (typeof page === 'string' && z.url().safeParse(page).success) {
+    const url = new URL(page)
+    const base = new URL(drive)
+    if (url.protocol === base.protocol && url.origin === base.origin && !url.username && !url.password && !url.hash)
+      return page
+  }
+  throw new OneDriveStorageError('OneDrive returned an invalid pagination URL.')
+}
+
 async function graphJson<T>(fetchImpl: typeof fetch, accessToken: string, url: string, operation: string): Promise<T> {
   const response = await fetchImpl(url, { headers: { Authorization: `Bearer ${accessToken}` } })
   if (!response.ok) {
     throw new OneDriveStorageError(`${operation} failed with HTTP ${response.status}.`, response.status)
   }
-  return (await response.json()) as T
+  try {
+    return (await response.json()) as T
+  } catch (cause) {
+    throw new OneDriveStorageError(`${operation} returned invalid JSON.`, response.status, { cause })
+  }
 }
 
 export const oneDriveStorageGateway: StorageGateway = createOneDriveStorageGateway()
@@ -274,16 +324,14 @@ function byteRangeForPart(
   return { start, end, length: end - start + 1 }
 }
 
-interface GraphVideo {
-  width?: number
-  height?: number
-  duration?: number
-  fourCC?: string
-  audioFormat?: string
-  audioChannels?: number
+function graphRevision(item: z.infer<typeof graphItem>) {
+  const tag = item.eTag?.trim() ? item.eTag : item.cTag
+  if (!tag?.trim()) return {}
+  const field = tag !== item.eTag ? 'cTag' : 'eTag'
+  return { revision: JSON.stringify(['onedrive', item.id, field, tag]) }
 }
 
-function graphMedia(video: GraphVideo): StorageScanFileMedia {
+function graphMedia(video: NonNullable<z.infer<typeof graphItem>['video']>): StorageScanFileMedia {
   return {
     width: video.width || null,
     height: video.height || null,

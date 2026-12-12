@@ -41,10 +41,14 @@ export function announcing<R extends object, K extends keyof R>(
 
 export function withLiveJobs(repo: JobsRepo, live: LiveEventsGateway | undefined): JobsRepo {
   if (!live) return repo
-  return announcing(repo, ['insert', 'claim', 'requeue', 'finish'] as const, async (method, args, result) => {
-    const job = (method === 'insert' ? result && args[0] : result) as Job | null | false
-    if (job && job.kind === 'storage_scan') {
-      await publishLive(live, { type: 'storage-scan.changed', id: job.id }, 'admins', Date.now())
-    }
-  })
+  return announcing(
+    repo,
+    ['insert', 'claim', 'requeue', 'finish', 'replaceActivePayload', 'reportProgress'] as const,
+    async (method, args, result) => {
+      const job = (method === 'insert' ? result && args[0] : result) as Job | null | false
+      if (job && job.kind === 'storage_scan') {
+        await publishLive(live, { type: 'storage-scan.changed', id: job.id }, 'admins', Date.now())
+      }
+    },
+  )
 }

@@ -176,13 +176,22 @@ export interface MediaFile {
 export const STORAGE_SCAN_COLLECTION_TYPES = ['movies', 'tvshows', 'music', 'books'] as const
 export type StorageScanCollectionType = (typeof STORAGE_SCAN_COLLECTION_TYPES)[number]
 
-export const STORAGE_SCAN_STATUSES = ['queued', 'running', 'completed', 'failed'] as const
+export const STORAGE_SCAN_STATUSES = ['queued', 'running', 'completed', 'failed', 'cancelled'] as const
 export type StorageScanStatus = (typeof STORAGE_SCAN_STATUSES)[number]
 
 export interface StorageScan {
   id: string
   storageId: string
   status: StorageScanStatus
+  mode?: 'incremental' | 'full'
+  strategy?: 'changes' | 'listing'
+  processedCount?: number
+  skippedCount?: number
+  pendingFolders?: number
+  currentFolder?: string
+  foldersVisited?: number
+  removedCount?: number
+  cancelRequested?: boolean
   addedCount: number
   updatedCount: number
   failedCount: number

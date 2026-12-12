@@ -70,6 +70,8 @@ export interface Job<Payload = unknown, Progress = unknown, Result = unknown> {
 }
 
 export interface JobsRepo {
+  replaceActivePayload(id: string, expected: unknown, next: unknown, owner?: string): Promise<Job | null>
+  reportProgress(id: string, owner: string, progress: unknown, now: number): Promise<Job | null>
   insert(job: Job): Promise<boolean>
   get(id: string): Promise<Job | null>
   list(input: { kind: JobKind; page: number; pageSize: number }): Promise<{ items: Job[]; total: number }>

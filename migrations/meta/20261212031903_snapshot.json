@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "c9923737-846e-42c3-8c5c-636b7957be6b",
-  "prevId": "a1537db7-cbd2-417d-8bdf-b948cf98e422",
+  "id": "3743111f-db9d-4c3d-946b-fc57b450f19a",
+  "prevId": "e0f9a04b-0123-404a-b5fb-80285f6994a2",
   "tables": {
     "accounts": {
       "name": "accounts",
@@ -3931,6 +3931,65 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "media_file_revisions": {
+      "name": "media_file_revisions",
+      "columns": {
+        "file_id": {
+          "name": "file_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "revision": {
+          "name": "revision",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "media_file_revisions_file_id_jf_media_files_id_fk": {
+          "name": "media_file_revisions_file_id_jf_media_files_id_fk",
+          "tableFrom": "media_file_revisions",
+          "tableTo": "jf_media_files",
+          "columnsFrom": [
+            "file_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "metadata_sources": {
       "name": "metadata_sources",
       "columns": {
@@ -5378,6 +5437,212 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
+    },
+    "storage_scan_snapshot_entries": {
+      "name": "storage_scan_snapshot_entries",
+      "columns": {
+        "snapshot_id": {
+          "name": "snapshot_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "remote_id": {
+          "name": "remote_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "path": {
+          "name": "path",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "file_json": {
+          "name": "file_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "storage_scan_snapshot_entries_path_live_idx": {
+          "name": "storage_scan_snapshot_entries_path_live_idx",
+          "columns": [
+            "snapshot_id",
+            "path"
+          ],
+          "isUnique": true,
+          "where": "deleted_at IS NULL"
+        }
+      },
+      "foreignKeys": {
+        "storage_scan_snapshot_entries_snapshot_id_storage_scan_snapshots_id_fk": {
+          "name": "storage_scan_snapshot_entries_snapshot_id_storage_scan_snapshots_id_fk",
+          "tableFrom": "storage_scan_snapshot_entries",
+          "tableTo": "storage_scan_snapshots",
+          "columnsFrom": [
+            "snapshot_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "storage_scan_snapshot_entries_snapshot_id_remote_id_pk": {
+          "columns": [
+            "snapshot_id",
+            "remote_id"
+          ],
+          "name": "storage_scan_snapshot_entries_snapshot_id_remote_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "storage_scan_snapshots": {
+      "name": "storage_scan_snapshots",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "scan_id": {
+          "name": "scan_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "storage_id": {
+          "name": "storage_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "scope": {
+          "name": "scope",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "checkpoint": {
+          "name": "checkpoint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "storage_scan_snapshots_scan_live_idx": {
+          "name": "storage_scan_snapshots_scan_live_idx",
+          "columns": [
+            "scan_id"
+          ],
+          "isUnique": true,
+          "where": "deleted_at IS NULL"
+        },
+        "storage_scan_snapshots_committed_live_idx": {
+          "name": "storage_scan_snapshots_committed_live_idx",
+          "columns": [
+            "storage_id"
+          ],
+          "isUnique": true,
+          "where": "checkpoint IS NOT NULL AND deleted_at IS NULL"
+        }
+      },
+      "foreignKeys": {
+        "storage_scan_snapshots_scan_id_jobs_id_fk": {
+          "name": "storage_scan_snapshots_scan_id_jobs_id_fk",
+          "tableFrom": "storage_scan_snapshots",
+          "tableTo": "jobs",
+          "columnsFrom": [
+            "scan_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "storage_scan_snapshots_storage_id_storages_id_fk": {
+          "name": "storage_scan_snapshots_storage_id_storages_id_fk",
+          "tableFrom": "storage_scan_snapshots",
+          "tableTo": "storages",
+          "columnsFrom": [
+            "storage_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "storage_scan_snapshots_scope_check": {
+          "name": "storage_scan_snapshots_scope_check",
+          "value": "(\"storage_scan_snapshots\".\"scope\" IS NULL) = (\"storage_scan_snapshots\".\"checkpoint\" IS NULL)"
+        }
+      }
     },
     "storage_unidentified_files": {
       "name": "storage_unidentified_files",

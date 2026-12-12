@@ -1,10 +1,22 @@
-import type { DownloadUploadPartGrant, StorageScanFileMedia } from '@shared/types/storage'
-import type { StorageConfig, StorageFolder, StorageGateway } from '../ports'
-import { baseName, joinPath, trimPath, walkFolders } from './folder-walk'
+import type { DownloadUploadPartGrant } from '@shared/types/storage'
+import type { StorageConfig, StorageFolder, StorageGateway, StoredFile } from '../ports'
+import { baseName, joinPath, listingFetch, trimPath, walkFolders } from './folder-walk'
+import {
+  changeParams,
+  type DriveFile,
+  type DriveScope,
+  driveAccount,
+  driveRoot,
+  FILE_FIELDS,
+  FOLDER_MIME_TYPE,
+  identifier,
+  readDriveChanges,
+  scanFile,
+  storedFile,
+} from './google-drive-scan'
 
 const DEFAULT_API_ENDPOINT = 'https://www.googleapis.com'
 const DEFAULT_TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token'
-const FOLDER_MIME_TYPE = 'application/vnd.google-apps.folder'
 
 export class GoogleDriveStorageError extends Error {
   constructor(
@@ -21,6 +33,12 @@ export function createGoogleDriveStorageGateway(
   fetchImpl: typeof fetch = (input, init) => globalThis.fetch(input, init),
   now: () => Date = () => new Date(),
 ): StorageGateway {
+  async function scanDrive(config: StorageConfig) {
+    const fetchPage = listingFetch(fetchImpl)
+    const accessToken = await exchangeRefreshToken(fetchPage, config)
+    return new DriveFiles(fetchPage, apiBaseUrl(config), accessToken)
+  }
+
   return {
     uploadMode: 'content_range',
     async probe(config) {
@@ -146,29 +164,61 @@ export function createGoogleDriveStorageGateway(
       }
     },
 
+    async startChanges(config, root) {
+      const drive = await scanDrive(config)
+      const scope = await drive.scope(targetFolderId(config), trimPath(root))
+      const result = (await drive.get('changes/startPageToken', changeParams(scope, 'startPageToken'))) as {
+        startPageToken?: unknown
+      } | null
+      const token = identifier.safeParse(result?.startPageToken)
+      if (!token.success) throw new GoogleDriveStorageError('Google Drive returned an invalid start page token.')
+      return JSON.stringify({ ...scope, pageToken: token.data })
+    },
+
+    async readChanges(config, root, checkpoint) {
+      try {
+        const drive = await scanDrive(config)
+        const scope = await drive.scope(targetFolderId(config), trimPath(root))
+        return await readDriveChanges(scope, checkpoint, (params) => drive.get('changes', params))
+      } catch {
+        return null
+      }
+    },
+
     async listFiles(config, input) {
-      const accessToken = await exchangeRefreshToken(fetchImpl, config)
-      const drive = new DriveFiles(fetchImpl, apiBaseUrl(config), accessToken)
+      const drive = await scanDrive(config)
       const root = input.cursor
         ? { id: '', path: '' }
-        : await drive.resolveFolder(targetFolderId(config), trimPath(input.path))
-      return walkFolders(root, input.cursor, async (folder, page) => {
-        const result = await drive.list(`'${folder.id}' in parents and trashed = false`, page)
-        return {
-          files: result.files
-            .filter((file) => file.mimeType !== FOLDER_MIME_TYPE)
-            .map((file) => ({
-              key: joinPath(folder.path, file.name),
-              name: file.name,
-              sizeBytes: Number(file.size ?? 0),
-              ...driveMedia(file),
-            })),
-          folders: result.files
-            .filter((file) => file.mimeType === FOLDER_MIME_TYPE)
-            .map((file) => ({ id: file.id, path: joinPath(folder.path, file.name) })),
-          next: result.nextPageToken,
-        }
-      })
+        : await drive.resolveFolder(targetFolderId(config), trimPath(input.path), true)
+      if (root.id === 'root') root.id = (await drive.folderInfo(root.id)).id
+      const locations = new Map<string, string>()
+      const batch = await walkFolders(
+        root,
+        input.cursor,
+        async (folder, page) => {
+          locations.set(folder.id, folder.path)
+          const result = await drive.list(`'${escapeQueryValue(folder.id)}' in parents and trashed = false`, page, 100)
+          const files: StoredFile[] = []
+          const folders: { id: string; path: string }[] = []
+          for (const file of result.files) {
+            verifyScanEntry(file)
+            if (file.mimeType === FOLDER_MIME_TYPE) {
+              const path = joinPath(folder.path, file.name)
+              const previous = locations.get(file.id)
+              if (previous === path) continue
+              if (previous !== undefined)
+                throw new GoogleDriveStorageError('Google Drive returned conflicting folder paths.')
+              locations.set(file.id, path)
+              folders.push({ id: file.id, path })
+            } else {
+              files.push(storedFile(file, folder.path))
+            }
+          }
+          return { files, folders, next: result.nextPageToken }
+        },
+        now,
+      )
+      return { ...batch, folders: Array.from(locations, ([id, path]) => ({ id, path })) }
     },
 
     async listFolders(config, input) {
@@ -225,28 +275,9 @@ export function createGoogleDriveStorageGateway(
   }
 }
 
-interface DriveFile {
-  id: string
-  name: string
-  mimeType: string
-  size?: string
-  videoMediaMetadata?: { width?: number; height?: number; durationMillis?: string }
-}
-
-function driveMedia(file: DriveFile): { media?: StorageScanFileMedia } {
-  const video = file.videoMediaMetadata
-  if (!video) return {}
-  const millis = Number(video.durationMillis)
-  return {
-    media: {
-      width: video.width ?? null,
-      height: video.height ?? null,
-      durationSeconds: Number.isFinite(millis) && millis > 0 ? Math.round(millis / 1000) : null,
-      videoCodec: null,
-      audioCodec: null,
-      audioChannels: null,
-    },
-  }
+function verifyScanEntry(file: DriveFile) {
+  if (!scanFile.safeParse(file).success)
+    throw new GoogleDriveStorageError('Google Drive returned an incomplete file entry.')
 }
 
 class DriveFiles {
@@ -256,11 +287,50 @@ class DriveFiles {
     private readonly accessToken: string,
   ) {}
 
-  async list(query: string, pageToken: string | null) {
+  async get(resource: string, params: URLSearchParams): Promise<unknown> {
+    const response = await this.fetchImpl(`${this.base}/drive/v3/${resource}?${params}`, {
+      headers: { Authorization: `Bearer ${this.accessToken}` },
+    })
+    if (response.status !== 200) {
+      throw new GoogleDriveStorageError(
+        `Google Drive metadata request failed with HTTP ${response.status}.`,
+        response.status,
+      )
+    }
+    return response.json()
+  }
+
+  async folderInfo(id: string) {
+    const result = driveRoot.safeParse(
+      await this.get(
+        `files/${encodeURIComponent(id)}`,
+        new URLSearchParams({
+          fields: 'id,driveId,mimeType,trashed',
+          supportsAllDrives: 'true',
+        }),
+      ),
+    )
+    if (!result.success || (id !== 'root' && result.data.id !== id)) {
+      throw new GoogleDriveStorageError('Google Drive could not verify the scan root.')
+    }
+    return result.data
+  }
+
+  async scope(rootId: string, path: string): Promise<DriveScope> {
+    const folder = await this.resolveFolder(rootId, path, true)
+    const root = await this.folderInfo(folder.id)
+    const account = driveAccount.safeParse(
+      await this.get('about', new URLSearchParams({ fields: 'user(permissionId)' })),
+    )
+    if (!account.success) throw new GoogleDriveStorageError('Google Drive could not verify the account.')
+    return { rootId: root.id, driveId: root.driveId ?? null, permissionId: account.data.user.permissionId }
+  }
+
+  async list(query: string, pageToken: string | null, pageSize = 200) {
     const params = new URLSearchParams({
       q: query,
-      fields: 'nextPageToken,files(id,name,mimeType,size,videoMediaMetadata)',
-      pageSize: '200',
+      fields: `nextPageToken,incompleteSearch,files(${FILE_FIELDS})`,
+      pageSize: String(pageSize),
       supportsAllDrives: 'true',
       includeItemsFromAllDrives: 'true',
     })
@@ -271,8 +341,15 @@ class DriveFiles {
     if (!response.ok) {
       throw new GoogleDriveStorageError(`Google Drive list files failed with HTTP ${response.status}.`, response.status)
     }
-    const payload = (await response.json()) as { files?: DriveFile[]; nextPageToken?: string }
-    return { files: payload.files ?? [], nextPageToken: payload.nextPageToken ?? null }
+    const payload = (await response.json()) as {
+      files?: DriveFile[]
+      nextPageToken?: string
+      incompleteSearch?: boolean
+    }
+    if (!payload || payload.incompleteSearch || !Array.isArray(payload.files)) {
+      throw new GoogleDriveStorageError('Google Drive returned an incomplete file listing.')
+    }
+    return { files: payload.files, nextPageToken: payload.nextPageToken ?? null }
   }
 
   async findFile(folderId: string, name: string): Promise<DriveFile | null> {
@@ -312,13 +389,23 @@ class DriveFiles {
     return payload.id
   }
 
-  async resolveFolder(rootId: string, path: string): Promise<{ id: string; path: string }> {
+  async resolveFolder(rootId: string, path: string, scan = false): Promise<{ id: string; path: string }> {
     let id = rootId
     for (const name of path ? path.split('/') : []) {
       const result = await this.list(
         `name = '${escapeQueryValue(name)}' and '${id}' in parents and mimeType = '${FOLDER_MIME_TYPE}' and trashed = false`,
         null,
       )
+      if (scan) {
+        if (result.files.length > 1 || result.nextPageToken !== null)
+          throw new GoogleDriveStorageError('Google Drive scan folder is ambiguous.')
+        for (const entry of result.files) {
+          verifyScanEntry(entry)
+          if (entry.mimeType !== FOLDER_MIME_TYPE || entry.name !== name) {
+            throw new GoogleDriveStorageError('Google Drive returned an unexpected scan folder.')
+          }
+        }
+      }
       const folder = result.files[0]
       if (!folder) throw new GoogleDriveStorageError(`Google Drive folder not found: ${path}`, 404)
       id = folder.id
