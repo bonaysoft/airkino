@@ -1,10 +1,14 @@
+import { creditNames } from '@server/modules/metadata'
 import { isBookMediaKey } from '@shared/book-address'
 import { parseDownloadResourceType } from '@shared/download-metadata'
 import type { BookFormat } from '@shared/types/library'
 import type { BookDetails } from '@shared/types/metadata'
-import { bookFileNamesItsFolders, placeBookFile, scannedBookFormat } from '../../domain/book-file'
+import { audiobookGroupKey, normalizeMatchName, readBookGuess, readIsbn } from '@tftt/airfin-core'
+import { isBookChapter, isEbookFile, placeBookFile, scannedBookFormat } from '../../domain/book-file'
 import { bookKey } from '../../domain/item-keys'
+import { fileNameOf, foldersBelow, readNamedTitle, stripLeadingDirectory } from '../../domain/scan-path'
 import type { CatalogCard, CatalogNode, FilePlacement } from '../../ports'
+import { rankScanBooks, unambiguousMatch } from '../named-scan-candidates'
 import { scanCandidates } from '../scan-candidates'
 import type { FileSource, LibraryKind, LibraryKindDeps, LibraryKindReads } from './kind'
 
@@ -26,14 +30,30 @@ export function createBookLibraryKind(reads: Pick<LibraryKindReads, 'book'>): Bo
     mediaKey: string,
     format: BookFormat,
     path: string,
-    { fromRelease = false } = {},
+    fromRelease = false,
   ): Promise<FilePlacement | null> => {
     const key = bookKey(mediaKey, format)
     if (!key || !placeBookFile(path, format)) return null
-    if (fromRelease && !bookFileNamesItsFolders(path, format)) return null
+    let details: BookDetails | undefined
+    if (fromRelease) {
+      const isbn = readIsbn(path)
+      const id = await deps.libraryCatalog.find(key)
+      const stored = id && (await deps.libraryCatalog.views([id])).get(id)
+      if (!isbn && stored && namesDownloadedBook(path, stored.title, stored.creators))
+        return { collection: 'books', items: [{ key }] }
+      details = await reads.book(deps, mediaKey)
+      if (isbn && mediaKey !== `isbn:book:${isbn}` && !details.isbnCandidates.includes(isbn)) return null
+      const authors = [...details.authors, ...creditNames(details.authorRefs ?? [])]
+      const aliases = [
+        ...details.aliases,
+        ...(details.names ?? []).map(({ value }) => value),
+        details.originalTitle ?? '',
+      ]
+      if (details.degraded || !namesDownloadedBook(path, details.title, authors, aliases)) return null
+    }
     const node: CatalogNode = (await deps.libraryCatalog.knows(key))
       ? { key }
-      : { key, card: await readBookCard(deps, mediaKey), fresh: true }
+      : { key, card: details ? bookCard(details) : await readBookCard(deps, mediaKey), fresh: true }
     return { collection: 'books', items: [node] }
   }
 
@@ -47,13 +67,13 @@ export function createBookLibraryKind(reads: Pick<LibraryKindReads, 'book'>): Bo
     async locate(deps, source) {
       if (source.from === 'download') {
         const { file } = source
-        return placeBook(deps, file.mediaKey, downloadBookFormat(file.category), file.objectKey, {
-          fromRelease: true,
-        })
+        if (fileNameOf(file.objectKey) !== file.fileName) return null
+        return placeBook(deps, file.mediaKey, downloadBookFormat(file.category), file.objectKey, true)
       }
       const format = scannedBookFormat(source.path)
       if (!format) return null
       if (source.from === 'match') {
+        if (source.sibling && !isBookChapter(source.path)) return null
         return source.match.kind === 'book' ? placeBook(deps, source.match.mediaKey, format, source.path) : null
       }
       if (source.collectionType !== 'books') return null
@@ -86,12 +106,40 @@ export function createBookLibraryKind(reads: Pick<LibraryKindReads, 'book'>): Bo
   }
 }
 
+function namesDownloadedBook(path: string, title: string, authors: string[], aliases: string[] = []): boolean {
+  const chapters = audiobookGroupKey(path, '')
+  if (chapters && !isBookChapter(path)) return false
+  const guess = readBookGuess(path, '')
+  const author = foldersBelow(path, '').at(chapters ? -2 : -1)
+  const credits = authors.map(normalizeMatchName).filter(Boolean)
+  if (!author || !credits.includes(normalizeMatchName(author))) return false
+  if (guess.creator && !credits.includes(normalizeMatchName(guess.creator))) return false
+  const wanted = normalizeMatchName(guess.title)
+  return !!wanted && [title, ...aliases].some((name) => normalizeMatchName(name) === wanted)
+}
+
 async function identifyScannedBook(deps: Deps, source: Extract<FileSource, { from: 'scan' }>): Promise<string | null> {
+  if (audiobookGroupKey(source.path, source.root, source.directories) && !isBookChapter(source.path)) return null
   const guess = deps.scannedFiles.read('books', source.path, source.root, source.directories)
   if (!guess) return null
   const found = await scanCandidates(deps, { ...source, guess }, source.memo)
-  const best = found.find((candidate) => candidate.best)
-  return best?.kind === 'book' ? best.book.mediaKey : null
+  const best = unambiguousMatch(guess, found)
+  if (best?.kind !== 'book') return null
+  if (best.reason === 'isbn' && normalizeMatchName(guess.title) && !rankScanBooks(guess, [best.book])[0]?.best)
+    return null
+  if (isEbookFile(source.path)) {
+    const folders = foldersBelow(source.path, source.root)
+    const shelf = stripLeadingDirectory(folders, [source.directories?.ebook, 'Ebooks', 'Books', '电子书', '图书'])
+    if (shelf && folders.length > 0) {
+      const authors = [...best.book.authors, ...creditNames(best.book.authorRefs ?? [])]
+      if (!authors.some((author) => normalizeMatchName(author) === normalizeMatchName(folders[0]!))) return null
+      const titles = [best.book.title, ...best.book.aliases, ...(best.book.names ?? []).map(({ value }) => value)]
+      const names = titles.map(normalizeMatchName).filter(Boolean)
+      if (folders.slice(1).some((folder) => !names.includes(normalizeMatchName(readNamedTitle(folder).title))))
+        return null
+    }
+  }
+  return best.book.mediaKey
 }
 
 export function bookCard(details: BookDetails): CatalogCard {

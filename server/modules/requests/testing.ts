@@ -1,4 +1,4 @@
-import type { LibraryCatalog } from '@server/modules/library'
+import type { LibraryCatalog, MemoryLibraryCatalog } from '@server/modules/library'
 import type { RequestDownloadRecord, RequestRow, RequestRows, RequestsRepo } from './ports'
 import { createRequestsRepo } from './usecases/requests-repo'
 
@@ -15,7 +15,7 @@ export interface MemoryRequestRows extends RequestRows {
   ): void
 }
 
-export function createMemoryRequestRows(): MemoryRequestRows {
+export function createMemoryRequestRows(items?: MemoryLibraryCatalog['items']): MemoryRequestRows {
   const rows = new Map<string, StoredRow>()
   const downloads: MemoryRequestRows['downloads'] = new Map()
   let order = 0
@@ -79,8 +79,10 @@ export function createMemoryRequestRows(): MemoryRequestRows {
       return row ? toRow(row) : null
     },
     async completedForItem(itemId) {
+      const item = items?.get(itemId)
+      const albumId = item?.type === 'Audio' ? item.parentId : null
       return live()
-        .filter((row) => row.itemId === itemId && row.status === 'completed')
+        .filter((row) => (row.itemId === itemId || row.itemId === albumId) && row.status === 'completed')
         .map(toRow)
     },
     async list(input) {
@@ -194,8 +196,8 @@ export function createMemoryRequestRows(): MemoryRequestRows {
 }
 
 export function createMemoryRequestsRepo(
-  items: Pick<LibraryCatalog, 'views' | 'itemIdsOf'>,
+  items: Pick<LibraryCatalog, 'views' | 'itemIdsOf'> & Partial<Pick<MemoryLibraryCatalog, 'items'>>,
 ): RequestsRepo & { store: MemoryRequestRows } {
-  const store = createMemoryRequestRows()
+  const store = createMemoryRequestRows(items.items)
   return { ...createRequestsRepo(store, items), store }
 }

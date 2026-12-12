@@ -47,7 +47,10 @@ export function fillingSongBySong(downloads: readonly DownloadRecord[]): boolean
   return downloads.some((download) => download.resourceKind === 'music_track' || download.status === 'completed')
 }
 
-export async function fulfilAlbumFromSources(run: FulfilmentRun): Promise<FulfilmentOutcome> {
+export async function fulfilAlbumFromSources(
+  run: FulfilmentRun,
+  heldTracks?: readonly { recordingKey: string | null }[],
+): Promise<FulfilmentOutcome> {
   const { deps, request, now, interval } = run
   const album = await askOnce(() => readMusicAlbum(deps, request.mediaKey))
   if (!album) return later(run)
@@ -71,7 +74,7 @@ export async function fulfilAlbumFromSources(run: FulfilmentRun): Promise<Fulfil
   )
   if (songs.length === 0) return wait(run, 'no-release', now + interval)
   const held = new Set(
-    (await deps.musicLibraryRepo.listTracks(albumKey)).flatMap((row) =>
+    (heldTracks ?? (await deps.musicLibraryRepo.listTracks(albumKey))).flatMap((row) =>
       row.recordingKey ? [parseMusicBrainzMediaKey(row.recordingKey)?.mbid ?? ''] : [],
     ),
   )

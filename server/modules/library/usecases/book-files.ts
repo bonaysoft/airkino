@@ -124,7 +124,7 @@ function toFile(row: BookLibraryFileRow, links: BookLibraryLinks): LibraryBookFi
     format: row.format,
     fileFormat: row.fileFormat,
     partNumber: row.partNumber,
-    title: row.title,
+    title: row.format === 'ebook' ? row.book.title : row.title,
     fileName: row.fileName,
     sizeBytes: row.sizeBytes,
     contentUrl: links.fileContent(row.id),

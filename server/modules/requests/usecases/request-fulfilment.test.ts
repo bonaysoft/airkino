@@ -1,5 +1,6 @@
 import type { Env } from '@server/env'
 import {
+  type DownloadRecord,
   DownloadStreamError,
   IndexerNotConfiguredError,
   probeEnabledIndexers,
@@ -8,7 +9,7 @@ import {
 import type { IndexerRecord } from '@server/modules/acquisition/ports'
 import { listIndexerActivity } from '@server/modules/acquisition/usecases/indexers'
 import { createMemoryUserSettings } from '@server/modules/identity/testing'
-import { bookKey, episodeKey } from '@server/modules/library'
+import { albumKey, bookKey, episodeKey, PROVIDERS } from '@server/modules/library'
 import { createMemoryLibraryCatalog } from '@server/modules/library/testing'
 import { bookWork } from '@server/test-support/composed-books'
 import { memoryItemCards } from '@server/test-support/item-cards'
@@ -32,6 +33,7 @@ import {
   previewCandidates,
   reopenRequestOfRemovedFile,
   retryFulfilment,
+  retryUnmatchedDownload,
   saveFulfilmentRules,
   scheduleFulfilment,
   settleRequestForDownload,
@@ -48,8 +50,8 @@ vi.mock('@server/modules/acquisition/usecases/download-streams', async (original
   startStreamingDownload: vi.fn(),
 }))
 
-vi.mock('./music-fulfilment', () => ({
-  fillingSongBySong: vi.fn(() => false),
+vi.mock('./music-fulfilment', async (original) => ({
+  ...(await original<typeof import('./music-fulfilment')>()),
   fulfilAlbumFromSources: vi.fn(async () => ({ kind: 'waiting', message: 'no-release' })),
   fulfilSongRequest: vi.fn(async () => ({ kind: 'started', downloadIds: ['song-download'] })),
 }))
@@ -58,6 +60,8 @@ const env = {} as Env
 const DAY = 24 * 3_600_000
 const NOW = Date.parse('2026-12-02T08:00:00.000Z')
 const GB = 1024 ** 3
+const NO_MATCH =
+  'upload: submit manifest failed with HTTP 409: {"type":"https://app.test/problems/no-matching-files","status":409}'
 
 function release(title: string, overrides: Partial<IndexerSearchItem> = {}): IndexerSearchItem {
   return {
@@ -287,6 +291,7 @@ function createDeps(
       })),
     },
     composedBooks: { read: async () => bookWork() },
+    musicLibraryRepo: { listTracks: vi.fn(async () => []) },
     mediaFilesRepo: { listByTitles: vi.fn(async () => [] as Array<{ episodeNumber: number | null }>) },
     downloadsRepo: {
       listForRequest: vi.fn(async (requestId: string) =>
@@ -779,6 +784,61 @@ describe('books got whole [spec: books/get-whole]', () => {
   const DUNE = 'openlibrary:work:OL893415W'
   const arrived = (at: number) => ({ id: 'download-0', status: 'completed', completedAt: new Date(at).toISOString() })
 
+  it.each([
+    'Frank Herbert - Dune & Dune Messiah [EPUB]',
+    'Frank Herbert - Dune, Dune Messiah [EPUB]',
+    'Frank Herbert - Dune Trilogy EPUB',
+    'Frank Herbert - Dune Messiah EPUB',
+    'Frank Herbert - Children of Dune [M4B]',
+    'Brian Herbert - Dune [EPUB]',
+    'Dune [EPUB]',
+  ])('waits when the only result is %s [spec: requests/release-names-the-work]', async (title) => {
+    const { deps, put, record } = createDeps({ releases: { 'Dune Frank Herbert': [release(title)] } })
+    await put(requestRecord({ mediaKey: DUNE }))
+    expect(await fulfilRequest(deps, env, 'request-1')).toEqual({ kind: 'waiting', message: 'no-release' })
+    expect(await record('request-1')).toMatchObject({ nextSearchAt: NOW + DAY })
+    expect(startStreamingDownload).not.toHaveBeenCalled()
+  })
+
+  it('skips a rejected manifest across mirrors but retries a transient failure', async () => {
+    const rejected = 'a'.repeat(40)
+    const retryable = 'b'.repeat(40)
+    const { deps, put, record } = createDeps({
+      indexers: [indexer('first'), indexer('second')],
+      releases: {
+        'first:Dune Frank Herbert': [release('Frank Herbert - Dune.epub', { infoHash: rejected })],
+        'second:Dune Frank Herbert': [
+          release('Dune (1965) EPUB', { magnetUrl: `magnet:?xt=urn:btih:${rejected}` }),
+          release('Frank Herbert - Dune.pdf', { infoHash: retryable }),
+        ],
+      },
+    })
+    await put(requestRecord({ id: 'book', mediaKey: DUNE, download: { id: 'failed', status: 'failed' } }))
+    vi.mocked(deps.downloadsRepo.listForRequest).mockResolvedValue([
+      { resourceKind: 'release', status: 'failed', infoHash: retryable, error: 'connection reset' },
+      { resourceKind: 'release', status: 'failed', infoHash: rejected.toUpperCase(), error: NO_MATCH },
+    ] as DownloadRecord[])
+    await retryUnmatchedDownload(deps, { downloadId: 'failed', requestId: 'book', error: NO_MATCH })
+    expect((await record('book'))?.nextSearchAt).toBe(NOW)
+    await fulfilDueRequests(deps, env, NOW)
+    expect((await record('book'))?.release).toMatchObject({ title: 'Frank Herbert - Dune.pdf', indexerId: 'second' })
+    await retryUnmatchedDownload(deps, { downloadId: 'failed', requestId: 'book', error: NO_MATCH })
+    expect((await record('book'))?.nextSearchAt).toBeNull()
+  })
+
+  it('waits when the only release was rejected, even on a manual retry', async () => {
+    const rejected = release('Frank Herbert - Dune [M4B]')
+    const { deps, put, record } = createDeps({ releases: { 'Dune Frank Herbert': [rejected] } })
+    await put(requestRecord({ mediaKey: DUNE, bookFormat: 'audiobook', download: { id: 'bad', status: 'failed' } }))
+    vi.mocked(deps.downloadsRepo.listForRequest).mockResolvedValue([
+      { resourceKind: 'release', status: 'failed', infoHash: rejected.infoHash, error: NO_MATCH },
+    ] as DownloadRecord[])
+    await retryFulfilment(deps, env, { userId: 'member', isAdmin: false }, 'request-1')
+    expect(await record('request-1')).toMatchObject({ fulfilmentMessage: 'no-release', nextSearchAt: NOW + DAY })
+    await fulfilDueRequests(deps, env, NOW + DAY)
+    expect(startStreamingDownload).not.toHaveBeenCalled()
+  })
+
   it('gets the ebook when one is found, filed as an ebook', async () => {
     const { deps, put, searches } = createDeps({
       releases: { 'Dune Frank Herbert': [release('Frank Herbert - Dune.epub')] },
@@ -917,6 +977,16 @@ describe('indexer activity [spec: indexing/indexer-activity]', () => {
 describe('music requests filled by sources [spec: music/get/album-from-source]', () => {
   const ALBUM = 'musicbrainz:release-group:b1392450-e666-3926-a536-22c65f834433'
 
+  it('continues song by song when part of the album is still held', async () => {
+    const { deps, put, searches } = createDeps()
+    await put(requestRecord({ mediaKey: ALBUM, download: { id: 'past', status: 'completed' } }))
+    const held = [{ recordingKey: 'musicbrainz:recording:11111111-1111-4111-8111-111111111111' }]
+    vi.mocked(deps.musicLibraryRepo.listTracks).mockResolvedValue(held as never)
+    await fulfilRequest(deps, env, 'request-1')
+    expect(fulfilAlbumFromSources).toHaveBeenCalledWith(expect.anything(), held)
+    expect(searches).toEqual([])
+  })
+
   it('fetches an album no indexer has from the music connectors, and a song from them alone', async () => {
     vi.mocked(fulfilAlbumFromSources).mockResolvedValueOnce({ kind: 'started', downloadIds: ['song-1'] })
     const { deps, put, searches } = createDeps({ releases: {} })
@@ -944,6 +1014,56 @@ describe('music requests filled by sources [spec: music/get/album-from-source]',
 
 describe('a completed request whose files are gone [spec: requests/reopens-without-file]', () => {
   const BOOK = 'openlibrary:work:OL893415W'
+
+  it('reopens a whole book when its only file was on the audiobook item', async () => {
+    const { deps, put, record, libraryCatalog } = createDeps()
+    await put(requestRecord({ mediaKey: BOOK, status: 'completed' }))
+    const itemId = await libraryCatalog.put(bookKey(BOOK, 'audiobook')!)
+    await reopenRequestOfRemovedFile(deps, { itemId })
+    expect(await record('request-1')).toMatchObject({ status: 'approved', nextSearchAt: NOW })
+  })
+
+  it('keeps the ebook available and schedules its missing audiobook within the search window', async () => {
+    const { deps, put, record, libraryCatalog } = createDeps({ heldBookFormats: ['ebook'] })
+    await put(
+      requestRecord({
+        mediaKey: BOOK,
+        status: 'completed',
+        download: { id: 'old', status: 'completed', completedAt: new Date(NOW - DAY).toISOString() },
+      }),
+    )
+    const itemId = await libraryCatalog.put(bookKey(BOOK, 'audiobook')!)
+    await reopenRequestOfRemovedFile(deps, { itemId })
+    expect(await record('request-1')).toMatchObject({ status: 'completed', nextSearchAt: NOW + DAY })
+  })
+
+  it('reopens the album for a removed track and searches for a full release when no tracks remain', async () => {
+    const group = 'b1392450-e666-3926-a536-22c65f834433'
+    const { deps, put, record, libraryCatalog } = createDeps({
+      releases: { 'Joni Mitchell Blue': [release('Joni Mitchell - Blue [FLAC]')] },
+    })
+    await put(
+      requestRecord({
+        mediaKey: `musicbrainz:release-group:${group}`,
+        status: 'completed',
+        download: { id: 'old', status: 'completed', completedAt: new Date(NOW - DAY).toISOString() },
+      }),
+    )
+    const [, track] = await libraryCatalog.describe({
+      collection: 'music',
+      items: [
+        { key: albumKey(group), card: { title: 'Blue' } },
+        {
+          key: { type: 'Audio', provider: PROVIDERS.musicbrainzAlbumTrack, externalId: `${group}/1/1` },
+          card: { title: 'All I Want' },
+        },
+      ],
+    })
+    await reopenRequestOfRemovedFile(deps, { itemId: track as string })
+    expect(await record('request-1')).toMatchObject({ status: 'approved', nextSearchAt: NOW })
+    await fulfilDueRequests(deps, env, NOW)
+    expect((await record('request-1'))?.release?.title).toBe('Joni Mitchell - Blue [FLAC]')
+  })
 
   it('reopens it when nothing it was completed by is held any more', async () => {
     const { deps, put, record, requestsRepo } = createDeps()

@@ -36,7 +36,9 @@ export interface LibraryKindReads {
   musicRecording(deps: LibraryKindDeps, mediaKey: string): Promise<MusicRecordingDetails>
 }
 
-export type ScanMemo = Map<string, Promise<StorageScanFileCandidate[]>>
+export type ScanMemo = Map<string, Promise<StorageScanFileCandidate[]>> & {
+  albums?: Map<string, ReturnType<LibraryKindReads['musicAlbum']>>
+}
 
 export type FileSource =
   | { from: 'download'; file: ArchivedFile }
@@ -49,7 +51,7 @@ export type FileSource =
       media: StorageScanFileMedia | null
       memo?: ScanMemo
     }
-  | { from: 'match'; match: StorageScanFileMatch; path: string }
+  | { from: 'match'; match: StorageScanFileMatch; path: string; sibling?: boolean; memo?: ScanMemo }
 
 export interface ItemOfOptions {
   format?: BookFormat

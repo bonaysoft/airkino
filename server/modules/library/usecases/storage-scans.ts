@@ -157,7 +157,10 @@ export async function runStorageScanJob(
       progress.lastError = `${file.key}: ${errorMessage(error)}`
       unidentified = { reason: 'failed', error: errorMessage(error) }
     }
-    if (!filedNow && filed.has(file.key)) await deps.libraryCatalog.markFileSeen(scan.storageId, file.key, now())
+    if (!filedNow && filed.has(file.key)) {
+      await deps.libraryCatalog.markFileSeen(scan.storageId, file.key, now())
+      if (unidentified?.reason === 'failed') continue
+    }
     if (
       unidentified &&
       (await recordUnidentifiedFile(deps, memo, id, scan.storageId, kind, root, directories, file, unidentified, now()))

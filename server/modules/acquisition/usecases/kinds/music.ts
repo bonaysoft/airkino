@@ -1,42 +1,75 @@
+import { NoArchivableFilesError } from '@server/kernel/errors'
 import { isAlbumKey, type MusicLibraryKind } from '@server/modules/library'
 import { creditNames, readMusicAlbum } from '@server/modules/metadata'
-import { resolveStorageDirectories } from '@shared/download-metadata'
 import type { ReleaseSubject } from '@shared/fulfilment-rules'
 import { uniqueStrings } from '@shared/indexer-search'
-import type { StorageDirectories } from '@shared/types/storage'
-import type { DownloadRecord } from '../../ports'
-import type { AcquisitionKind, AcquisitionKindDeps } from './kind'
-
-type Deps = AcquisitionKindDeps
+import type { AcquisitionKind } from './kind'
 
 export function createMusicAcquisitionKind(library: MusicLibraryKind): AcquisitionKind {
-  const albumArchiveFolder = async (deps: Deps, mediaKey: string, musicDir: string): Promise<string | null> => {
-    try {
-      const album = await library.album(deps, mediaKey)
-      if (!album.known && album.tracks.length > 0) {
-        await library.describeAlbum(deps, album).catch(() => undefined)
-      }
-      const name = album.releaseYear ? `${album.title} (${album.releaseYear})` : album.title
-      return [musicDir, album.artist ?? 'Unknown Artist', name].join('/')
-    } catch {
-      return null
-    }
-  }
-
   return {
     id: 'music',
 
-    async archiveSubject(deps, download, directories?: StorageDirectories | null) {
-      const musicDir = resolveStorageDirectories(directories).music
-      const fallback = download.spec.title || download.id
-      if (isAlbumKey(download.resourceKey)) {
-        const folder = await albumArchiveFolder(deps, download.resourceKey, musicDir)
-        return { kind: 'files', folder: folder ?? `${musicDir}/${fallback}`, accept: ['audio'] }
+    async archiveSubject(deps, download) {
+      let albumKey = download.resourceKey
+      let recordingKey: string | null = null
+      let sourceSong: { title: string; artists: string[] } | undefined
+      if (download.resourceKind === 'music_track') {
+        const song = await deps.songsRepo.findByMediaKey(download.resourceKey)
+        const match = song?.musicbrainz
+        if (match?.status !== 'matched' || !match.albumKey || !isAlbumKey(match.albumKey) || !match.recordingKey)
+          throw new NoArchivableFilesError()
+        albumKey = match.albumKey
+        recordingKey = match.recordingKey
+        if (song?.title) sourceSong = { title: song.title, artists: song.artists ?? [] }
+      } else if (!isAlbumKey(albumKey)) return null
+
+      const album = await readMusicAlbum(deps, albumKey).catch(() => null)
+      if (
+        !album?.preferredRelease ||
+        album.degraded ||
+        !album.title.trim() ||
+        !album.artist?.trim() ||
+        /^unknown artist$/iu.test(album.artist.trim())
+      ) {
+        throw new NoArchivableFilesError()
       }
-      const songAlbumKey = await musicTrackAlbumKey(deps, download)
-      if (!songAlbumKey) return null
-      const folder = await albumArchiveFolder(deps, songAlbumKey, musicDir)
-      return folder ? { kind: 'files', folder, accept: ['audio'] } : null
+      const catalog = await library.album(deps, albumKey, album)
+      const { tracks } = catalog
+      const positions = new Set(tracks.map((track) => `${track.discNumber}/${track.trackNumber}`))
+      if (
+        !tracks.length ||
+        positions.size !== tracks.length ||
+        tracks.some(
+          (track) =>
+            !track.title.trim() ||
+            !Number.isInteger(track.discNumber) ||
+            track.discNumber < 1 ||
+            track.discNumber > 99 ||
+            !Number.isInteger(track.trackNumber) ||
+            track.trackNumber < 1 ||
+            track.trackNumber > 999,
+        ) ||
+        (recordingKey && tracks.filter((t) => t.recordingKey === recordingKey).length !== 1)
+      ) {
+        throw new NoArchivableFilesError()
+      }
+      if (!catalog.known) await library.describeAlbum(deps, catalog).catch(() => undefined)
+      return {
+        kind: 'album',
+        title: album.title,
+        artist: album.artist,
+        year: album.releaseYear ? Number(album.releaseYear) : null,
+        titles: uniqueStrings([
+          album.title,
+          ...(album.names ?? []).map((n) => n.value),
+          ...(album.aliases ?? []).map((a) => a.name),
+        ]),
+        creators: uniqueStrings([album.artist, ...creditNames(album.artists)]),
+        releaseTitle: download.spec.title ?? '',
+        tracks,
+        recordingKey,
+        sourceSong,
+      }
     },
 
     async searchPlan(deps, work) {
@@ -65,13 +98,4 @@ export function createMusicAcquisitionKind(library: MusicLibraryKind): Acquisiti
       }
     },
   }
-}
-
-async function musicTrackAlbumKey(
-  deps: Deps,
-  download: Pick<DownloadRecord, 'resourceKind' | 'resourceKey'>,
-): Promise<string | null> {
-  if (download.resourceKind !== 'music_track') return null
-  const track = await deps.songsRepo.findByMediaKey(download.resourceKey)
-  return track?.musicbrainz.status === 'matched' ? track.musicbrainz.albumKey : null
 }

@@ -95,11 +95,47 @@ describe('media indexer search planning', () => {
     expect(results).toEqual([{ ...preferred, downloadTarget: 'ebook' }])
   })
 
+  it('matches a whole book credit and the requested format before scoring', () => {
+    const results = scoreResourceResults(
+      [
+        release('sequel', 'Frank Herbert - Dune Messiah [EPUB]'),
+        release('audio', 'Frank Herbert - Dune [M4B]'),
+        release('unknown', 'Frank Herbert - Dune'),
+        release('other-format', 'Frank Herbert - Dune [PDF]'),
+        release('author-first', 'Herbert, Frank - Dune (1965) [EPUB]'),
+        release('title-first', 'Dune by Frank Herbert.epub'),
+      ],
+      { target: 'ebook', query: 'Dune', creators: ['Frank Herbert'], formats: ['epub'] },
+    )
+    expect(results.map(({ id }) => id)).toEqual(['author-first', 'title-first'])
+  })
+
   it('keeps the first candidate for duplicate opaque identities', () => {
     const first = release('same', 'First')
     const duplicate = release('same', 'Second')
 
     expect(uniqueById([first, duplicate])).toEqual([first])
+  })
+
+  it('keeps multi-work bundles and alternate performances out of single-work search matches', () => {
+    const book = release('book', 'Jane Austen - Pride and Prejudice MP3')
+    const bundle = release('bundle', 'Jane Austen - 3 Books - Emma, Pride and Prejudice MP3')
+    const album = release('album', 'Taylor Swift - Fearless [FLAC]')
+    const karaoke = release('karaoke', 'Taylor Swift - Fearless (Karaoke Version) [FLAC]')
+    expect(
+      scoreResourceResults([bundle, book], {
+        target: 'audiobook',
+        query: 'Pride and Prejudice',
+        creators: ['Jane Austen'],
+      }).map((item) => item.id),
+    ).toEqual(['book'])
+    expect(
+      scoreResourceResults([karaoke, album], {
+        target: 'music',
+        query: 'Fearless',
+        creators: ['Taylor Swift'],
+      }).map((item) => item.id),
+    ).toEqual(['album'])
   })
 
   it('does not drop title matches only because the release title omits the year', () => {

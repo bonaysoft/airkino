@@ -85,6 +85,7 @@ import {
   type RequestFulfilmentMessage,
   reopenRequestOfRemovedFile,
   requestWithdrawn,
+  retryUnmatchedDownload,
   settleRequestForDownload,
   withdrawRequestsOfMember,
 } from './modules/requests'
@@ -127,6 +128,7 @@ export function eventSubscribers(deps: AppDeps, credentialsSecret: () => string)
     on(fileRemoved, 'requests.reopen-request-of-removed-file', (removed) => reopenRequestOfRemovedFile(deps, removed)),
     on(downloadCompleted, 'requests.settle-request', (download) => settleRequestForDownload(deps, download)),
     on(downloadFailed, 'requests.notify-download-failed', (download) => notifyDownloadFailed(deps, download)),
+    on(downloadFailed, 'requests.retry-unmatched-download', (download) => retryUnmatchedDownload(deps, download)),
     on(requestWithdrawn, 'acquisition.forget-requester', (withdrawn) => forgetRequester(deps, withdrawn)),
     on(requestWithdrawn, 'requests.announce-request-changed', () => announceRequestChanged(deps)),
     on(memberRemoved, 'requests.withdraw-removed-member', (removed) => withdrawRequestsOfMember(deps, removed)),

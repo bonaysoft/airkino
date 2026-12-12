@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { normalizeReleaseText } from './indexer-search'
+import { bookReleaseTags, namesWantedPerformance, normalizeReleaseText } from './indexer-search'
 import { analyzeIndexerRelease } from './release-analysis'
 import { releaseCoversSeason } from './release-season'
 import type { IndexerSearchItem } from './types/acquisition'
@@ -312,18 +312,19 @@ export function judgeRelease(
     const format = musicFormat(release.title)
     if (target.subject) {
       if (!releaseNamesSubject(release, target.subject, target.kind)) return verdict('wrong-title', format)
-      if (!namesWantedVersion(release.title, target.subject)) return verdict('wrong-version', format)
+      if (!namesWantedPerformance(release.title, target.subject.titles)) return verdict('wrong-version', format)
     }
     return judgeMusic(rules.music, release, verdict)
   }
   if (target.kind === 'book') {
-    const grade = target.bookFormat === 'audiobook' ? audiobookFormat(release.title) : ebookFormat(release.title)
-    if (target.subject && !releaseNamesSubject(release, target.subject, target.kind)) {
+    const tags = target.subject
+      ? bookReleaseTags(release.title, target.subject.titles, target.subject.creators)
+      : release.title
+    if (tags === null) {
+      const grade = target.bookFormat === 'audiobook' ? audiobookFormat(release.title) : ebookFormat(release.title)
       return verdict('wrong-title', grade)
     }
-    return target.bookFormat === 'audiobook'
-      ? judgeAudiobook(release, verdict)
-      : judgeBook(rules.book, release, verdict)
+    return target.bookFormat === 'audiobook' ? judgeAudiobook(tags, verdict) : judgeBook(rules.book, tags, verdict)
   }
 
   const video = rules.video
@@ -355,6 +356,7 @@ export function releaseNamesSubject(
   subject: ReleaseSubject,
   kind: FulfilmentTarget['kind'],
 ): boolean {
+  if (kind === 'book') return bookReleaseTags(release.title, subject.titles, subject.creators) !== null
   const imdb = Number(/^tt(\d+)$/i.exec(subject.imdbId ?? '')?.[1] ?? 0)
   if (release.imdbId && imdb > 0) return release.imdbId === imdb
   if (release.tmdbId && subject.tmdbId) return release.tmdbId === subject.tmdbId
@@ -377,15 +379,6 @@ export function releaseNamesSubject(
 
 function matchText(value: string): string {
   return normalizeReleaseText(value.normalize('NFKD').replace(/[\u0300-\u036f]/g, ''))
-}
-
-const PERFORMANCE_MARKER =
-  /\b(?:instrumentals?|karaoke|backing\s?tracks?|off\s?vocal|acapp?ella|sing\s?along)\b|伴奏|纯音乐|去人声|卡拉\s?OK/iu
-
-function namesWantedVersion(title: string, subject: ReleaseSubject): boolean {
-  const marker = PERFORMANCE_MARKER.exec(matchText(title))
-  if (!marker) return true
-  return subject.titles.some((name) => matchText(name).includes(marker[0]))
 }
 
 function namesTitle(text: string, title: string): boolean {
@@ -487,19 +480,19 @@ function judgeMusic(
 
 function judgeBook(
   rules: BookRules,
-  release: IndexerSearchItem,
+  tags: string,
   verdict: (reason: RejectionReason | null, grade: string | null) => ReleaseVerdict,
 ): ReleaseVerdict {
-  const format = ebookFormat(release.title)
+  const format = ebookFormat(tags)
   if (!format || !rules.ebookFormats.includes(format)) return verdict('format-not-wanted', format)
   return verdict(null, format)
 }
 
 function judgeAudiobook(
-  release: IndexerSearchItem,
+  tags: string,
   verdict: (reason: RejectionReason | null, grade: string | null) => ReleaseVerdict,
 ): ReleaseVerdict {
-  const format = audiobookFormat(release.title)
+  const format = audiobookFormat(tags)
   if (!format) return verdict('format-not-wanted', null)
   return verdict(null, format)
 }

@@ -15,6 +15,7 @@ import {
   completeDownloadUpload,
   createDownloadUploadPartGrants,
   getDownloadUpload,
+  NoMatchingFilesError,
   submitDownloadManifest,
 } from './download-uploads'
 
@@ -430,163 +431,231 @@ describe('download upload usecases', () => {
     expect(upload.objectKey).toBe('media/Movies/Sintel (2010) [tmdbid-1]/Sintel (2010).mkv')
   })
 
-  it.each([
-    [
-      { category: 'media:music', targetSubdirectory: 'Artist/Album' },
-      'track.flac',
-      'media/Music/Artist/Album/track.flac',
-    ],
-    [{ category: 'media:ebook' }, 'book.epub', 'media/Ebooks/Release/book.epub'],
-    [{ category: 'media:audiobook' }, 'chapter.m4b', 'media/Audiobooks/Release/chapter.m4b'],
-    [{}, 'clip.mp4', 'media/Downloads/Release/clip.mp4'],
-  ])('lays out a %o download under its category folder', async (spec, path, objectKey) => {
-    const { deps, setDownload, getDownload } = await createUploadDeps()
-    setDownload({ resourceKey: '', spec: { ...getDownload().spec, title: 'Release', ...spec } })
-
-    const [entry] = await submitDownloadManifest(deps, SECRET, claims, {
+  function manifest(deps: Deps, ...paths: string[]) {
+    return submitDownloadManifest(deps, SECRET, claims, {
       downloadId: 'download-1',
-      files: [{ path, sizeBytes: 100, fileIdx: null }],
+      files: paths.map((path, fileIdx) => ({ path, sizeBytes: 100, fileIdx })),
     })
-    expect(entry.upload.objectKey).toBe(objectKey)
+  }
+
+  it('keeps uncategorized files in Downloads', async () => {
+    const { deps, setDownload, getDownload } = await createUploadDeps()
+    setDownload({ resourceKey: '', spec: { ...getDownload().spec, title: 'Release' } })
+    const [entry] = await manifest(deps, 'clip.mp4')
+    expect(entry.upload.objectKey).toBe('media/Downloads/Release/clip.mp4')
   })
 
-  it('files an album request under Music/Artist/Album (Year), or under its release title without MusicBrainz [spec: music/get/album-filed]', async () => {
-    const albumKey = 'musicbrainz:release-group:b1392450-e666-3926-a536-22c65f834433'
-    for (const [details, objectKey] of [
-      [
-        async () => ({
-          title: 'OK Computer',
-          artist: 'Radiohead',
-          artists: [],
-          releaseYear: '1997',
-          releaseGroupMbid: 'b1392450-e666-3926-a536-22c65f834433',
-          preferredRelease: { mbid: '0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29' },
-          coverArt: { frontUrl: null, frontThumbnailUrl: null },
-          media: [],
-        }),
-        'media/Music/Radiohead/OK Computer (1997)/CD1/01 Airbag.flac',
-      ],
-      [
-        async () => {
-          throw new Error('MusicBrainz is down')
-        },
-        'media/Music/Radiohead - OK Computer/CD1/01 Airbag.flac',
-      ],
-    ] as const) {
-      const { deps, setDownload, getDownload } = await createUploadDeps()
-      Object.assign(deps, {
-        mediaSourcesRepo: { findEnabled: async () => null },
-        metadataCloud: {
-          baseUrl: () => 'https://mb.example.test',
-          providers: async () => ['musicbrainz'],
-        },
-        musicLibraryRepo: {
-          findAlbum: async () => null,
-          upsertAlbum: async (album: object) => ({ ...album, id: 'a' }),
-        },
-        musicDetail: { album: details },
-      })
-      setDownload({ resourceKey: albumKey, spec: { ...getDownload().spec, title: 'Radiohead - OK Computer' } })
-      const entries = await submitDownloadManifest(deps, SECRET, claims, {
-        downloadId: 'download-1',
-        files: [
-          { path: 'Release/CD1/01 Airbag.flac', sizeBytes: 100, fileIdx: 0 },
-          { path: 'Release/cover.jpg', sizeBytes: 10, fileIdx: 1 },
+  it.each([
+    ['media:music', 'track.flac'],
+    ['media:ebook', 'book.epub'],
+    ['media:audiobook', 'chapter.m4b'],
+  ])('refuses to file %s by category or target folder alone', async (category, path) => {
+    const { deps, setDownload, getDownload, storageGateway } = await createUploadDeps()
+    setDownload({
+      resourceKey: '',
+      spec: { ...getDownload().spec, title: 'Release', category, targetSubdirectory: 'Artist/Album' },
+    })
+    await expect(manifest(deps, path)).rejects.toBeInstanceOf(NoArchivableFilesError)
+    expect(storageGateway.createMultipartUpload).not.toHaveBeenCalled()
+  })
+
+  const albumKey = 'musicbrainz:release-group:b1392450-e666-3926-a536-22c65f834433'
+  const recordingKey = 'musicbrainz:recording:6b9ebfb6-2d84-4a10-91c6-9fb2b3e9e1f4'
+  const album = {
+    title: 'OK Computer',
+    artist: 'Radiohead',
+    artists: [],
+    releaseYear: '1997',
+    releaseGroupMbid: 'b1392450-e666-3926-a536-22c65f834433',
+    preferredRelease: { mbid: '0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29' },
+    coverArt: { frontUrl: null, frontThumbnailUrl: null },
+    media: [
+      {
+        position: 1,
+        tracks: [
+          { position: 1, title: 'Airbag', recordingMediaKey: null },
+          { position: 2, title: 'Paranoid Android', recordingMediaKey: recordingKey },
         ],
-      })
-      expect(entries.map((entry) => entry.upload.objectKey)).toEqual([objectKey])
-    }
+      },
+    ],
+  }
+
+  async function albumDownload(details = async (): Promise<unknown> => album) {
+    const fixture = await createUploadDeps()
+    Object.assign(fixture.deps, {
+      musicLibraryRepo: { findAlbum: async () => null },
+      musicDetail: { album: details },
+    })
+    fixture.setDownload({
+      resourceKey: albumKey,
+      spec: { ...fixture.getDownload().spec, title: 'Radiohead - OK Computer', category: 'media:music' },
+    })
+    return fixture
+  }
+
+  it('opens uploads only for verified tracks, preserving the original source and index [spec: music/get/album-filed]', async () => {
+    const { deps, storageGateway } = await albumDownload()
+    const entries = await manifest(
+      deps,
+      '01. Nine Inch Nails - Intro.flac',
+      '01 Airbag.flac',
+      '02 Paranoid Android (Karaoke Version).flac',
+      'cover.jpg',
+    )
+    expect(entries).toMatchObject([
+      {
+        sourcePath: '01 Airbag.flac',
+        upload: { fileIdx: 1, objectKey: 'media/Music/Radiohead/OK Computer (1997)/01 - Airbag.flac' },
+      },
+    ])
+    expect(storageGateway.createMultipartUpload).toHaveBeenCalledOnce()
   })
 
-  it('files a Netease song under the MusicBrainz album it was matched to, and an unmatched one where the connector put it [spec: music/playlists/song-filed]', async () => {
-    const albumKey = 'musicbrainz:release-group:b1392450-e666-3926-a536-22c65f834433'
-    for (const [musicbrainz, objectKey] of [
-      [
-        { status: 'matched', recordingKey: 'musicbrainz:recording:r', albumKey },
-        'media/Music/Radiohead/OK Computer (1997)/02 Paranoid Android.flac',
-      ],
-      [
-        { status: 'not_found', recordingKey: null, albumKey: null },
-        'media/Music/Radiohead/OK Computer/02 Paranoid Android.flac',
-      ],
-    ] as const) {
-      const { deps, setDownload, getDownload } = await createUploadDeps()
+  it('ignores a track inferred from an earlier bad upload even when the catalog knows it', async () => {
+    const { deps, storageGateway } = await albumDownload()
+    Object.assign(deps, {
+      musicLibraryRepo: {
+        findAlbum: async () => ({ ...album, albumKey, tracks: [{ title: 'Intro', discNumber: 1, trackNumber: 1 }] }),
+      },
+    })
+    await expect(manifest(deps, '01 - Intro.flac')).rejects.toBeInstanceOf(NoMatchingFilesError)
+    expect(storageGateway.createMultipartUpload).not.toHaveBeenCalled()
+  })
+
+  it('rejects a replay when the verified destination changed', async () => {
+    let releaseYear = '1997'
+    const { deps, storageGateway } = await albumDownload(async () => ({ ...album, releaseYear }))
+    await manifest(deps, '01 - Airbag.flac')
+    releaseYear = '1998'
+    await expect(manifest(deps, '01 - Airbag.flac')).rejects.toBeInstanceOf(IdempotencyConflictError)
+    expect(storageGateway.createMultipartUpload).toHaveBeenCalledOnce()
+    expect(storageGateway.presignUploadPart).toHaveBeenCalledOnce()
+  })
+
+  it('never substitutes the release name or old catalog tracks for unavailable metadata', async () => {
+    for (const details of [
+      async () => {
+        throw new Error('offline')
+      },
+      async () => ({ ...album, degraded: true }),
+      async () => ({ ...album, media: [] }),
+      async () => ({ ...album, artist: null }),
+    ]) {
+      const { deps, storageGateway } = await albumDownload(details)
       Object.assign(deps, {
-        mediaSourcesRepo: { findEnabled: async () => null },
-        metadataCloud: {
-          baseUrl: () => 'https://mb.example.test',
-          providers: async () => ['musicbrainz'],
-        },
-        songsRepo: { findByMediaKey: async () => ({ musicbrainz }) },
         musicLibraryRepo: {
-          findAlbum: async () => null,
-          upsertAlbum: async (album: object) => ({ ...album, id: 'a' }),
-        },
-        musicDetail: {
-          album: async () => ({
-            title: 'OK Computer',
-            artist: 'Radiohead',
-            artists: [],
-            releaseYear: '1997',
-            releaseGroupMbid: 'b1392450-e666-3926-a536-22c65f834433',
-            preferredRelease: { mbid: '0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29' },
-            coverArt: { frontUrl: null, frontThumbnailUrl: null },
-            media: [],
-          }),
+          findAlbum: async () => ({ ...album, albumKey, tracks: [{ title: 'Airbag', discNumber: 1, trackNumber: 1 }] }),
         },
       })
-      setDownload({
-        resourceKind: 'music_track',
-        resourceKey: 'netease:track:1',
-        spec: {
-          ...getDownload().spec,
-          title: '02 Paranoid Android.flac',
-          category: 'media:music',
-          targetSubdirectory: 'Radiohead/OK Computer',
-        },
-      })
-      const entries = await submitDownloadManifest(deps, SECRET, claims, {
-        downloadId: 'download-1',
-        files: [{ path: '02 Paranoid Android.flac', sizeBytes: 100, fileIdx: 0 }],
-      })
-      expect(entries.map((entry) => entry.upload.objectKey)).toEqual([objectKey])
+      const submission = manifest(deps, '01 Airbag.flac')
+      await expect(submission).rejects.toBeInstanceOf(NoArchivableFilesError)
+      await expect(submission).rejects.not.toBeInstanceOf(NoMatchingFilesError)
+      expect(storageGateway.createMultipartUpload).not.toHaveBeenCalled()
     }
   })
 
-  it('files a book request under Ebooks or Audiobooks/Author/Title (Year), keeping only the asked-for kind [spec: books/get-whole]', async () => {
-    const bookKey = 'openlibrary:work:OL82563W'
-    const book = { degraded: false, title: 'The Three-Body Problem', authors: ['Liu Cixin'], firstPublishYear: 2008 }
-    for (const [category, findBook, objectKeys] of [
-      [
-        'media:audiobook',
-        async () => book,
-        ['media/Audiobooks/Liu Cixin/The Three-Body Problem (2008)/01 Chapter One.mp3'],
-      ],
-      ['media:ebook', async () => book, ['media/Ebooks/Liu Cixin/The Three-Body Problem (2008)/book.epub']],
-      [
-        'media:ebook',
-        async () => {
-          throw new Error('D1 is down')
-        },
-        ['media/Ebooks/Three-Body/book.epub'],
-      ],
-    ] as const) {
-      const { deps, setDownload, getDownload } = await createUploadDeps()
-      getBook.mockImplementation(findBook)
-      const describe = vi.fn(async () => undefined)
-      Object.assign(deps, { libraryCatalog: { describe } })
-      setDownload({ resourceKey: bookKey, spec: { ...getDownload().spec, title: 'Three-Body', category } })
-      const entries = await submitDownloadManifest(deps, SECRET, claims, {
-        downloadId: 'download-1',
-        files: [
-          { path: 'Release/01 Chapter One.mp3', sizeBytes: 100, fileIdx: 0 },
-          { path: 'Release/book.epub', sizeBytes: 100, fileIdx: 1 },
-          { path: 'Release/cover.jpg', sizeBytes: 10, fileIdx: 2 },
-        ],
-      })
-      expect(entries.map((entry) => entry.upload.objectKey)).toEqual(objectKeys)
-      expect(describe).toHaveBeenCalledTimes(objectKeys[0].includes('Liu Cixin') ? 1 : 0)
-    }
+  it('restricts a source song to its matched MusicBrainz recording [spec: music/playlists/song-filed]', async () => {
+    const { deps, setDownload, getDownload, storageGateway } = await albumDownload()
+    const musicbrainz = { status: 'matched', recordingKey, albumKey }
+    Object.assign(deps, { songsRepo: { findByMediaKey: async () => ({ musicbrainz }) } })
+    setDownload({
+      resourceKind: 'music_track',
+      resourceKey: 'netease:track:1',
+      spec: { ...getDownload().spec, title: '01-02 Paranoid Android.flac' },
+    })
+    musicbrainz.status = 'not_found'
+    await expect(manifest(deps, '01-02 Paranoid Android.flac')).rejects.toBeInstanceOf(NoArchivableFilesError)
+    musicbrainz.status = 'matched'
+    await expect(manifest(deps, '01 Airbag.flac')).rejects.toBeInstanceOf(NoMatchingFilesError)
+    expect(storageGateway.createMultipartUpload).not.toHaveBeenCalled()
+    const [entry] = await manifest(deps, '01-02 Paranoid Android.flac')
+    expect(entry.upload.objectKey).toBe('media/Music/Radiohead/OK Computer (1997)/02 - Paranoid Android.flac')
+  })
+
+  it('accepts a matched source title only for its own recording and the filename issued to the downloader', async () => {
+    const { deps, setDownload, getDownload } = await albumDownload()
+    const musicbrainz = { status: 'matched', recordingKey, albumKey }
+    Object.assign(deps, {
+      songsRepo: { findByMediaKey: async () => ({ title: '偏执狂安卓', artists: ['电台司令'], musicbrainz }) },
+    })
+    setDownload({
+      resourceKind: 'music_track',
+      resourceKey: 'netease:track:1',
+      spec: { ...getDownload().spec, title: '电台司令 - 偏执狂安卓.flac' },
+    })
+    await expect(manifest(deps, 'Other Artist - 偏执狂安卓.flac')).rejects.toBeInstanceOf(NoMatchingFilesError)
+    const [entry] = await manifest(deps, '电台司令 - 偏执狂安卓.flac')
+    expect(entry.upload.objectKey).toBe('media/Music/Radiohead/OK Computer (1997)/02 - Paranoid Android.flac')
+  })
+
+  async function bookDownload(category: string) {
+    const fixture = await createUploadDeps()
+    Object.assign(fixture.deps, { libraryCatalog: { describe: vi.fn(async () => undefined) } })
+    fixture.setDownload({
+      resourceKey: 'openlibrary:work:OL82563W',
+      spec: { ...fixture.getDownload().spec, category, title: 'Jane Austen - Pride and Prejudice' },
+    })
+    return fixture
+  }
+
+  const book = { title: 'Pride and Prejudice', authors: ['Jane Austen'], firstPublishYear: 1813, aliases: [] }
+  it('keeps only the requested book and format from a collection [spec: books/get-whole]', async () => {
+    getBook.mockResolvedValue(book)
+    const { deps, storageGateway } = await bookDownload('media:ebook')
+    const entries = await manifest(
+      deps,
+      'Emma by Jane Austen.epub',
+      'Pride and Prejudice by Jane Austen.epub',
+      'Pride and Prejudice by Jane Austen.m4b',
+      'Pride and Prejudice by Matt Dinniman.pdf',
+    )
+    expect(entries.map((entry) => entry.upload.objectKey)).toEqual([
+      'media/Ebooks/Jane Austen/Pride and Prejudice - Jane Austen (1813).epub',
+    ])
+    expect(storageGateway.createMultipartUpload).toHaveBeenCalledOnce()
+  })
+
+  it('rejects an unrelated book before contacting storage, including on metadata failure', async () => {
+    const { deps, storageGateway } = await bookDownload('media:ebook')
+    getBook.mockResolvedValueOnce({ title: '活着', authors: ['余华'], firstPublishYear: 2012, aliases: [] })
+    await expect(manifest(deps, '余华/活着 (2012)/Dungeon Crawler Carl by Matt Dinniman.epub')).rejects.toBeInstanceOf(
+      NoArchivableFilesError,
+    )
+    getBook
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ ...book, degraded: true })
+      .mockResolvedValueOnce({ ...book, authors: [] })
+    for (let i = 0; i < 3; i++)
+      await expect(manifest(deps, 'Pride and Prejudice by Jane Austen.epub')).rejects.toBeInstanceOf(
+        NoArchivableFilesError,
+      )
+    expect(storageGateway.createMultipartUpload).not.toHaveBeenCalled()
+  })
+
+  it('excludes other works and ambiguous chapter names even inside the requested book folder', async () => {
+    getBook.mockResolvedValue(book)
+    const { deps, storageGateway } = await bookDownload('media:audiobook')
+    const folder = 'Jane Austen/Pride and Prejudice (1813)'
+    const entries = await manifest(
+      deps,
+      `${folder}/Chapter 01.mp3`,
+      `${folder}/02 - Emma.mp3`,
+      `${folder}/Austen, Jane -- Emma -- Disc 01 of 13.mp3`,
+      'Jane Austen/Emma/Chapter 02.mp3',
+    )
+    expect(entries.map((entry) => entry.upload.objectKey)).toEqual([
+      'media/Audiobooks/Jane Austen/Pride and Prejudice (1813)/Chapter 01.mp3',
+    ])
+    expect(storageGateway.createMultipartUpload).toHaveBeenCalledOnce()
+  })
+
+  it('opens no upload when an ambiguous chapter declares an incomplete book [spec: books/file-names-the-book]', async () => {
+    getBook.mockResolvedValue(book)
+    const { deps, storageGateway } = await bookDownload('media:audiobook')
+    await expect(manifest(deps, 'Chapter 1.mp3', 'Chapter 2 of 3 - The Test.mp3')).rejects.toBeInstanceOf(
+      NoMatchingFilesError,
+    )
+    expect(storageGateway.createMultipartUpload).not.toHaveBeenCalled()
   })
 
   it('returns the session another request opened for the same file at the same moment', async () => {

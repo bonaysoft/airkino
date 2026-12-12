@@ -26,11 +26,12 @@ Feature: Getting music
     And the request is completed
 
   @music/get/track-by-number-only @unit
-  Scenario: A file is placed on a numbered track only when it carries no name of its own
+  Scenario: Automatic filing requires evidence of the recording beyond a track number
     Given an album in the library whose tracks are known
     When an audio file named after another song is filed into it
-    Then it is kept under its own name, not placed on the track its number points at
-    And a file that carries only a number, such as 03.flac or Track 03.mp3, is placed on that track
+    Then a conflicting song, artist or version is left out of the album
+    And a bare number such as 03.flac or Track 03.mp3 cannot identify a recording on its own
+    And the album folder and track number alone never authorize an upload
 
   @music/get/song-requested @unit
   Scenario: A song is got by requesting its MusicBrainz recording

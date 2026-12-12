@@ -1,5 +1,5 @@
 import type { ArchivedFile } from '@server/kernel/domain/media-file'
-import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
+import { NoArchivableFilesError, ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import type { DownloadRecord } from '@server/modules/acquisition'
 import { createMemorySiteSettings } from '@server/modules/platform'
 import { type ShelfDeps as Deps, getLibraryBook, listLibraryBooks } from '@server/modules/shelf'
@@ -25,26 +25,25 @@ const links = {
   fileDownload: (id: string) => `/api/book-library/files/${id}/content?download=1`,
 }
 
-const getBook = vi.fn(
-  async (): Promise<BookDetails> => ({
-    mediaKey: BOOK_KEY,
-    title: 'The Three-Body Problem',
-    authors: ['Liu Cixin'],
-    authorRefs: [{ name: 'Liu Cixin', id: 'OL1A' }],
-    languages: ['eng'],
-    firstPublishYear: 2008,
-    coverUrl: 'https://covers/1.jpg',
-    isbnCandidates: [],
-    editionKeys: [],
-    aliases: [],
-    description: null,
-    subjects: ['Science fiction'],
-    covers: [],
-    workKey: BOOK_KEY,
-    editionKey: null,
-    editions: [],
-  }),
-)
+const bookDetails = (): BookDetails => ({
+  mediaKey: BOOK_KEY,
+  title: 'The Three-Body Problem',
+  authors: ['Liu Cixin'],
+  authorRefs: [{ name: 'Liu Cixin', id: 'OL1A' }],
+  languages: ['eng'],
+  firstPublishYear: 2008,
+  coverUrl: 'https://covers/1.jpg',
+  isbnCandidates: [],
+  editionKeys: [],
+  aliases: [],
+  description: null,
+  subjects: ['Science fiction'],
+  covers: [],
+  workKey: BOOK_KEY,
+  editionKey: null,
+  editions: [],
+})
+const getBook = vi.fn(async () => bookDetails())
 vi.mock('@server/modules/metadata/usecases/books', () => ({ getBook: () => getBook() }))
 
 const openArchivedFile = vi.fn(async () => ({ kind: 'redirect' as const, location: 'https://s3/file' }))
@@ -60,8 +59,8 @@ function archived(overrides: Partial<ArchivedFile> = {}): ArchivedFile {
     releaseTitle: 'The Three-Body Problem EPUB',
     infoHash: null,
     storageId: 'storage-1',
-    objectKey: 'Ebooks/Liu Cixin/The Three-Body Problem (2008)/The Three-Body Problem.epub',
-    fileName: 'The Three-Body Problem.epub',
+    objectKey: 'Ebooks/Liu Cixin/The Three-Body Problem - Liu Cixin (2008).epub',
+    fileName: 'The Three-Body Problem - Liu Cixin (2008).epub',
     contentType: 'application/epub+zip',
     sizeBytes: 10,
     fileIdx: 0,
@@ -87,6 +86,14 @@ function fakeDeps() {
     memberStateRepo: memberState.repo,
     libraryCatalog: {
       knows: async (key: CatalogKey) => cards.has(JSON.stringify(key)),
+      find: async (key: CatalogKey) => (cards.has(JSON.stringify(key)) ? JSON.stringify(key) : null),
+      views: async (ids: string[]) =>
+        new Map(
+          ids.map((id) => {
+            const card = cards.get(id)!
+            return [id, { title: card.title, creators: card.details?.creators ?? [] }]
+          }),
+        ),
       async describe({ items: [node] }: { items: Array<{ key: CatalogKey; card?: CatalogCard }> }) {
         if (node.card) cards.set(JSON.stringify(node.key), node.card)
       },
@@ -138,18 +145,26 @@ describe('book index', () => {
     expect(downloadBookFormat('media:audiobook')).toBe('audiobook')
     expect(downloadBookFormat('media:ebook')).toBe('ebook')
     expect(downloadBookFormat(null)).toBe('ebook')
-    expect(await book.acquisition.archiveSubject(deps, download(null))).toEqual({
-      kind: 'files',
-      folder: 'Ebooks/Liu Cixin/The Three-Body Problem (2008)',
-      accept: ['book'],
+    const expected = { kind: 'book', title: 'The Three-Body Problem', author: 'Liu Cixin', year: 2008 }
+    getBook.mockResolvedValueOnce({
+      ...bookDetails(),
+      names: [{ value: '三體', primary: false }],
+      authorRefs: [{ id: 'OL1A', name: 'Liu Cixin', names: [{ value: '刘慈欣' }] }],
     })
-    expect(await book.acquisition.archiveSubject(deps, download('media:audiobook'))).toEqual({
-      kind: 'files',
-      folder: 'Audiobooks/Liu Cixin/The Three-Body Problem (2008)',
-      accept: ['audio'],
+    expect(await book.acquisition.archiveSubject(deps, download(null))).toMatchObject({
+      ...expected,
+      titles: expect.arrayContaining(['The Three-Body Problem', '三體']),
+      creators: expect.arrayContaining(['Liu Cixin', '刘慈欣']),
+    })
+    expect(await book.acquisition.archiveSubject(deps, download(null))).toMatchObject({ ...expected, format: 'ebook' })
+    expect(await book.acquisition.archiveSubject(deps, download('media:audiobook'))).toMatchObject({
+      ...expected,
+      format: 'audiobook',
     })
     getBook.mockRejectedValueOnce(new Error('down'))
-    expect(await book.acquisition.archiveSubject(deps, download(null))).toMatchObject({ folder: 'Ebooks/Three Body' })
+    await expect(book.acquisition.archiveSubject(deps, download(null))).rejects.toBeInstanceOf(NoArchivableFilesError)
+    getBook.mockResolvedValueOnce({ ...bookDetails(), degraded: true })
+    await expect(book.acquisition.archiveSubject(deps, download(null))).rejects.toBeInstanceOf(NoArchivableFilesError)
     expect(await book.acquisition.archiveSubject(deps, download(null, 'tmdb:movie:1'))).toBeNull()
   })
 
@@ -175,6 +190,40 @@ describe('book index', () => {
       ),
     ).toBe(false)
     expect(rows).toHaveLength(1)
+  })
+
+  it('accepts credited author and book spellings and preserves the catalog title [spec: books/file-names-the-book]', async () => {
+    const { deps, file } = fakeDeps()
+    getBook.mockResolvedValueOnce({
+      ...bookDetails(),
+      aliases: ['三體'],
+      authorRefs: [{ id: 'OL1A', name: 'Liu Cixin', names: [{ value: '刘慈欣' }] }],
+    })
+    const fileName = '三体 - 劉慈欣 (2008).epub'
+    expect(await file(archived({ objectKey: `vault/Library/Reading/劉慈欣/${fileName}`, fileName }))).toBe(true)
+    const details = await getLibraryBook(deps, 'reader', BOOK_KEY, links)
+    expect(details?.files[0]).toMatchObject({ fileName, title: 'The Three-Body Problem' })
+  })
+
+  it('compares every download with the requested work even after its card is known [spec: books/file-names-the-book]', async () => {
+    const { file } = fakeDeps()
+    const ebook = (name: string) => file(archived({ objectKey: `Ebooks/Liu Cixin/${name}`, fileName: name }))
+    const audio = (name: string) =>
+      file(
+        archived({
+          category: 'media:audiobook',
+          objectKey: `Audiobooks/Liu Cixin/${name}`,
+          fileName: name.split('/').at(-1),
+        }),
+      )
+    expect(await ebook('The Three-Body Problem - Liu Cixin (2008).epub')).toBe(true)
+    expect(await ebook('The Dark Forest - Liu Cixin (2008).epub')).toBe(false)
+    expect(await ebook('The Three-Body Problem - Other Author.epub')).toBe(false)
+    expect(await audio('The Three-Body Problem (2008).m4b')).toBe(true)
+    expect(await audio('The Dark Forest.m4b')).toBe(false)
+    expect(await audio('The Three-Body Problem (2008)/Chapter 01.mp3')).toBe(true)
+    expect(await audio('The Dark Forest (2008)/Chapter 02.mp3')).toBe(false)
+    expect(await audio('The Three-Body Problem (2008)/02 - The Dark Forest.mp3')).toBe(false)
   })
 
   it('searches for the asked-for format, and names its folder though the catalog cannot keep the book', async () => {
@@ -212,7 +261,11 @@ describe('book index', () => {
     await expect(
       book.acquisition.archiveSubject(failing, download as unknown as DownloadRecord),
     ).resolves.toMatchObject({
-      folder: 'Ebooks/Liu Cixin/The Three-Body Problem (2008)',
+      kind: 'book',
+      format: 'ebook',
+      title: 'The Three-Body Problem',
+      author: 'Liu Cixin',
+      year: 2008,
     })
   })
 
@@ -226,7 +279,16 @@ describe('book index', () => {
       siteSettings: createMemorySiteSettings(),
     } as unknown as Deps
     await file(archived({ mediaKey }), fixture)
-    await file(archived({ mediaKey, objectKey: 'Ebooks/x/second.pdf' }), fixture)
+    expect(
+      await file(
+        archived({
+          mediaKey,
+          objectKey: 'Ebooks/Liu Cixin/The Three-Body Problem.pdf',
+          fileName: 'The Three-Body Problem.pdf',
+        }),
+        fixture,
+      ),
+    ).toBe(true)
     expect(jobs).toHaveLength(0)
     expect(getBook).toHaveBeenCalledOnce()
     const [book] = await listLibraryBooks(fixture, 'reader')
@@ -236,10 +298,24 @@ describe('book index', () => {
   it('files an ebook and an audiobook under one book, each member with their own place [spec: books/two-formats]', async () => {
     const { deps, rows, memberState, file } = fakeDeps()
     expect(await file(archived())).toBe(true)
-    expect(await file(archived({ objectKey: 'Ebooks/x/book.pdf', fileName: 'book.pdf', contentType: null }))).toBe(true)
-    for (const name of ['02 - Three Body.mp3', '01 - The Madness Years.mp3']) {
+    expect(
+      await file(
+        archived({
+          objectKey: 'Ebooks/Liu Cixin/The Three-Body Problem.pdf',
+          fileName: 'The Three-Body Problem.pdf',
+          contentType: null,
+        }),
+      ),
+    ).toBe(true)
+    for (const name of ['02 - Chapter 2.mp3', '01 - Chapter 1.mp3']) {
       expect(
-        await file(archived({ category: 'media:audiobook', objectKey: `Audiobooks/x/${name}`, fileName: name })),
+        await file(
+          archived({
+            category: 'media:audiobook',
+            objectKey: `Audiobooks/Liu Cixin/The Three-Body Problem (2008)/${name}`,
+            fileName: name,
+          }),
+        ),
       ).toBe(true)
     }
     await file(archived())
@@ -262,9 +338,9 @@ describe('book index', () => {
     const details = await getLibraryBook(deps, 'reader', BOOK_KEY, links)
     expect(details?.files.map((file) => [file.format, file.fileFormat, file.title])).toEqual([
       ['ebook', 'epub', 'The Three-Body Problem'],
-      ['ebook', 'pdf', 'book'],
-      ['audiobook', 'mp3', 'The Madness Years'],
-      ['audiobook', 'mp3', 'Three Body'],
+      ['ebook', 'pdf', 'The Three-Body Problem'],
+      ['audiobook', 'mp3', 'Chapter 1'],
+      ['audiobook', 'mp3', 'Chapter 2'],
     ])
     const [epub, , , part2] = details?.files ?? []
     expect(epub.downloadUrl).toBe(`/api/book-library/files/${epub.id}/content?download=1`)
@@ -320,7 +396,7 @@ describe('book index', () => {
     const opened = await openLibraryBookFile(deps, 'secret', { fileId: held.id, method: 'GET', download: true })
     expect(opened).toEqual({
       stream: { kind: 'redirect', location: 'https://s3/file' },
-      fileName: 'The Three-Body Problem.epub',
+      fileName: 'The Three-Body Problem - Liu Cixin (2008).epub',
       contentType: 'application/epub+zip',
     })
     await expect(openLibraryBookFile(deps, 'secret', { fileId: 'missing', method: 'GET' })).rejects.toBeInstanceOf(
@@ -344,7 +420,11 @@ describe('book index', () => {
     expect(download.stream).toEqual({ kind: 'redirect', location: 'https://s3/file' })
 
     await file(
-      archived({ category: 'media:audiobook', objectKey: 'Audiobooks/x/01.mp3', fileName: '01.mp3' }),
+      archived({
+        category: 'media:audiobook',
+        objectKey: 'Audiobooks/Liu Cixin/The Three-Body Problem (2008)/01.mp3',
+        fileName: '01.mp3',
+      }),
       withProxy,
     )
     const audio = (await getLibraryBook(withProxy, 'reader', BOOK_KEY, links))?.files.find(
@@ -358,8 +438,9 @@ describe('book index', () => {
 
   it('lists the formats the browser reader opens first, each with its kind', async () => {
     const { deps, file } = fakeDeps()
-    for (const name of ['book.djvu', 'book.pdf', 'book.cbz', 'book.azw3', 'book.epub', 'book.mobi']) {
-      await file(archived({ objectKey: `Ebooks/x/${name}`, fileName: name }))
+    for (const extension of ['djvu', 'pdf', 'cbz', 'azw3', 'epub', 'mobi']) {
+      const name = `The Three-Body Problem.${extension}`
+      await file(archived({ objectKey: `Ebooks/Liu Cixin/${name}`, fileName: name }))
     }
     const files = (await getLibraryBook(deps, 'reader', BOOK_KEY, links))?.files ?? []
     expect(files.map((file) => file.fileFormat)).toEqual(['epub', 'azw3', 'mobi', 'pdf', 'cbz', 'djvu'])

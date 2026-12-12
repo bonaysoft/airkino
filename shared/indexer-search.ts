@@ -190,6 +190,72 @@ export function normalizeReleaseText(value: string): string {
   )
 }
 
+const PERFORMANCE_MARKER =
+  /\b(?:instrumentals?|karaoke|backing\s?tracks?|off\s?vocal|acapp?ella|sing\s?along|live|remix(?:es|ed)?|acoustic)\b|伴奏|纯音乐|去人声|卡拉\s?OK|现场|混音|不插电/giu
+
+export function namesWantedPerformance(title: string, titles: readonly string[]): boolean {
+  const markers = normalizeReleaseText(title).match(PERFORMANCE_MARKER)
+  if (!markers) return true
+  const wanted = new Set(titles.flatMap((name) => normalizeReleaseText(name).match(PERFORMANCE_MARKER) ?? []))
+  return markers.every((marker) => wanted.has(marker))
+}
+
+const BOOK_TAG =
+  /^(?:ebook|epub|pdf|mobi|azw3|audiobook|有声书|m4b|m4a|mp3|unabridged|abridged|(?:1\d|20)\d{2}|\d{2,3}kbps)$/u
+
+function bookText(value: string): string {
+  return normalizeTitle(value.normalize('NFKD').replace(/[\u0300-\u036f'’]/gu, ''))
+    .replace(/\baudio book\b/g, 'audiobook')
+    .replace(/\b(\d{2,3}) kbps\b/g, '$1kbps')
+}
+
+export function bookReleaseTags(
+  release: string,
+  titles: readonly string[],
+  creators?: readonly string[],
+): string | null {
+  const text = ` ${bookText(release)} `
+  const names = titles.map(bookText).filter(Boolean)
+  const credits = new Set<string>()
+  for (const creator of creators ?? []) {
+    const name = bookText(creator)
+    if (!name || name === 'unknown author') continue
+    credits.add(name)
+    const last = name.lastIndexOf(' ')
+    if (last > 0 && release.includes(',')) credits.add(`${name.slice(last + 1)} ${name.slice(0, last)}`)
+  }
+
+  const works = new Set<string>()
+  if (!creators) {
+    for (const name of names) works.add(name)
+    const parts = release.split(/\s+(?:[-–—]|by)\s+/iu)
+    if (parts.length === 2) {
+      for (const part of parts) {
+        if (/\b(?:collection|anthology|omnibus)\b|合集|全集|作品集/iu.test(part)) continue
+        const credit = bookText(part)
+          .split(' ')
+          .filter((word) => !BOOK_TAG.test(word))
+          .join(' ')
+        if (credit) credits.add(credit)
+      }
+    }
+  }
+  for (const credit of credits) {
+    for (const name of names) {
+      works.add(`${credit} ${name}`)
+      works.add(`${name} ${credit}`)
+      works.add(`${name} by ${credit}`)
+    }
+  }
+  for (const work of works) {
+    const remainder = text.replace(` ${work} `, ' ')
+    if (remainder === text) continue
+    const tags = remainder.trim()
+    if (!tags || tags.split(' ').every((word) => BOOK_TAG.test(word))) return tags
+  }
+  return null
+}
+
 function buildResourceQueries(input: ResourceDownloadSearchInput): string[] {
   const title = input.title?.trim() || input.query.trim()
   const aliases = uniqueStrings(input.aliases ?? []).slice(0, 2)
@@ -213,20 +279,23 @@ function scoreResourceResult(item: TorrentFull, input: ResourceDownloadSearchInp
   const haystack = normalizeReleaseText(
     [item.title, item.fileName, item.categories.join(' ')].filter(Boolean).join(' '),
   )
-  const titleCandidates = uniqueStrings([input.title || input.query, ...(input.aliases ?? [])]).map(
-    normalizeReleaseText,
-  )
+  const titles = uniqueStrings([input.title || input.query, ...(input.aliases ?? [])])
   const creatorCandidates = uniqueStrings(input.creators ?? []).map(normalizeReleaseText)
-  const formatCandidates = uniqueStrings([...(input.formats ?? []), ...config.formatTerms]).map(normalizeReleaseText)
-
-  const titleMatch = titleCandidates.some((title) =>
-    matchesTitle(haystack, title, creatorCandidates, input.year ?? undefined),
-  )
-  if (!titleMatch) return null
-
   const hasCreatorInput = creatorCandidates.length > 0
-  const creatorMatch = !hasCreatorInput || creatorCandidates.some((creator) => textIncludesPhrase(haystack, creator))
-  if (!creatorMatch) return null
+  const formatCandidates = uniqueStrings([...(input.formats ?? []), ...config.formatTerms]).map(normalizeReleaseText)
+  if (input.target === 'music') {
+    if (!namesWantedPerformance(item.title, titles)) return null
+    const titleMatch = titles.some((title) =>
+      matchesTitle(haystack, normalizeReleaseText(title), creatorCandidates, input.year ?? undefined),
+    )
+    if (!titleMatch) return null
+    if (hasCreatorInput && !creatorCandidates.some((creator) => textIncludesPhrase(haystack, creator))) return null
+  } else {
+    const tags = bookReleaseTags(item.title, titles, input.creators)
+    const formats = input.formats?.length ? input.formats.map(bookText) : config.formatTerms
+    if (!tags || !formats.some((format) => config.formatTerms.includes(format) && textIncludesPhrase(tags, format)))
+      return null
+  }
 
   const categoryMatch = hasTargetCategory(item, config)
   if (hasCategoryEvidence(item) && !categoryMatch) return null

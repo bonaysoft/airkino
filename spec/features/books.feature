@@ -98,14 +98,18 @@ Feature: Books
     Then one request is made for the book, which every member sees on the book page
     And the ebook is searched for, and the audiobook when no ebook is found, each preferring the format the rules name
     And once a format arrives the request is done, and the format still missing is looked for until a month after
-    And each format's files are filed under Ebooks or Audiobooks/Author/Title (Year)
+    And the ebook is archived as "Ebooks/Author/Title - Author (Year).epub" and a single audiobook as "Audiobooks/Author/Title (Year).m4b", using the configured shelves and actual file extensions
+    And numbered chapters go together under "Audiobooks/Author/Title (Year)" and a scan reads back the same book
 
   @books/file-names-the-book @unit
   Scenario: A file is filed with the book it names, and not with the one it was downloaded for
     Given a book the library is filing a download of
     When the download holds files named after another book, such as the discs of three novels in one release
     Then only the files that name that book are filed with it, and the others are left out
-    And a part named only by its number or chapter is filed with the book whose folder it is in
+    And a numbered part needs evidence that the containing release or folder identifies that book
+    And a chapter number cannot override a conflicting book or author in the file name
+    And a gap, a duplicate chapter or a missing part of a declared total stops the whole chapter upload
+    And without reliable book metadata the upload stops before creating a file on the drive
 
   @books/discover-rails-and-grid @web
   Scenario: Discover shows book charts as rails, and becomes a grid once a chart, subject or language is chosen

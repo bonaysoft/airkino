@@ -232,13 +232,28 @@ describe('fulfilment rules [spec: indexing/rules-pick]', () => {
       judgeRelease(DEFAULT_FULFILMENT_RULES, book, release('Dungeon Crawler Carl by Matt Dinniman.epub')).reason,
     ).toBe('wrong-title')
 
-    const audiobook = { ...book, bookFormat: 'audiobook' as const }
+    const audiobook = {
+      ...book,
+      bookFormat: 'audiobook' as const,
+      subject: { ...book.subject, titles: ['Pride and Prejudice'] },
+    }
+    const single = release('Austen, Jane - Pride and Prejudice (Unabridged) MP3', { seeders: 1 })
+    const bundles = [
+      release('[Audiobook] 3 Jane Austen Books - Pride and Prejudice, Sense and Sensibility MP3'),
+      release('Jane Austen - Pride and Prejudice, Emma, Persuasion [M4B]'),
+      release('Jane Austen - Emma + Pride and Prejudice [M4B]'),
+      release('Jane Austen Collection - Emma + Pride and Prejudice [M4B]'),
+    ]
+    expect(pickRelease(DEFAULT_FULFILMENT_RULES, audiobook, bundles)).toBeNull()
+    expect(pickRelease(DEFAULT_FULFILMENT_RULES, audiobook, [...bundles, single])?.release).toBe(single)
     expect(
-      judgeRelease(
-        DEFAULT_FULFILMENT_RULES,
-        { ...audiobook, subject: { titles: ['Pride and Prejudice'], year: null, imdbId: null, tmdbId: null } },
-        release('[Audiobook] 3 Jane Austen Books - Pride and Prejudice, Sense and Sensibility MP3'),
-      ).accepted,
+      judgeRelease(DEFAULT_FULFILMENT_RULES, audiobook, release('Pride and Prejudice, by Jane Austen, unabridged MP3'))
+        .accepted,
+    ).toBe(true)
+    expect(judgeRelease(DEFAULT_FULFILMENT_RULES, book, release('余华作品合集 - 活着.epub')).reason).toBe('wrong-title')
+    const omnibus = { ...book, subject: { ...book.subject, titles: ['The Complete Works of Shakespeare'] } }
+    expect(
+      judgeRelease(DEFAULT_FULFILMENT_RULES, omnibus, release('The Complete Works of Shakespeare.epub')).accepted,
     ).toBe(true)
   })
 
@@ -255,6 +270,9 @@ describe('fulfilment rules [spec: indexing/rules-pick]', () => {
     expect(
       judgeRelease(DEFAULT_FULFILMENT_RULES, music, release('Taylor Swift - Fearless Karaoke [MP3 320]')).reason,
     ).toBe('wrong-version')
+    expect(
+      judgeRelease(DEFAULT_FULFILMENT_RULES, music, release('Taylor Swift - Fearless (Karaoke Version) [FLAC]')).reason,
+    ).toBe('wrong-version')
     const asked = {
       kind: 'music' as const,
       subject: { ...subject, titles: ['Fearless: Instrumentals'] },
@@ -262,6 +280,44 @@ describe('fulfilment rules [spec: indexing/rules-pick]', () => {
     expect(
       judgeRelease(DEFAULT_FULFILMENT_RULES, asked, release('Taylor Swift - Fearless Instrumentals [FLAC]')).accepted,
     ).toBe(true)
+  })
+
+  it.each([
+    'Live',
+    'Remix',
+    'Acoustic',
+    'Remixes',
+  ])('requires a request for the %s performance [spec: requests/release-not-another-version]', (version) => {
+    const subject = { titles: ['OK Computer'], creators: ['Radiohead'], year: '1997', imdbId: null, tmdbId: null }
+    const candidate = release(`Radiohead - OK Computer (${version}) [FLAC]`)
+    const music = { kind: 'music' as const, subject }
+    expect(judgeRelease(DEFAULT_FULFILMENT_RULES, music, candidate).reason).toBe('wrong-version')
+    const wanted = { ...music, subject: { ...subject, titles: [`OK Computer (${version})`] } }
+    expect(judgeRelease(DEFAULT_FULFILMENT_RULES, wanted, candidate).accepted).toBe(true)
+  })
+
+  it('checks every performance marker, including one following a requested version', () => {
+    const subject = { titles: ['Alive (Acoustic)'], creators: ['Artist'], year: null, imdbId: null, tmdbId: null }
+    const music = { kind: 'music' as const, subject }
+    expect(judgeRelease(DEFAULT_FULFILMENT_RULES, music, release('Artist - Alive (Acoustic Live) FLAC')).reason).toBe(
+      'wrong-version',
+    )
+  })
+
+  it('recognizes translated credits and keeps a numeric book title distinct from a release year', () => {
+    const book = {
+      kind: 'book' as const,
+      subject: {
+        titles: ['1984', 'Nineteen Eighty-Four'],
+        creators: ['George Orwell', '乔治·奥威尔'],
+        year: '1949',
+        imdbId: null,
+        tmdbId: null,
+      },
+    }
+    for (const title of ['[EPUB] 乔治·奥威尔 - 1984', 'Nineteen Eighty-Four by George Orwell (1949) [EPUB]']) {
+      expect(judgeRelease(DEFAULT_FULFILMENT_RULES, book, release(title)).accepted).toBe(true)
+    }
   })
 
   it('lists one choice per torrent, best first', () => {

@@ -202,12 +202,30 @@ describe('scan matches', () => {
       track('file-1', 'Music/Radiohead/OK Computer/01 Airbag.flac'),
       track('file-2', 'Music/Radiohead/OK Computer/02 Paranoid Android.flac'),
       track('file-3', 'Music/Radiohead/Kid A/01 Everything.flac'),
+      track('file-4', 'Music/Radiohead/OK Computer/02.flac'),
+      track('file-5', 'Music/Radiohead/OK Computer/01 Airbag (Karaoke Version).flac'),
     ])
     const tracks = [
       { discNumber: 1, trackNumber: 1, title: 'Airbag', recordingKey: null, durationMs: null },
       { discNumber: 1, trackNumber: 2, title: 'Paranoid Android', recordingKey: null, durationMs: null },
     ]
     Object.assign(deps, {
+      musicDetail: {
+        album: async () => ({
+          releaseGroupMbid: albumKey.split(':').at(-1),
+          title: 'OK Computer',
+          artist: 'Radiohead',
+          artists: [],
+          preferredRelease: {},
+          coverArt: {},
+          media: [
+            {
+              position: 1,
+              tracks: tracks.map((track) => ({ position: track.trackNumber, title: track.title, lengthMs: null })),
+            },
+          ],
+        }),
+      },
       musicLibraryRepo: {
         findAlbum: async () => ({
           itemId: 'album',
@@ -233,7 +251,12 @@ describe('scan matches', () => {
       ['file-1', 'matched'],
       ['file-2', 'matched'],
       ['file-3', 'unidentified'],
+      ['file-4', 'unidentified'],
+      ['file-5', 'unidentified'],
     ])
+    await matchScanFile(deps, 'file-4', { kind: 'album', mediaKey: albumKey })
+    expect(rows.get('file-4')?.status).toBe('matched')
+    expect(rows.get('file-5')?.status).toBe('unidentified')
   })
 
   it('refuses a match the file cannot be filed as', async () => {
@@ -392,7 +415,11 @@ describe('scan matches', () => {
     ['Audiobooks', ['Dune.m4b', 'Foundation.m4b'], ['matched', 'unidentified']],
     ['Local/Spoken', ['Dune.m4b', 'Foundation.m4b'], ['matched', 'unidentified']],
     ['Local/Spoken/Frank Herbert', ['Dune.m4b', 'Dune Messiah.m4b'], ['matched', 'unidentified']],
-    ['Local/Spoken/Frank Herbert/Dune', ['01.mp3', '02.mp3'], ['matched', 'matched']],
+    [
+      'Local/Spoken/Frank Herbert/Dune',
+      ['01.mp3', '02.mp3', '03 - Dune Messiah.mp3'],
+      ['matched', 'matched', 'unidentified'],
+    ],
     ['Local/Spoken/Dune', ['01.mp3', '02.mp3', 'Dune.epub'], ['matched', 'matched', 'unidentified']],
     [
       'Audiobooks/Dune',

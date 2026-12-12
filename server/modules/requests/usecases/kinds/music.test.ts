@@ -1,4 +1,5 @@
 import type { ArchivedFile } from '@server/kernel/domain/media-file'
+import { NoArchivableFilesError } from '@server/kernel/errors'
 import type { DownloadRecord } from '@server/modules/acquisition'
 import type { MusicLibraryAlbumRecord } from '@server/modules/library/ports'
 import { createMemoryLibraryCatalog } from '@server/modules/library/testing'
@@ -99,7 +100,7 @@ function fakeDeps(details: (key: string) => Promise<MusicAlbumDetails> = async (
     songsRepo: {
       async findByMediaKey(mediaKey: string) {
         const musicbrainz = songs.get(mediaKey)
-        return musicbrainz ? { mediaKey, musicbrainz } : null
+        return musicbrainz ? { mediaKey, musicbrainz, title: '偏执的安卓' } : null
       },
     },
     musicDetail: { album: (id: string) => detailsSpy(`musicbrainz:release-group:${id}`) },
@@ -146,10 +147,13 @@ describe('music kind', () => {
         { discNumber: 1, trackNumber: 2, title: 'Paranoid Android', recordingKey: null, durationMs: 2000 },
       ],
     })
-    const second = await locate(deps, archived({ objectKey: 'Music/x/01 Airbag.mp3', fileName: '01 Airbag.mp3' }))
+    const second = await locate(
+      deps,
+      archived({ objectKey: 'Music/Radiohead/OK Computer (1997)/01 - Airbag.mp3', fileName: '01 - Airbag.mp3' }),
+    )
     expect(second?.items.at(-1)).toMatchObject({ key: { externalId: `${GROUP}/1/1` }, card: { title: 'Airbag' } })
     expect(second?.siblings).toEqual([])
-    expect(detailsSpy).toHaveBeenCalledOnce()
+    expect(detailsSpy).toHaveBeenCalledTimes(2)
   })
 
   it('files a connector song on the MusicBrainz track it was matched to, and leaves an unmatched one out [spec: music/playlists/song-filed]', async () => {
@@ -194,12 +198,16 @@ describe('music kind', () => {
 
     const download = (resourceKey: string) =>
       ({ id: 'd', resourceKind: 'music_track', resourceKey, spec: { title: 'song' } }) as unknown as DownloadRecord
-    expect(await music.acquisition.archiveSubject(deps, download('netease:track:1'))).toEqual({
-      kind: 'files',
-      folder: 'Music/Radiohead/OK Computer (1997)',
-      accept: ['audio'],
+    expect(await music.acquisition.archiveSubject(deps, download('netease:track:1'))).toMatchObject({
+      kind: 'album',
+      title: 'OK Computer',
+      artist: 'Radiohead',
+      year: 1997,
+      recordingKey: RECORDING,
     })
-    expect(await music.acquisition.archiveSubject(deps, download('netease:track:2'))).toBeNull()
+    await expect(music.acquisition.archiveSubject(deps, download('netease:track:2'))).rejects.toBeInstanceOf(
+      NoArchivableFilesError,
+    )
   })
 
   it("keeps the resolution a lossless file's release names", async () => {
@@ -208,10 +216,13 @@ describe('music kind', () => {
     expect(placement?.mediaInfo).toEqual({ bitDepth: 16, sampleRate: 44100 })
   })
 
-  it('keeps a file the album does not list as a track of its own', async () => {
+  it('leaves out a file the album does not list', async () => {
     const { deps } = fakeDeps()
-    const placement = await locate(deps, archived({ objectKey: 'Music/x/99 Hidden.flac', fileName: '99 Hidden.flac' }))
-    expect(placement?.items.at(-1)).toMatchObject({ key: { externalId: `${GROUP}/1/99` }, card: { title: 'Hidden' } })
+    const placement = await locate(
+      deps,
+      archived({ objectKey: 'Music/Radiohead/OK Computer (1997)/99 - Hidden.flac', fileName: '99 - Hidden.flac' }),
+    )
+    expect(placement).toBeNull()
   })
 
   it('leaves out files that are not album tracks', async () => {
@@ -222,27 +233,35 @@ describe('music kind', () => {
     ).toBeNull()
   })
 
-  it('names an album folder without a year or artist, and falls back to the release title when MusicBrainz fails', async () => {
+  it('requires the artist and a track list from the catalog before archiving an album', async () => {
     const download = (resourceKey: string) =>
       ({ id: 'd', resourceKind: 'release', resourceKey, spec: { title: 'OKC' } }) as unknown as DownloadRecord
     const plain = fakeDeps(async () => album({ releaseYear: null, artist: null, artists: [] }))
-    expect(await music.acquisition.archiveSubject(plain.deps, download(`musicbrainz:release:${GROUP}`))).toMatchObject({
-      folder: 'Music/Unknown Artist/OK Computer',
-    })
+    await expect(
+      music.acquisition.archiveSubject(plain.deps, download(`musicbrainz:release:${GROUP}`)),
+    ).rejects.toBeInstanceOf(NoArchivableFilesError)
+    const empty = fakeDeps(async () => album({ media: [] }))
+    await expect(music.acquisition.archiveSubject(empty.deps, download(ALBUM_KEY))).rejects.toBeInstanceOf(
+      NoArchivableFilesError,
+    )
     const failing = fakeDeps(async () => {
       throw new Error('down')
     })
-    expect(await music.acquisition.archiveSubject(failing.deps, download(ALBUM_KEY))).toMatchObject({
-      folder: 'Music/OKC',
-    })
+    await expect(music.acquisition.archiveSubject(failing.deps, download(ALBUM_KEY))).rejects.toBeInstanceOf(
+      NoArchivableFilesError,
+    )
+    expect(await music.acquisition.archiveSubject(failing.deps, download('tmdb:movie:550'))).toBeNull()
   })
 
-  it('names the folder though the catalog cannot keep the album, and keeps a known album MusicBrainz cannot complete', async () => {
+  it('uses complete album details even if caching fails, and refuses incomplete details for a known album', async () => {
     const download = { id: 'd', resourceKind: 'release', resourceKey: ALBUM_KEY, spec: { title: 'OKC' } }
     const { deps, described } = fakeDeps()
     described.mockRejectedValueOnce(new Error('D1 down') as never)
     expect(await music.acquisition.archiveSubject(deps, download as unknown as DownloadRecord)).toMatchObject({
-      folder: 'Music/Radiohead/OK Computer (1997)',
+      kind: 'album',
+      title: 'OK Computer',
+      artist: 'Radiohead',
+      year: 1997,
     })
 
     const degraded = fakeDeps(async () => album({ preferredRelease: null }))
@@ -257,9 +276,9 @@ describe('music kind', () => {
       genres: [],
       tracks: [],
     })
-    expect(await music.acquisition.archiveSubject(degraded.deps, download as unknown as DownloadRecord)).toMatchObject({
-      folder: 'Music/Radiohead/OK Computer',
-    })
+    await expect(
+      music.acquisition.archiveSubject(degraded.deps, download as unknown as DownloadRecord),
+    ).rejects.toBeInstanceOf(NoArchivableFilesError)
     expect(degraded.described).not.toHaveBeenCalled()
     await expect(locate(fakeDeps(async () => album({ preferredRelease: null })).deps, archived())).rejects.toThrow(
       'Complete album details are unavailable.',

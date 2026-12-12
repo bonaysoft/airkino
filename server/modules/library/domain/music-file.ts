@@ -1,5 +1,5 @@
-import { musicNameKey } from '@shared/music-names'
-import { extensionOf, stemOf } from './scan-path'
+import { normalizeTitle } from '@shared/media-names'
+import { extensionOf, fileNameOf, stemOf } from './scan-path'
 
 const AUDIO_EXTENSIONS = new Set(['flac', 'mp3', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'wav', 'alac', 'ape', 'wv', 'dsf'])
 
@@ -9,15 +9,6 @@ export interface AlbumTrack {
   title: string
   recordingKey: string | null
   durationMs: number | null
-}
-
-export interface MusicFilePlacement {
-  discNumber: number
-  trackNumber: number | null
-  title: string
-  recordingKey: string | null
-  durationMs: number | null
-  format: string
 }
 
 export interface AudioResolution {
@@ -94,56 +85,57 @@ export function readTrackTitle(fileName: string): string {
   return name
 }
 
-export function placeAudioFile(path: string, tracks: readonly AlbumTrack[]): MusicFilePlacement {
-  const fileName = path.replaceAll('\\', '/').split('/').at(-1) ?? path
-  const position = readTrackPosition(path)
-  const title = readTrackTitle(fileName)
-  const wanted = musicNameKey(title)
-  const discs = new Set(tracks.map((track) => track.discNumber))
-  const byTitle = wanted
-    ? (tracks.find((track) => musicNameKey(track.title) === wanted) ??
-      (wanted.length >= 4
-        ? tracks.find((track) => {
-            const name = musicNameKey(track.title)
-            return name.length >= 4 && (wanted.includes(name) || name.includes(wanted))
-          })
-        : undefined))
-    : undefined
-  const byNumber =
-    position && !namesATrack(title)
-      ? tracks.find(
-          (track) =>
-            track.trackNumber === position.trackNumber &&
-            (position.discNumber === null
-              ? discs.size === 1 || track.discNumber === 1
-              : track.discNumber === position.discNumber),
-        )
-      : undefined
-  const track = byTitle ?? byNumber
-  const format = audioFormat(fileName)
-  if (track) {
-    return {
-      discNumber: track.discNumber,
-      trackNumber: track.trackNumber,
-      title: track.title,
-      recordingKey: track.recordingKey,
-      durationMs: track.durationMs,
-      format,
-    }
-  }
-  return {
-    discNumber: position?.discNumber ?? 1,
-    trackNumber: position?.trackNumber ?? null,
-    title: title || fileName,
-    recordingKey: null,
-    durationMs: null,
-    format,
-  }
+const POSITION_ONLY = /^(?:track[\s._-]*)?(?:\d{1,2}[-.])?\d{1,3}$/iu
+
+function trackName(name: string): string {
+  return normalizeTitle(
+    name
+      .normalize('NFKC')
+      .replace(/\s*[([](?:\d{4}\s+)?remaster(?:ed)?[)\]]$/iu, '')
+      .replaceAll('&', 'and'),
+  ).replaceAll(' ', '')
 }
 
-const POSITION_ONLY = /^(?:track)?\d{1,4}$/u
-
-function namesATrack(title: string): boolean {
-  const name = musicNameKey(title)
-  return name.length > 0 && !POSITION_ONLY.test(name)
+export function placeAudioFile(
+  path: string,
+  tracks: readonly AlbumTrack[],
+  {
+    artists = [],
+    recording,
+    allowNumber = false,
+  }: {
+    artists?: readonly string[]
+    recording?: { key: string; title: string }
+    allowNumber?: boolean
+  } = {},
+): (AlbumTrack & { format: string }) | null {
+  const fileName = fileNameOf(path)
+  const stem = stemOf(fileName).normalize('NFKC').replaceAll('_', ' ').trim()
+  const position = readTrackPosition(path)
+  const numbered = POSITION_ONLY.test(stem)
+  if (numbered && !allowNumber) return null
+  const credit = stem.match(/^(.+?)\s+[-–—]\s+(.+)$/u)
+  const credited = (value: string) =>
+    artists.some((artist) => trackName(artist) !== '' && trackName(artist) === trackName(value))
+  const name = credit && credited(credit[1]!) ? credit[2]! : stem
+  const title = name.replace(/^(?:track[\s.-]*)?(?:\d{1,2}[-.])?\d{1,3}(?:\s*[-–—.)]\s*|\s+)(?=\S)/iu, '')
+  const pair = title.match(/^(.+?)\s+[-–—]\s+(.+)$/u)
+  const wanted = new Set([trackName(title)])
+  if (pair && credited(pair[1]!)) wanted.add(trackName(pair[2]!))
+  wanted.delete('')
+  const named = tracks.filter((track) => wanted.has(trackName(track.title)))
+  const alias = recording && named.length === 0 && wanted.has(trackName(recording.title))
+  const matching = (numbered || alias ? tracks : named).filter(
+    (track) => !recording || track.recordingKey === recording.key,
+  )
+  const candidates =
+    !numbered && matching.length === 1
+      ? matching
+      : matching.filter(
+          (track) =>
+            position &&
+            track.trackNumber === position.trackNumber &&
+            (position.discNumber === null || track.discNumber === position.discNumber),
+        )
+  return candidates.length === 1 ? { ...candidates[0]!, format: audioFormat(fileName) } : null
 }

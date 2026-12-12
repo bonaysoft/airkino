@@ -14,7 +14,16 @@ export function createRequestsRepo(rows: RequestRows, items: RequestItems): Requ
     create: async (input) => one(await rows.create(input)),
     get: async (id) => one(await rows.get(id)),
     findOpen: async (itemId) => one(await rows.findOpen(itemId)),
-    completedForItem: async (itemId) => withItems(await rows.completedForItem(itemId)),
+    async completedForItem(itemId) {
+      const completed = await rows.completedForItem(itemId)
+      const removed = (await items.views([itemId])).get(itemId)
+      if (removed?.type === 'AudioBook' && removed.mediaKey) {
+        for (const id of await itemIdsOf([removed.mediaKey])) {
+          if (id !== itemId) completed.push(...(await rows.completedForItem(id)))
+        }
+      }
+      return withItems(completed)
+    },
     async list(input) {
       const page = await rows.list(input)
       return { items: await withItems(page.items), total: page.total }

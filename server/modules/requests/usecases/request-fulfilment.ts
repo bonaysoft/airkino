@@ -147,6 +147,10 @@ export async function settleRequestForDownload(
   if (!download.requestId) return
   const request = await deps.requestsRepo.get(download.requestId)
   if (!request) return
+  return settleDownload(deps, request, download.releaseTitle)
+}
+
+async function settleDownload(deps: Deps, request: RequestRecord, releaseTitle: string | null): Promise<void> {
   const now = Date.now()
   const run = await createView(deps, request, now)
   if (request.status === 'approved') {
@@ -159,7 +163,7 @@ export async function settleRequestForDownload(
       nextSearchAt: now,
       nextAirDate: request.nextAirDate,
     })
-    await notifyRequestEpisode(deps, request, download.releaseTitle)
+    await notifyRequestEpisode(deps, request, releaseTitle)
     return
   }
   if (request.status === 'completed') {
@@ -172,13 +176,42 @@ export async function settleRequestForDownload(
   }
 }
 
+function unmatchedFiles(error: string | null): boolean {
+  return error?.includes('/problems/no-matching-files"') ?? false
+}
+
+export async function retryUnmatchedDownload(
+  deps: Deps,
+  download: { downloadId: string; requestId: string | null; error: string | null },
+): Promise<void> {
+  if (!download.requestId || !unmatchedFiles(download.error)) return
+  const request = await deps.requestsRepo.get(download.requestId)
+  if (
+    request?.downloadId !== download.downloadId ||
+    request.download?.status !== 'failed' ||
+    request.nextSearchAt !== null
+  )
+    return
+  await settleDownload(deps, request, null)
+}
+
 export async function reopenRequestOfRemovedFile(deps: Deps, removed: { itemId: string }): Promise<void> {
   const now = Date.now()
   for (const request of await deps.requestsRepo.completedForItem(removed.itemId)) {
     const kind = kindOfRequest(deps.mediaKinds.request, request)
     const [held] = await deps.libraryCatalog.holdsItems([request.itemId])
     const also = kind.alsoCompletedBy(request)
-    if (held || (also.length > 0 && (await deps.libraryCatalog.holds(also)).some(Boolean))) continue
+    if (held || (also.length > 0 && (await deps.libraryCatalog.holds(also)).some(Boolean))) {
+      if (
+        request.itemType === 'Book' &&
+        request.nextSearchAt === null &&
+        !ACTIVE_DOWNLOAD.has(request.download?.status ?? '')
+      ) {
+        await settleDownload(deps, request, null)
+      }
+      continue
+    }
+    if (await deps.requestsRepo.findOpen(request.itemId)) continue
     if (!(await deps.requestsRepo.transition(request.id, 'completed', { status: 'approved' }, now))) continue
     await deps.requestsRepo.setFulfilment(
       request.id,
@@ -267,12 +300,22 @@ async function createView(deps: Deps, request: RequestRecord, now: number): Prom
 async function createRun(deps: Deps, env: Env, request: RequestRecord, now: number): Promise<FulfilmentRun> {
   const view = await createView(deps, request, now)
   const { rules } = view
-  const search = async (plan: SearchPlan, narrowed: FulfilmentRules = rules): Promise<Found> => ({
-    plan,
-    outcome: await searchIndexersInPriority(deps, plan.mediaKind, plan.inputs, (releases) =>
-      pickRelease(narrowed, plan.target, releases),
-    ),
-  })
+  const rejected =
+    request.kind === 'book' || request.kind === 'music'
+      ? (await view.downloads()).filter((download) => download.status === 'failed' && unmatchedFiles(download.error))
+      : []
+  const hashes = new Set(rejected.flatMap((download) => (download.infoHash ? [download.infoHash.toLowerCase()] : [])))
+  const tracks = new Set(
+    rejected.filter((download) => download.resourceKind === 'music_track').map((download) => download.resourceKey),
+  )
+  const candidates = (releases: IndexerSearchItem[]) =>
+    hashes.size === 0 ? releases : releases.filter((release) => !hashes.has(releaseMagnet(release)?.infoHash ?? ''))
+  const search = async (plan: SearchPlan, narrowed: FulfilmentRules = rules): Promise<Found> => {
+    const outcome = await searchIndexersInPriority(deps, plan.mediaKind, plan.inputs, (releases) =>
+      pickRelease(narrowed, plan.target, candidates(releases)),
+    )
+    return { plan, outcome: { ...outcome, releases: candidates(outcome.releases) } }
+  }
   const run: FulfilmentRun = {
     ...view,
     env,
@@ -313,7 +356,7 @@ async function createRun(deps: Deps, env: Env, request: RequestRecord, now: numb
       await run.note({ fulfilment: null, fulfilmentMessage: null, lastSearchedAt: now, nextSearchAt: null })
       return { kind: 'started', downloadIds: [download.id] }
     },
-    startSong: (song, idempotencyKey) => startSongFromSources(deps, env, request, song, idempotencyKey),
+    startSong: (song, idempotencyKey) => startSongFromSources(deps, env, request, song, idempotencyKey, tracks),
     settle: (outcome, nextSearchAt, detail = null) => settle(deps, request, now, outcome, nextSearchAt, detail),
   }
   return run

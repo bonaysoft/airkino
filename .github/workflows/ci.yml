@@ -69,6 +69,9 @@ jobs:
       - name: CI budget timing tests
         run: node --test scripts/ci-budget.test.mjs
 
+      - name: Mutation shard tests
+        run: node --test scripts/mutation-shards.test.mjs
+
       - name: Validate migration history
         run: pnpm db:check
 
@@ -401,20 +404,14 @@ jobs:
             exit 1
           fi
 
-  # testing@6: each change mutates the lines it changed. Stryker mutates only what the vitest unit project
-  # tests: the api project runs in workerd, which Stryker cannot instrument, so stryker.config.mjs leaves out
-  # the code only it reaches (routes, repos, the Workers entry, durable objects). Each mutant runs against
-  # its own module's tests, the layer that owns its rules. Run with node, the config prints the units whose
-  # changed lines it keeps; each gets a shard, and a change that leaves none runs no shard. The reports job
-  # reads the reports.
   mutation-scope:
     name: mutation scope
     runs-on: ubuntu-latest
     env:
       COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
     outputs:
-      lines: ${{ steps.scope.outputs.lines }}
-      units: ${{ steps.scope.outputs.units }}
+      shards: ${{ steps.scope.outputs.shards }}
+      targets: ${{ steps.scope.outputs.targets }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -422,25 +419,32 @@ jobs:
 
       - uses: astral-sh/setup-uv@v10.4.2
 
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+
       - id: scope
-        name: Changed lines the unit project tests, and their units
+        name: Partition changed lines at mutation boundaries
         run: |
           ranges=$(uvx --from "git+https://github.com/saltbo/bstack@${BSTACK_COMMIT}#subdirectory=lint" bstack-lint --mutate --base "$COVERAGE_DIFF_BASE")
-          echo "lines=$ranges" >> "$GITHUB_OUTPUT"
-          echo "units=$(MUTATE_LINES="$ranges" node stryker.config.mjs)" >> "$GITHUB_OUTPUT"
+          MUTATE_LINES="$ranges" node scripts/mutation-shards.mjs >> "$GITHUB_OUTPUT"
         env:
           BSTACK_COMMIT: 8b8cd811b05aaa435c2787f3c65952d0033c35cd
 
-  # One shard per unit the change touches, so a change across many modules runs them side by side.
   mutation-ts:
-    name: mutation (ts, ${{ matrix.unit }})
+    name: mutation (ts, ${{ matrix.unit }}, ${{ matrix.id }})
     needs: mutation-scope
-    if: needs.mutation-scope.outputs.units != '[]'
+    if: needs.mutation-scope.outputs.shards != '[]'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        unit: ${{ fromJSON(needs.mutation-scope.outputs.units) }}
+        include: ${{ fromJSON(needs.mutation-scope.outputs.shards) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -456,15 +460,13 @@ jobs:
       - name: Stryker
         run: pnpm exec stryker run
         env:
-          MUTATE_LINES: ${{ needs.mutation-scope.outputs.lines }}
+          MUTATE_LINES: ${{ matrix.lines }}
           MUTATE_UNIT: ${{ matrix.unit }}
-
-      - id: name
-        run: echo "artifact=mutation-ts-$(echo '${{ matrix.unit }}' | tr '/' '-')" >> "$GITHUB_OUTPUT"
+          MUTATE_SHARD: ${{ matrix.id }}
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ steps.name.outputs.artifact }}
+          name: mutation-ts-${{ matrix.id }}
           path: reports/mutation/*.json
           overwrite: true
           retention-days: 1
@@ -558,7 +560,14 @@ jobs:
 
       - uses: astral-sh/setup-uv@v10.4.2
 
+      - name: Every planned TypeScript mutant appears exactly once
+        if: needs.mutation-scope.outputs.shards != '[]'
+        run: node scripts/mutation-shards.mjs verify
+        env:
+          MUTATE_TARGETS: ${{ needs.mutation-scope.outputs.targets }}
+
       - name: Cases within their layer's time, and no surviving mutant on a changed line
+        if: ${{ !cancelled() }}
         run: uvx --from "git+https://github.com/saltbo/bstack@${BSTACK_COMMIT}#subdirectory=lint" bstack-lint --base "$COVERAGE_DIFF_BASE" --rule testing/case-within-its-time --rule testing/mutant-survives
         env:
           BSTACK_COMMIT: 8b8cd811b05aaa435c2787f3c65952d0033c35cd

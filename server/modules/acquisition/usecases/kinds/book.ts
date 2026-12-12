@@ -1,37 +1,42 @@
+import { NoArchivableFilesError } from '@server/kernel/errors'
 import { type BookLibraryKind, bookCard, bookKey, downloadBookFormat } from '@server/modules/library'
-import { resolveStorageDirectories } from '@shared/download-metadata'
+import { creditNames } from '@server/modules/metadata'
 import type { ReleaseSubject } from '@shared/fulfilment-rules'
 import { uniqueStrings } from '@shared/indexer-search'
-import type { BookFormat } from '@shared/types/library'
-import type { BookDetails } from '@shared/types/metadata'
-import type { StorageDirectories } from '@shared/types/storage'
 import type { AcquisitionKind } from './kind'
 
 export function createBookAcquisitionKind(library: BookLibraryKind): AcquisitionKind {
   return {
     id: 'book',
 
-    async archiveSubject(deps, download, directories?: StorageDirectories | null) {
+    async archiveSubject(deps, download) {
       if (!library.owns({ mediaKey: download.resourceKey })) return null
       const format = downloadBookFormat(download.spec.category)
-      const resolvedDirs = resolveStorageDirectories(directories)
-      const shelf = format === 'audiobook' ? resolvedDirs.audiobook : resolvedDirs.ebook
       const book = await library.read(deps, download.resourceKey).catch(() => null)
-      if (!book || book.degraded) {
-        return {
-          kind: 'files',
-          folder: `${shelf}/${download.spec.title || download.id}`,
-          accept: [shelfAccepts(format)],
-        }
-      }
+      const author = book?.authors[0]?.trim()
+      if (!book || book.degraded || !book.title.trim() || !author || /^unknown author$/iu.test(author))
+        throw new NoArchivableFilesError()
       const key = bookKey(download.resourceKey, format)
       if (key) {
         await deps.libraryCatalog
           .describe({ collection: 'books', items: [{ key, card: bookCard(book), fresh: true }] })
           .catch(() => undefined)
       }
-      const folder = [shelf, book.authors[0] ?? 'Unknown Author', named(book)].join('/')
-      return { kind: 'files', folder, accept: [shelfAccepts(format)] }
+      return {
+        kind: 'book',
+        format,
+        title: book.title,
+        author,
+        year: book.firstPublishYear,
+        titles: uniqueStrings([
+          book.title,
+          book.originalTitle,
+          ...(book.aliases ?? []),
+          ...(book.names ?? []).map((n) => n.value),
+        ]),
+        creators: uniqueStrings([...book.authors, ...creditNames(book.authorRefs ?? [])]),
+        releaseTitle: download.spec.title ?? '',
+      }
     },
 
     async searchPlan(deps, work, { bookFormat }) {
@@ -44,6 +49,7 @@ export function createBookAcquisitionKind(library: BookLibraryKind): Acquisition
           ...book.aliases,
           ...(book.names ?? []).map(({ value }) => value),
         ]),
+        creators: uniqueStrings([...book.authors, ...creditNames(book.authorRefs ?? [])]),
         year: book.firstPublishYear ? String(book.firstPublishYear) : null,
         imdbId: null,
         tmdbId: null,
@@ -77,12 +83,4 @@ export function createBookAcquisitionKind(library: BookLibraryKind): Acquisition
       }
     },
   }
-}
-
-function named(book: BookDetails): string {
-  return book.firstPublishYear ? `${book.title} (${book.firstPublishYear})` : book.title
-}
-
-function shelfAccepts(format: BookFormat): 'audio' | 'book' {
-  return format === 'audiobook' ? 'audio' : 'book'
 }

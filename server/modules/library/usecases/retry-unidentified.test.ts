@@ -162,6 +162,107 @@ describe('retrying unidentified files', () => {
     })
   })
 
+  it('rechecks track names on retry, including versions and artist credits [spec: library/retry-unidentified]', async () => {
+    const album = {
+      releaseGroupMbid: 'b1392450-e666-3926-a536-22c65f834433',
+      title: 'Still Fantasy',
+      names: [{ value: '依然范特西' }],
+      artist: 'Jay Chou',
+      artists: [{ name: 'Jay Chou', names: [{ value: '周杰倫' }] }],
+      releaseYear: '2006',
+    }
+    const paths = [
+      '01. Nine Inch Nails - Intro.flac',
+      '01 - 周杰伦 - 夜的第七章.flac',
+      '01 - 夜的第七章 (Karaoke Version).flac',
+    ]
+    const { deps, byKey, filed } = await depsWith(
+      paths.map((name) => file(`周杰倫/依然范特西 (2006)/${name}`)),
+      testMediaKinds.music.library.locate,
+    )
+    Object.assign(deps, {
+      scannedFiles,
+      composedMusicSearch: { albums: async () => ({ results: [album] }) },
+      musicDetail: {
+        album: async () => ({
+          ...album,
+          preferredRelease: {},
+          coverArt: {},
+          media: [{ position: 1, tracks: [{ position: 1, title: '夜的第七章', lengthMs: null }] }],
+        }),
+      },
+      musicLibraryRepo: {
+        findAlbum: async (albumKey: string) => ({
+          ...album,
+          albumKey,
+          artistKey: null,
+          tracks: [
+            { discNumber: 1, trackNumber: 1, title: 'Nine Inch Nails - Intro', recordingKey: null, durationMs: null },
+          ],
+        }),
+      },
+    })
+    expect(await retryUnidentifiedFiles(deps, SECRET)).toEqual({ filed: 1, stillFailing: 0 })
+    expect(filed).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ key: expect.stringContaining(paths[1]!) }),
+    )
+    expect([...byKey.values()]).toMatchObject([{ reason: 'no_match' }, { reason: 'no_match' }])
+  })
+
+  it('does not let a numbered file naming a different book inherit a chapter lookup [spec: library/retry-unidentified]', async () => {
+    const paths = [
+      'Chapter 01.mp3',
+      '02 - Dune Messiah.mp3',
+      '03 - Chapter 3.mp3',
+      '04 - Other Writer -- Other Book.mp3',
+      'Chapter 02 - Jane Austen - Emma.mp3',
+      'Chapter 03 - Dune Messiah.mp3',
+    ]
+    const files = paths.map((name) => {
+      const path = `Audiobooks/Frank Herbert/Dune (1965)/${name}`
+      return file(name, { collectionType: 'books', objectKey: path, path })
+    })
+    const { deps, byKey } = await depsWith(files, testMediaKinds.book.library.locate)
+    const read = vi.fn(async () => ({
+      items: [bookWork()],
+      pagination: { page: 1, pageSize: 10, total: 1, totalPages: 1 },
+    }))
+    Object.assign(deps, { scannedFiles, composedBooks: { read } })
+    deps.libraryCatalog.knows = async () => true
+    expect(await retryUnidentifiedFiles(deps, SECRET)).toEqual({ filed: 2, stillFailing: 0 })
+    expect([...byKey.values()]).toMatchObject([
+      { name: paths[1], reason: 'no_match' },
+      { name: paths[3], reason: 'no_match' },
+      { name: paths[4], reason: 'no_match' },
+      { name: paths[5], reason: 'no_match' },
+    ])
+    expect(read).toHaveBeenCalledOnce()
+  })
+
+  it('keeps ambiguous books and contrary author or ISBN evidence out of the library [spec: library/retry-unidentified]', async () => {
+    const paths = [
+      'Books/Dune.epub',
+      'Books/Other Author/Dune - Frank Herbert (1965).epub',
+      'Books/Frank Herbert/Dune - Frank Herbert (1965).epub',
+      'Books/Other Book [9780441013593].epub',
+      'Books/9780441013593.epub',
+    ]
+    const records = paths.map((path) => file(path, { collectionType: 'books', objectKey: path, path }))
+    const { deps, byKey } = await depsWith(records, testMediaKinds.book.library.locate)
+    const read = async (kind: string) => {
+      if (kind === 'work') return bookWork()
+      return {
+        items: [bookWork(), bookWork({ work: 'OL2W', authors: [{ id: null, name: 'Another Writer' }] })],
+        pagination: { page: 1, pageSize: 10, total: 2, totalPages: 1 },
+      }
+    }
+    Object.assign(deps, { scannedFiles, composedBooks: { read } })
+    deps.libraryCatalog.knows = async () => true
+    expect(await retryUnidentifiedFiles(deps, SECRET)).toEqual({ filed: 2, stillFailing: 0 })
+    expect([...byKey.keys()]).toEqual([paths[0], paths[1], paths[3]])
+  })
+
   it('reparses numeric titles on retry and leaves a biography unmatched [spec: library/retry-unidentified]', async () => {
     const paths = ['Audiobooks/George Orwell - 1984.m4b', 'Audiobooks/George Orwell - 1985.m4b']
     const { deps, byKey } = await depsWith(

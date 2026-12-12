@@ -1,7 +1,8 @@
+import { NoArchivableFilesError } from '@server/kernel/errors'
 import { getDownloadResourceDirectory, parseDownloadResourceType } from '@shared/download-metadata'
 import type { StorageDirectories } from '@shared/types/storage'
-import type { ArchiveSubject } from '../../domain/archive-layout'
 import type { DownloadRecord } from '../../ports'
+import type { ArchiveSubject } from '../named-archive'
 import type { AcquisitionKind, AcquisitionKindDeps } from './kind'
 
 export { createBookAcquisitionKind } from './book'
@@ -21,15 +22,9 @@ export async function archiveSubject(
   }
   const type = parseDownloadResourceType(download.spec.category)
   const directory = getDownloadResourceDirectory(download.spec.category, directories) ?? 'Downloads'
-  if (type === 'music') {
-    return {
-      kind: 'files',
-      folder: [directory, download.spec.targetSubdirectory].filter(Boolean).join('/'),
-      accept: ['audio'],
-    }
+  if (type === 'music' || type === 'ebook' || type === 'audiobook' || download.resourceKind === 'music_track') {
+    throw new NoArchivableFilesError()
   }
   const folder = `${directory}/${download.spec.title || download.id}`
-  if (type === 'ebook') return { kind: 'files', folder, accept: ['book'] }
-  if (type === 'audiobook') return { kind: 'files', folder, accept: ['audio'] }
   return { kind: 'files', folder, accept: ['video', 'audio', 'book'] }
 }

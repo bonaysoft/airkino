@@ -5,12 +5,28 @@ import { type CandidateName, type RankedCandidate, rankAlbumCandidates, rankBook
 import { MAX_SCAN_CANDIDATES, titleReason } from '../domain/scan-match'
 import type { ScanGuess } from '../ports'
 
+export function unambiguousMatch(guess: ScanGuess, found: readonly StorageScanFileCandidate[]) {
+  const best = found.find((candidate) => candidate.best)
+  if (!best || best.kind === 'video') return null
+  const year = guess.yearMayBeTitle ? null : guess.year
+  const matchesYear = (candidate: StorageScanFileCandidate) =>
+    year !== null &&
+    (candidate.kind === 'album'
+      ? Number(candidate.album.releaseYear) === year
+      : candidate.kind === 'book' && candidate.book.firstPublishYear === year)
+  const tied = found.some(
+    (candidate) =>
+      candidate !== best && candidate.reason === best.reason && matchesYear(candidate) === matchesYear(best),
+  )
+  return tied ? null : best
+}
+
 export function rankScanAlbums(
   guess: StorageScanFileGuess,
   results: readonly MusicAlbumSearchItem[],
 ): StorageScanFileCandidate[] {
   const albums = new Map(results.map((album) => [album.releaseGroupMbid, album]))
-  const sources = results.map((album) => ({
+  const sources = Array.from(albums.values(), (album) => ({
     id: album.releaseGroupMbid,
     title: album.title,
     names: candidateNames(album.names),

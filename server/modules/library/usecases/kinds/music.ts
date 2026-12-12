@@ -1,11 +1,16 @@
 import { ResourceUpstreamError } from '@server/kernel/errors'
+import { creditNames } from '@server/modules/metadata'
+import { namesWantedPerformance } from '@shared/indexer-search'
 import { buildMusicBrainzMediaKey, parseMusicBrainzArtistKey, parseMusicBrainzMediaKey } from '@shared/media-key'
 import type { MusicAlbumDetails, MusicRecordingDetails } from '@shared/types/metadata'
+import { normalizeMatchName, readAlbumGuess } from '@tftt/airfin-core'
 import { albumKey, albumTrackKey, artistKey, type ExternalId, PROVIDERS } from '../../domain/item-keys'
-import { type AlbumTrack, audioFormat, isAudioFile, placeAudioFile, readAudioResolution } from '../../domain/music-file'
+import { type AlbumTrack, isAudioFile, placeAudioFile, readAudioResolution } from '../../domain/music-file'
+import { fileNameOf } from '../../domain/scan-path'
 import type { CatalogNode, FilePlacement } from '../../ports'
+import { unambiguousMatch } from '../named-scan-candidates'
 import { scanCandidates } from '../scan-candidates'
-import type { FileSource, LibraryKind, LibraryKindDeps, LibraryKindReads } from './kind'
+import type { FileSource, LibraryKind, LibraryKindDeps, LibraryKindReads, ScanMemo } from './kind'
 
 type Deps = LibraryKindDeps
 
@@ -46,6 +51,16 @@ export function createMusicLibraryKind(
 ): MusicLibraryKind {
   const albumOf = (deps: Deps, mediaKey: string, read?: MusicAlbumDetails & { degraded: boolean }) =>
     readAlbum(deps, reads, mediaKey, read)
+  const filingDetails = async (deps: Deps, key: string, memo?: ScanMemo) => {
+    if (!memo) return reads.musicAlbum(deps, key)
+    memo.albums ??= new Map()
+    const cached = memo.albums.get(key)
+    if (cached) return cached
+    const details = reads.musicAlbum(deps, key)
+    memo.albums.set(key, details)
+    details.catch(() => memo.albums?.delete(key))
+    return details
+  }
   const songItem = async (deps: Deps, recordingKey: string, read?: MusicRecordingDetails): Promise<string> => {
     const song = read ?? (await reads.musicRecording(deps, recordingKey))
     return describeSong(deps, recordingKey, song, (key) => albumOf(deps, key))
@@ -61,22 +76,55 @@ export function createMusicLibraryKind(
     async locate(deps, source) {
       if (source.from === 'match') {
         if (source.match.kind !== 'album' || !isAlbumKey(source.match.mediaKey)) return null
-        return placeTrack(await albumOf(deps, source.match.mediaKey), null, source.path, null)
+        if (!isAudioFile(source.path, null)) return null
+        const details = await filingDetails(deps, source.match.mediaKey, source.memo)
+        const album = await albumOf(deps, source.match.mediaKey, details)
+        return placeTrack(album, source.path, null, {
+          allowNumber: !source.sibling,
+          artists: [album.artist ?? '', ...creditNames(details.artists)],
+        })
       }
       if (source.from === 'scan') {
         if (source.collectionType !== 'music' || !isAudioFile(source.path, null)) return null
-        const albumKey = await identifyScannedAlbum(deps, source)
-        return albumKey ? placeTrack(await albumOf(deps, albumKey), null, source.path, null) : null
+        const candidate = await identifyScannedAlbum(deps, source)
+        if (!candidate) return null
+        const key = buildMusicBrainzMediaKey('release-group', candidate.releaseGroupMbid)
+        const details = await filingDetails(deps, key, source.memo)
+        const album = await albumOf(deps, key, details)
+        return placeTrack(album, source.path, null, {
+          artists: [
+            ...creditNames(candidate.artists),
+            ...creditNames(details.artists),
+            candidate.artist ?? '',
+            album.artist ?? '',
+          ],
+        })
       }
       const { file } = source
-      if (!this.owns(file) || !isAudioFile(file.fileName, file.contentType)) return null
+      if (
+        !this.owns(file) ||
+        !isAudioFile(file.fileName, file.contentType) ||
+        fileNameOf(file.objectKey) !== file.fileName
+      )
+        return null
       const target = await musicFileTarget(deps, file.mediaKey)
       if (!target) return null
-      const album = await albumOf(deps, target.albumKey)
-      const listed = target.recordingKey
-        ? (album.tracks.find((track) => track.recordingKey === target.recordingKey) ?? null)
-        : null
-      return placeTrack(album, listed, file.objectKey, file.releaseTitle)
+      const details = await filingDetails(deps, target.albumKey)
+      const album = await albumOf(deps, target.albumKey, details)
+      const artists = [details.artist ?? '', ...creditNames(details.artists)]
+      const guess = readAlbumGuess(file.objectKey, '')
+      const titles = [
+        details.title,
+        ...(details.names ?? []).map(({ value }) => value),
+        ...(details.aliases ?? []).map(({ name }) => name),
+      ]
+      if (
+        !titles.some((title) => normalizeMatchName(title) === normalizeMatchName(guess.title)) ||
+        !guess.creator ||
+        !artists.some((artist) => normalizeMatchName(artist) === normalizeMatchName(guess.creator!))
+      )
+        return null
+      return placeTrack(album, file.objectKey, file.releaseTitle, { artists, recording: target.recording })
     },
 
     itemKey(mediaKey) {
@@ -125,11 +173,15 @@ export function createMusicLibraryKind(
 
 function placeTrack(
   album: CatalogAlbum,
-  listed: AlbumTrack | null,
   path: string,
   releaseTitle: string | null,
-): FilePlacement {
-  const placed = listed ? { ...listed, format: audioFormat(path) } : placeAudioFile(path, album.tracks)
+  evidence: Parameters<typeof placeAudioFile>[2],
+): FilePlacement | null {
+  const placed = placeAudioFile(path, album.tracks, evidence)
+  if (!placed) return null
+  const names = [album.title, placed.title]
+  if (!namesWantedPerformance(releaseTitle ?? '', names) || !namesWantedPerformance(fileNameOf(path), names))
+    return null
   const resolution = readAudioResolution(placed.format, releaseTitle, path)
   return {
     collection: 'music',
@@ -141,12 +193,12 @@ function placeTrack(
   }
 }
 
-async function identifyScannedAlbum(deps: Deps, source: Extract<FileSource, { from: 'scan' }>): Promise<string | null> {
+async function identifyScannedAlbum(deps: Deps, source: Extract<FileSource, { from: 'scan' }>) {
   const guess = deps.scannedFiles.read('music', source.path, source.root, source.directories)
   if (!guess) return null
   const found = await scanCandidates(deps, { collectionType: 'music', path: source.path, guess }, source.memo)
-  const best = found.find((candidate) => candidate.best)
-  return best?.kind === 'album' ? buildMusicBrainzMediaKey('release-group', best.album.releaseGroupMbid) : null
+  const best = unambiguousMatch(guess, found)
+  return best?.kind === 'album' ? best.album : null
 }
 
 async function describeSong(
@@ -250,11 +302,15 @@ function trackNode(
 async function musicFileTarget(
   deps: Deps,
   mediaKey: string,
-): Promise<{ albumKey: string; recordingKey: string | null } | null> {
-  if (isAlbumKey(mediaKey)) return { albumKey: mediaKey, recordingKey: null }
+): Promise<{ albumKey: string; recording?: { key: string; title: string } } | null> {
+  if (isAlbumKey(mediaKey)) return { albumKey: mediaKey }
   const track = await deps.songsRepo.findByMediaKey(mediaKey)
-  if (track?.musicbrainz.status !== 'matched' || !track.musicbrainz.albumKey) return null
-  return { albumKey: track.musicbrainz.albumKey, recordingKey: track.musicbrainz.recordingKey }
+  if (track?.musicbrainz.status !== 'matched' || !track.musicbrainz.albumKey || !track.musicbrainz.recordingKey)
+    return null
+  return {
+    albumKey: track.musicbrainz.albumKey,
+    recording: { key: track.musicbrainz.recordingKey, title: track.title },
+  }
 }
 
 async function readAlbum(
@@ -279,10 +335,12 @@ async function readAlbum(
         known: true,
       }
     : null
-  if (known && known.tracks.length > 0) return known
+  if (!read && known && known.tracks.length > 0) return known
   const details = read ?? (await reads.musicAlbum(deps, mediaKey))
+  if (key?.resourceType === 'release-group' && key.mbid !== details.releaseGroupMbid)
+    throw new ResourceUpstreamError('Album details refer to a different release group.')
   if (!details.preferredRelease) {
-    if (known) return known
+    if (!read && known) return known
     throw new ResourceUpstreamError('Complete album details are unavailable.')
   }
   return {
@@ -305,6 +363,6 @@ async function readAlbum(
       ),
     ),
     releaseMbid: key?.resourceType === 'release' ? key.mbid : null,
-    known: false,
+    known: Boolean(known?.tracks.length),
   }
 }

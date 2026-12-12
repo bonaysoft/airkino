@@ -12,6 +12,7 @@ export async function startSongFromSources(
   request: { id: string; requestedByUserId: string },
   song: WantedSong,
   idempotencyKey: string,
+  excluded?: ReadonlySet<string>,
 ): Promise<DownloadRecord | null> {
   const recordingKey = buildMusicBrainzMediaKey('recording', song.recordingMbid)
   for (const source of await openMusicSources(deps, env)) {
@@ -20,7 +21,7 @@ export async function startSongFromSources(
       .catch(() => [])
     const match = matchSourceSong(
       { title: song.title, artists: song.artists, lengthMs: song.lengthMs, disambiguation: song.disambiguation },
-      found,
+      found.filter((item) => !excluded?.has(item.mediaKey)),
     )
     if (!match) continue
     const known = await deps.songsRepo.findByMediaKey(match.mediaKey)
