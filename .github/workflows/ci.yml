@@ -66,6 +66,9 @@ jobs:
       - name: The deploy places the instance secret
         run: node --test scripts/deploy-worker.test.mjs
 
+      - name: CI budget timing tests
+        run: node --test scripts/ci-budget.test.mjs
+
       - name: Validate migration history
         run: pnpm db:check
 
@@ -560,28 +563,17 @@ jobs:
         env:
           BSTACK_COMMIT: b713a28c921b830f80b9d09c2e780ccc56348a84
 
-  # Time the suite's own steps take, from the first step to the last, so runner
-  # provisioning and teardown do not count, but a job waiting on another does.
-  # The e2e specs run as two shards, so the suite's own work is about 160s; the
-  # budget leaves room for a dependent job's runner to be provisioned. A rerun
-  # counts only the jobs it ran: the jobs it keeps from an earlier attempt are
-  # listed with that attempt's times.
   budget:
     needs: [static, typecheck, coverage, test, inventory, downloader, e2e, mutation-scope, mutation-ts, mutation-go, reports]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    env:
-      GH_TOKEN: ${{ github.token }}
-      BUDGET_SECONDS: 210
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
       - name: CI finished within its time budget
-        run: |
-          jobs=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs" --paginate \
-            --jq '[.jobs[] | select(.name != "budget" and .conclusion != "skipped" and .run_attempt == ${{ github.run_attempt }}) | .name as $job | .steps[]? | select(.started_at != null and .completed_at != null) | select(.name != "Set up job" and .name != "Complete job" and (.name | startswith("Post ") | not)) | {job: $job, name: .name, started_at: .started_at, completed_at: .completed_at}]')
-          span=$(jq -r 'if length == 0 then 0 else (map(.completed_at | fromdate) | max) - (map(.started_at | fromdate) | min) end' <<< "$jobs")
-          jq -r 'group_by(.job) | .[] | "\(.[0].job): \((map(.completed_at | fromdate) | max) - (map(.started_at | fromdate) | min))s"' <<< "$jobs" || true
-          echo "CI took ${span}s (budget ${BUDGET_SECONDS}s)"
-          if [ "$span" -gt "$BUDGET_SECONDS" ]; then
-            echo "::error::CI took ${span}s, over the ${BUDGET_SECONDS}s budget (testing@1: the suite in about three minutes). Parallelize, cache, or move tests to a cheaper layer."
-            exit 1
-          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUDGET_SECONDS: 210
+        run: node scripts/ci-budget.mjs
