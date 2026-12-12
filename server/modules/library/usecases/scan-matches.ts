@@ -4,6 +4,7 @@ import type { StorageScanFileCandidate, StorageScanFileMatch } from '@shared/typ
 import { folderOf } from '../domain/scan-path'
 import type { StorageScanFileRecord } from '../ports'
 import { fileStoredObject, type StorageScanDeps } from './files'
+import type { ScanMemo } from './kinds/kind'
 import { scanCandidates, scanGroupKey } from './scan-candidates'
 
 export async function listUnidentifiedFiles(
@@ -33,7 +34,8 @@ export async function matchScanFile(
   const file = await requireUnidentified(deps, id)
   const shelf = await bookShelf(deps, file)
   const group = file.collectionType === 'books' && !shelf ? null : scanGroupKey({ ...file, ...shelf })
-  if (!(await fileMatched(deps, file, match))) {
+  const memo: ScanMemo = new Map()
+  if (!(await fileMatched(deps, file, match, memo))) {
     throw new ResourceConflictError('The file cannot be filed as that match.')
   }
   if (!(await deps.unidentifiedFilesRepo.resolve(id, { status: 'matched', match, updatedAt: now }))) {
@@ -47,7 +49,7 @@ export async function matchScanFile(
     })
     for (const sibling of folder) {
       if (sibling.id === file.id || scanGroupKey({ ...sibling, ...shelf }) !== group) continue
-      const filed = await fileMatched(deps, sibling, match).catch(() => null)
+      const filed = await fileMatched(deps, sibling, match, memo, true).catch(() => null)
       if (filed) await deps.unidentifiedFilesRepo.resolve(sibling.id, { status: 'matched', match, updatedAt: now })
     }
   }
@@ -61,10 +63,16 @@ async function bookShelf(deps: StorageScanDeps, file: StorageScanFileRecord) {
   return { root: storage.prefix?.replace(/^\/+|\/+$/gu, '') ?? '', directories: storage.options.directories }
 }
 
-function fileMatched(deps: StorageScanDeps, file: StorageScanFileRecord, match: StorageScanFileMatch) {
+function fileMatched(
+  deps: StorageScanDeps,
+  file: StorageScanFileRecord,
+  match: StorageScanFileMatch,
+  memo: ScanMemo,
+  sibling = false,
+) {
   return fileStoredObject(
     deps,
-    { from: 'match', match, path: file.path },
+    { from: 'match', match, path: file.path, sibling, memo },
     { storageId: file.storageId, key: file.objectKey, path: file.path, name: file.name, sizeBytes: file.sizeBytes },
   )
 }

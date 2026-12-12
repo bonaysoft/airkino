@@ -78,38 +78,45 @@ describe('placeAudioFile [spec: music/get/album-filed]', () => {
     })
   })
 
-  it('places a named file by its title, never by the number in its name [spec: music/get/track-by-number-only]', () => {
-    expect(placeAudioFile('03 - Subterranean Homesick Alien (Remastered).mp3', okComputer).recordingKey).toBe(
+  it('requires a matching name and version [spec: music/get/track-by-number-only]', () => {
+    expect(placeAudioFile('03 - Subterranean Homesick Alien (Remastered).mp3', okComputer)?.recordingKey).toBe(
       'musicbrainz:recording:c',
     )
-    expect(placeAudioFile('01 track one.flac', okComputer)).toMatchObject({
-      trackNumber: 1,
-      title: 'track one',
-      recordingKey: null,
-    })
-    expect(placeAudioFile('CD2/01 Something.flac', twoDiscs)).toMatchObject({
-      discNumber: 2,
-      trackNumber: 1,
-      title: 'Something',
-      recordingKey: null,
-    })
+    for (const name of [
+      '01 track one.flac',
+      'CD2/01 Something.flac',
+      '12 - Hidden Track.ogg',
+      '01.flac',
+      'Track 03.mp3',
+      'Airbag (Karaoke Version).flac',
+      'Airbag [Live].flac',
+      'Paranoid.flac',
+    ]) {
+      expect(placeAudioFile(name, okComputer)).toBeNull()
+    }
+    expect(placeAudioFile('Bonus.wav', [])).toBeNull()
+    expect(
+      placeAudioFile('01 - Airbag (Karaoke Version).flac', [{ ...okComputer[0]!, title: 'Airbag (Karaoke Version)' }])
+        ?.trackNumber,
+    ).toBe(1)
   })
 
-  it('places a file named only by its number on that track', () => {
-    expect(placeAudioFile('01.flac', twoDiscs).title).toBe('One')
-    expect(placeAudioFile('Track 03.mp3', okComputer).title).toBe('Subterranean Homesick Alien')
+  it('accepts a credited translation only for the linked recording, without overriding a different track title', () => {
+    const recording = { key: okComputer[1]!.recordingKey!, title: '偏执的安卓' }
+    expect(placeAudioFile('07 偏執的安卓.flac', okComputer, { recording })?.title).toBe('Paranoid Android')
+    expect(placeAudioFile('01 Airbag.flac', okComputer, { recording: { ...recording, title: 'Airbag' } })).toBeNull()
+    expect(
+      placeAudioFile('02 Paranoid Android.flac', okComputer, { recording: { ...recording, key: 'missing' } }),
+    ).toBeNull()
   })
 
-  it('keeps an unmatched file under its own name and number', () => {
-    expect(placeAudioFile('12 - Hidden Track.ogg', okComputer)).toEqual({
-      discNumber: 1,
-      trackNumber: 12,
-      title: 'Hidden Track',
-      recordingKey: null,
-      durationMs: null,
-      format: 'ogg',
-    })
-    expect(placeAudioFile('Bonus.wav', [])).toMatchObject({ trackNumber: null, title: 'Bonus' })
+  it('disambiguates repeated titles by disc and number and only accepts bare numbers with explicit confirmation', () => {
+    const tracks = twoDiscs.map((track) => ({ ...track, title: 'One' }))
+    expect(placeAudioFile('01 - One.flac', tracks)).toBeNull()
+    expect(placeAudioFile('CD 2/01 - One.flac', tracks)?.discNumber).toBe(2)
+    expect(placeAudioFile('CD 2/01.flac', tracks, { allowNumber: true })?.discNumber).toBe(2)
+    expect(placeAudioFile('Track 03.mp3', okComputer, { allowNumber: true })?.title).toBe('Subterranean Homesick Alien')
+    expect(placeAudioFile('01 - 22.mp3', [{ ...tracks[0]!, title: '22' }])?.title).toBe('22')
   })
 })
 

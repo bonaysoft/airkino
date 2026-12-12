@@ -1,3 +1,4 @@
+import { testMediaKinds } from '@server/test-support/media-kinds'
 import type { MusicAlbumDetails } from '@shared/types/metadata'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MusicLibraryAlbumRecord, MusicLibraryRepo, MusicLibraryTrackRow } from '../ports'
@@ -154,6 +155,39 @@ describe('music library', () => {
     artist: 'Garage Band',
     artistKey: null,
     tracks: [{ discNumber: 1, trackNumber: 1, title: 'x', recordingKey: null, durationMs: 1000 }],
+  })
+
+  it('requires the downloaded track and release to agree with the catalog version [spec: music/get/track-by-number-only]', async () => {
+    const { deps } = fakeDeps()
+    const details = _album({ title: 'Fearless', artist: 'Taylor Swift', artists: [], releaseYear: '2008' })
+    details.media[0]!.tracks[0]!.title = 'Fearless'
+    Object.assign(deps, { musicDetail: { album: async () => details } })
+    const locate = (
+      fileName: string,
+      releaseTitle = 'Taylor Swift - Fearless',
+      folder = 'Taylor Swift/Fearless (2008)',
+    ) =>
+      testMediaKinds.music.library.locate(deps, {
+        from: 'download',
+        file: {
+          mediaKey: ALBUM_KEY,
+          objectKey: `vault/My Music/${folder}/${fileName}`,
+          fileName,
+          releaseTitle,
+          downloadId: 'd',
+          storageId: 's',
+          infoHash: null,
+          contentType: 'audio/flac',
+          sizeBytes: 10,
+          fileIdx: 1,
+        },
+      })
+    expect((await locate('01 - Fearless.flac'))?.items.at(-1)?.card?.title).toBe('Fearless')
+    expect(await locate('01 - Fearless (Karaoke Version).flac')).toBeNull()
+    expect(await locate('01 - Fearless.flac', 'Taylor Swift - Fearless (Karaoke Version)')).toBeNull()
+    expect(await locate('01 - Fearless.flac', undefined, 'Another Artist/Fearless (2008)')).toBeNull()
+    expect(await locate('01 - Fearless.flac', undefined, 'Taylor Swift/Another Album (2008)')).toBeNull()
+    expect(await locate('01.flac')).toBeNull()
   })
 
   it('lists albums, artists and tracks, grouping artists MusicBrainz does not credit by name', async () => {

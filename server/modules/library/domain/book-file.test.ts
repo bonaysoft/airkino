@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
-  bookFileNamesItsFolders,
   compareParts,
   isAudiobookFile,
+  isBookChapter,
   isEbookFile,
   placeBookFile,
   readPartNumber,
@@ -31,34 +31,30 @@ describe('book files', () => {
     })
   })
 
-  it('tells a downloaded file of the book from one that names another [spec: books/file-names-the-book]', () => {
-    const shelf = 'Audiobooks/Jane Austen/Pride and Prejudice (1853)'
-    expect(bookFileNamesItsFolders(`${shelf}/Austen, Jane -- Emma -- Disc 01 of 13.mp3`, 'audiobook')).toBe(false)
-    expect(
-      bookFileNamesItsFolders(`${shelf}/Austen, Jane -- Pride and Prejudice -- Disc 01 of 11.mp3`, 'audiobook'),
-    ).toBe(true)
-    expect(bookFileNamesItsFolders(`${shelf}/Disc 01 of 11.mp3`, 'audiobook')).toBe(true)
-    expect(bookFileNamesItsFolders(`${shelf}/第12章 红岸之一.mp3`, 'audiobook')).toBe(true)
-    expect(bookFileNamesItsFolders('Audiobooks/James Clear/Atomic Habits (2016)/Atomic Habits.mp3', 'audiobook')).toBe(
-      true,
-    )
-    expect(
-      bookFileNamesItsFolders(
-        'Audiobooks/Walter Isaacson/Steve Jobs (2011)/Walter Isaacson - Steve Jobs (Audiobook, Unabridged).mp3',
-        'audiobook',
-      ),
-    ).toBe(true)
-
-    expect(bookFileNamesItsFolders('Ebooks/刘慈欣/三体/三體.epub', 'ebook')).toBe(true)
-    const ebooks = 'Ebooks/余华/活着 (2012)'
-    expect(bookFileNamesItsFolders(`${ebooks}/Dungeon Crawler Carl by Matt Dinniman.epub`, 'ebook')).toBe(false)
-    expect(bookFileNamesItsFolders(`${ebooks}/活着.epub`, 'ebook')).toBe(true)
-    expect(
-      bookFileNamesItsFolders(
-        'Ebooks/James Clear/Atomic Habits (2016)/Atomic Habits_ An Easy and Proven Way to Build Good Habits.epub',
-        'ebook',
-      ),
-    ).toBe(true)
+  it('requires a chapter marker or an unqualified part number [spec: books/file-names-the-book]', () => {
+    for (const name of [
+      'Disc 01 of 11.mp3',
+      '第12章 红岸之一.mp3',
+      '第十二章 红岸之一.mp3',
+      '01.mp3',
+      '01 - Chapter 1.mp3',
+      'Chapter 02.mp3',
+      '01 [9780441013593].mp3',
+    ]) {
+      expect(isBookChapter(name)).toBe(true)
+    }
+    for (const name of [
+      'Austen, Jane -- Emma -- Disc 01 of 13.mp3',
+      '1984.m4b',
+      '01 - Emma.mp3',
+      '01 - Chapter 2.mp3',
+      'Chapter 1 -- Other Author -- Emma.mp3',
+      '01 - Another Author -- Emma.mp3',
+      'Atomic Habits.mp3',
+      'Disc 01 - Emma.mp3',
+    ]) {
+      expect(isBookChapter(name)).toBe(false)
+    }
   })
 
   it('reads the order and chapter name of an audio part', () => {
