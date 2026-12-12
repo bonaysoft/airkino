@@ -693,9 +693,9 @@ describe('storage scans', () => {
       filed: true,
     },
     {
-      outcome: 'keeps a Chinese album unidentified when the catalog omits the folder spelling',
+      outcome: 'files a Chinese album whose folder spelling differs only by the Chinese writing',
       aliases: [],
-      filed: false,
+      filed: true,
     },
   ])('$outcome [spec: library/scan-music-and-books]', async ({ aliases, filed }) => {
     const path = 'Music/五月天/后青春期的诗 (2008)/01 突然好想你.flac'
