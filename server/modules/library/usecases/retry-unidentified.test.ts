@@ -162,6 +162,26 @@ describe('retrying unidentified files', () => {
     })
   })
 
+  it('reparses numeric titles on retry and leaves a biography unmatched [spec: library/retry-unidentified]', async () => {
+    const paths = ['Audiobooks/George Orwell - 1984.m4b', 'Audiobooks/George Orwell - 1985.m4b']
+    const { deps, byKey } = await depsWith(
+      paths.map((path) => file(path, { collectionType: 'books', objectKey: path, path })),
+      testMediaKinds.book.library.locate,
+    )
+    const read = async (_kind: string, _path: string, params: URLSearchParams) => {
+      const items =
+        params.get('q') === '1984 George Orwell'
+          ? [bookWork({ title: '1984', authors: [{ id: null, name: 'George Orwell' }], firstPublishYear: 1949 })]
+          : [bookWork({ work: 'OL2W', title: 'George Orwell' })]
+      return { items, pagination: { page: 1, pageSize: 10, total: items.length, totalPages: 1 } }
+    }
+    Object.assign(deps, { scannedFiles, composedBooks: { read } })
+    deps.libraryCatalog.knows = async () => true
+    expect(await retryUnidentifiedFiles(deps, SECRET, () => NOW)).toEqual({ filed: 1, stillFailing: 0 })
+    expect([...byKey.keys()]).toEqual([paths[1]])
+    expect(byKey.get(paths[1]!)).toMatchObject({ reason: 'no_match' })
+  })
+
   it('repairs books on each storage using its own shelf [spec: library/retry-unidentified]', async () => {
     const files = ['Dune.m4b', 'Foundation.m4b', '01.mp3', '02.mp3', '03.mp3'].map((name, index) =>
       file(name, {

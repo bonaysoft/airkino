@@ -3,6 +3,7 @@ import type { StorageScanFileCandidate, StorageScanFileGuess } from '@shared/typ
 import type { BookSearchItem, CatalogName, MusicAlbumSearchItem } from '@shared/types/metadata'
 import { type CandidateName, type RankedCandidate, rankAlbumCandidates, rankBookCandidates } from '@tftt/airfin-core'
 import { MAX_SCAN_CANDIDATES, titleReason } from '../domain/scan-match'
+import type { ScanGuess } from '../ports'
 
 export function rankScanAlbums(
   guess: StorageScanFileGuess,
@@ -30,12 +31,9 @@ export function rankScanAlbums(
     })
 }
 
-export function rankScanBooks(
-  guess: StorageScanFileGuess,
-  results: readonly BookSearchItem[],
-): StorageScanFileCandidate[] {
+export function rankScanBooks(guess: ScanGuess, results: readonly BookSearchItem[]): StorageScanFileCandidate[] {
   const books = new Map(results.map((book) => [book.mediaKey, book]))
-  const sources = results.map((book) => ({
+  const sources = Array.from(books.values(), (book) => ({
     id: book.mediaKey,
     title: book.title,
     names: candidateNames(book.names, book.aliases),
@@ -52,14 +50,14 @@ export function rankScanBooks(
 }
 
 function scanRank(
-  guess: StorageScanFileGuess,
+  guess: ScanGuess,
   { matchedName, creditMatched, yearMatched }: RankedCandidate,
   index: number,
 ): Pick<StorageScanFileCandidate, 'reason' | 'best'> {
-  const creditAccepted = !guess.creator || creditMatched
+  const confirmed = creditMatched || (!guess.creator && (!guess.yearMayBeTitle || yearMatched))
   return {
-    reason: creditAccepted ? titleReason(Boolean(matchedName), creditMatched, yearMatched) : 'search',
-    best: index === 0 && Boolean(matchedName) && creditAccepted,
+    reason: confirmed ? titleReason(Boolean(matchedName), creditMatched, yearMatched) : 'search',
+    best: index === 0 && Boolean(matchedName) && confirmed,
   }
 }
 

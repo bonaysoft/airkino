@@ -843,6 +843,32 @@ describe('storage scans', () => {
     expect(scanFiles.rows.size).toBe(0)
   })
 
+  it('files a numeric title by its author even when searching the author alone finds a biography [spec: library/scan-music-and-books]', async () => {
+    const { deps, scanFiles } = await depsWith([{ files: [file('Books/George Orwell - 1984.epub')], cursor: null }])
+    const read = vi.fn(async (_kind: string, _path: string, params: URLSearchParams) => {
+      const items =
+        params.get('q') === '1984 George Orwell'
+          ? [
+              bookWork({
+                work: 'OL2W',
+                title: '1984',
+                authors: [{ id: null, name: 'George Orwell' }],
+                firstPublishYear: 1949,
+              }),
+            ]
+          : [bookWork({ work: 'OL1W', title: 'George Orwell' })]
+      return { items, pagination: { page: 1, pageSize: 10, total: items.length, totalPages: 1 } }
+    })
+    Object.assign(deps, { scannedFiles: realScannedFiles, mediaKinds: testMediaKinds, composedBooks: { read } })
+    deps.libraryCatalog.knows = async () => true
+    const scan = await createStorageScan(deps, { storageId: 'storage-1', requestedByUserId: 'admin-1' })
+    await processStorageScan(deps, scan.id)
+    expect(vi.mocked(deps.libraryCatalog.file).mock.calls.map(([placement]) => placement.items[0]?.key)).toMatchObject([
+      { type: 'Book', externalId: 'OL2W' },
+    ])
+    expect(scanFiles.rows.size).toBe(0)
+  })
+
   it('looks up separate books on a custom shelf and shares only chapter lookups [spec: library/scan-music-and-books]', async () => {
     const paths = ['Dune.m4b', 'Foundation.m4b', 'Dune/01.mp3', 'Dune/02.mp3', 'Unknown.m4b']
     const { deps, scanFiles } = await depsWith([
