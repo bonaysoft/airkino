@@ -99,6 +99,7 @@ type PieceWaiter = (result: StreamPieceWaitResult) => void
 export class DownloaderHub {
   private readonly waiters = new Map<string, Set<PieceWaiter>>()
   private readonly nodes = new Map<string, string | null>()
+  private readonly taskEvents = new Map<string, Promise<void>>()
 
   constructor(
     private readonly ctx: DurableObjectState,
@@ -298,7 +299,16 @@ export class DownloaderHub {
       return
     }
 
-    await this.applyTaskEvent(ws, attachment, parsed)
+    const { downloadId } = parsed
+    const previous = this.taskEvents.get(downloadId)
+    const apply = () => this.applyTaskEvent(ws, attachment, parsed)
+    const pending = previous ? previous.then(apply, apply) : apply()
+    this.taskEvents.set(downloadId, pending)
+    try {
+      await pending
+    } finally {
+      if (this.taskEvents.get(downloadId) === pending) this.taskEvents.delete(downloadId)
+    }
   }
 
   async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
