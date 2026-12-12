@@ -146,6 +146,16 @@ describe('book index', () => {
     expect(downloadBookFormat('media:ebook')).toBe('ebook')
     expect(downloadBookFormat(null)).toBe('ebook')
     const expected = { kind: 'book', title: 'The Three-Body Problem', author: 'Liu Cixin', year: 2008 }
+    getBook.mockResolvedValueOnce({
+      ...bookDetails(),
+      names: [{ value: '三體', primary: false }],
+      authorRefs: [{ id: 'OL1A', name: 'Liu Cixin', names: [{ value: '刘慈欣' }] }],
+    })
+    expect(await book.acquisition.archiveSubject(deps, download(null))).toMatchObject({
+      ...expected,
+      titles: expect.arrayContaining(['The Three-Body Problem', '三體']),
+      creators: expect.arrayContaining(['Liu Cixin', '刘慈欣']),
+    })
     expect(await book.acquisition.archiveSubject(deps, download(null))).toMatchObject({ ...expected, format: 'ebook' })
     expect(await book.acquisition.archiveSubject(deps, download('media:audiobook'))).toMatchObject({
       ...expected,

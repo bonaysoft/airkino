@@ -302,6 +302,8 @@ describe('music library', { timeout: 30_000 }, () => {
         'Radiohead - OK Computer [FLAC]/02 - Paranoid Android.flac',
         'Radiohead - OK Computer [FLAC]/03 - Exit Music (For a Film).flac',
         'Radiohead - OK Computer [FLAC]/cover.jpg',
+        'Radiohead - OK Computer [FLAC]/01. Nine Inch Nails - Intro.flac',
+        'Radiohead - OK Computer [FLAC]/02 - Paranoid Android (Karaoke Version).flac',
       ],
       musicbrainzRequests,
     )
@@ -310,7 +312,7 @@ describe('music library', { timeout: 30_000 }, () => {
       'library/Music/Radiohead/OK Computer (1997)/02 - Paranoid Android.flac',
       'library/Music/Radiohead/OK Computer (1997)/03 - Exit Music (For a Film).flac',
     ])
-    expect(album.archiveLookups).toEqual([])
+    expect(new Set(album.archiveLookups)).toEqual(new Set([`/api/music/albums/${RELEASE_GROUP}`]))
 
     const done = await read<{ status: string }>(album.member.cookie, `/api/requests/${album.requestId}`)
     expect(done.status).toBe('completed')
@@ -430,7 +432,7 @@ describe('music library', { timeout: 30_000 }, () => {
   it('files a Netease song once it is matched to MusicBrainz, on its MusicBrainz track', async () => {
     stubUpstreams()
     const instance = await configureInstance()
-    const archived = await archiveAlbum(instance, ['Radiohead/OK Computer (1997)/07 偏执狂安卓.flac'])
+    const archived = await archiveAlbum(instance, ['Radiohead/OK Computer (1997)/02 - Paranoid Android.flac'])
     const songKey = `netease:track:${crypto.randomUUID()}`
     await env.DB.prepare(
       `UPDATE downloads SET resource_kind = 'music_track', resource_key = ?, spec_json = json_set(spec_json, '$.category', 'media:music') WHERE id = ?`,

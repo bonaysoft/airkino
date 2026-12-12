@@ -245,23 +245,28 @@ describe('book library', { timeout: 30_000 }, () => {
       title: 'Liu Cixin - The Three-Body Problem (2014) EPUB PDF',
       hash: '4444444444444444444444444444444444444444',
       files: [
-        'Three-Body/The Three-Body Problem.epub',
-        'Three-Body/The Three-Body Problem.pdf',
-        'Three-Body/cover.jpg',
+        'Liu Cixin/The Three-Body Problem.epub',
+        'Liu Cixin/The Three-Body Problem.pdf',
+        'Liu Cixin/cover.jpg',
+        'Liu Cixin/Dungeon Crawler Carl by Matt Dinniman.epub',
       ],
     })
     expect(ebook.objectKeys).toEqual([
-      'library/Ebooks/Liu Cixin/The Three-Body Problem (2008)/The Three-Body Problem.epub',
-      'library/Ebooks/Liu Cixin/The Three-Body Problem (2008)/The Three-Body Problem.pdf',
+      'library/Ebooks/Liu Cixin/The Three-Body Problem - Liu Cixin (2008).epub',
+      'library/Ebooks/Liu Cixin/The Three-Body Problem - Liu Cixin (2008).pdf',
     ])
     const audiobook = await archiveBook(instance, reader, 'audiobook', {
       title: 'Liu Cixin - The Three-Body Problem [Audiobook MP3]',
       hash: '5555555555555555555555555555555555555555',
-      files: ['TBP/02 - Three Body.mp3', 'TBP/01 - The Madness Years.mp3', 'TBP/book.epub'],
+      files: [
+        'Liu Cixin/The Three-Body Problem/Chapter 02.mp3',
+        'Liu Cixin/The Three-Body Problem/Chapter 01.mp3',
+        'TBP/book.epub',
+      ],
     })
     expect(audiobook.objectKeys).toEqual([
-      'library/Audiobooks/Liu Cixin/The Three-Body Problem (2008)/01 - The Madness Years.mp3',
-      'library/Audiobooks/Liu Cixin/The Three-Body Problem (2008)/02 - Three Body.mp3',
+      'library/Audiobooks/Liu Cixin/The Three-Body Problem (2008)/Chapter 01.mp3',
+      'library/Audiobooks/Liu Cixin/The Three-Body Problem (2008)/Chapter 02.mp3',
     ])
     for (const id of [ebook.requestId, audiobook.requestId]) {
       expect((await read<{ status: string }>(reader.cookie, `/api/requests/${id}`)).status).toBe('completed')
@@ -284,8 +289,8 @@ describe('book library', { timeout: 30_000 }, () => {
     expect(details.files.map((file) => [file.format, file.fileFormat, file.title])).toEqual([
       ['ebook', 'epub', 'The Three-Body Problem'],
       ['ebook', 'pdf', 'The Three-Body Problem'],
-      ['audiobook', 'mp3', 'The Madness Years'],
-      ['audiobook', 'mp3', 'Three Body'],
+      ['audiobook', 'mp3', 'Chapter 01'],
+      ['audiobook', 'mp3', 'Chapter 02'],
     ])
     const [epub, , part1, part2] = details.files
 
@@ -351,7 +356,7 @@ describe('book library', { timeout: 30_000 }, () => {
     await archiveBook(instance, reader, 'ebook', {
       title: 'Liu Cixin - The Three-Body Problem (2014) EPUB',
       hash: '6666666666666666666666666666666666666666',
-      files: ['Three-Body/The Three-Body Problem.epub'],
+      files: ['Liu Cixin/The Three-Body Problem.epub'],
     })
     const details = await read<LibraryBookDetails>(
       reader.cookie,
@@ -452,7 +457,7 @@ describe('book library', { timeout: 30_000 }, () => {
       { title: '王兴 - 身体与命运 EPUB', hash: '7777777777777777777777777777777777777777', files: ['身体与命运.epub'] },
       LACKING_KEY,
     )
-    expect(ebook.objectKeys).toEqual(['library/Ebooks/王兴/身体与命运 (2025)/身体与命运.epub'])
+    expect(ebook.objectKeys).toEqual(['library/Ebooks/王兴/身体与命运 - 王兴 (2025).epub'])
     const books = await read<{ items: LibraryBook[] }>(reader.cookie, '/api/book-library/books')
     expect(books.items).toContainEqual(
       expect.objectContaining({ mediaKey: LACKING_KEY, title: '身体与命运', formats: ['ebook'] }),
@@ -484,7 +489,7 @@ describe('book library', { timeout: 30_000 }, () => {
     const instance = await configureInstance()
     const reader = await signIn('book-backfill', 'user')
     const ebook = await archiveBook(instance, reader, 'ebook', {
-      title: 'The Three-Body Problem EPUB',
+      title: 'The Three-Body Problem by Liu Cixin EPUB',
       hash: '6666666666666666666666666666666666666666',
       files: ['The Three-Body Problem.epub'],
     })
