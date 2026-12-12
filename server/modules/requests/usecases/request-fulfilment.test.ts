@@ -784,6 +784,22 @@ describe('books got whole [spec: books/get-whole]', () => {
   const DUNE = 'openlibrary:work:OL893415W'
   const arrived = (at: number) => ({ id: 'download-0', status: 'completed', completedAt: new Date(at).toISOString() })
 
+  it.each([
+    'Frank Herbert - Dune & Dune Messiah [EPUB]',
+    'Frank Herbert - Dune, Dune Messiah [EPUB]',
+    'Frank Herbert - Dune Trilogy EPUB',
+    'Frank Herbert - Dune Messiah EPUB',
+    'Frank Herbert - Children of Dune [M4B]',
+    'Brian Herbert - Dune [EPUB]',
+    'Dune [EPUB]',
+  ])('waits when the only result is %s [spec: requests/release-names-the-work]', async (title) => {
+    const { deps, put, record } = createDeps({ releases: { 'Dune Frank Herbert': [release(title)] } })
+    await put(requestRecord({ mediaKey: DUNE }))
+    expect(await fulfilRequest(deps, env, 'request-1')).toEqual({ kind: 'waiting', message: 'no-release' })
+    expect(await record('request-1')).toMatchObject({ nextSearchAt: NOW + DAY })
+    expect(startStreamingDownload).not.toHaveBeenCalled()
+  })
+
   it('skips a rejected manifest across mirrors but retries a transient failure', async () => {
     const rejected = 'a'.repeat(40)
     const retryable = 'b'.repeat(40)

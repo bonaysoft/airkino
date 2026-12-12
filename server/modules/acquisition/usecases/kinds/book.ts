@@ -49,6 +49,7 @@ export function createBookAcquisitionKind(library: BookLibraryKind): Acquisition
           ...book.aliases,
           ...(book.names ?? []).map(({ value }) => value),
         ]),
+        creators: uniqueStrings([...book.authors, ...creditNames(book.authorRefs ?? [])]),
         year: book.firstPublishYear ? String(book.firstPublishYear) : null,
         imdbId: null,
         tmdbId: null,

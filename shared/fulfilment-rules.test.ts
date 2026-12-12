@@ -282,6 +282,44 @@ describe('fulfilment rules [spec: indexing/rules-pick]', () => {
     ).toBe(true)
   })
 
+  it.each([
+    'Live',
+    'Remix',
+    'Acoustic',
+    'Remixes',
+  ])('requires a request for the %s performance [spec: requests/release-not-another-version]', (version) => {
+    const subject = { titles: ['OK Computer'], creators: ['Radiohead'], year: '1997', imdbId: null, tmdbId: null }
+    const candidate = release(`Radiohead - OK Computer (${version}) [FLAC]`)
+    const music = { kind: 'music' as const, subject }
+    expect(judgeRelease(DEFAULT_FULFILMENT_RULES, music, candidate).reason).toBe('wrong-version')
+    const wanted = { ...music, subject: { ...subject, titles: [`OK Computer (${version})`] } }
+    expect(judgeRelease(DEFAULT_FULFILMENT_RULES, wanted, candidate).accepted).toBe(true)
+  })
+
+  it('checks every performance marker, including one following a requested version', () => {
+    const subject = { titles: ['Alive (Acoustic)'], creators: ['Artist'], year: null, imdbId: null, tmdbId: null }
+    const music = { kind: 'music' as const, subject }
+    expect(judgeRelease(DEFAULT_FULFILMENT_RULES, music, release('Artist - Alive (Acoustic Live) FLAC')).reason).toBe(
+      'wrong-version',
+    )
+  })
+
+  it('recognizes translated credits and keeps a numeric book title distinct from a release year', () => {
+    const book = {
+      kind: 'book' as const,
+      subject: {
+        titles: ['1984', 'Nineteen Eighty-Four'],
+        creators: ['George Orwell', '乔治·奥威尔'],
+        year: '1949',
+        imdbId: null,
+        tmdbId: null,
+      },
+    }
+    for (const title of ['[EPUB] 乔治·奥威尔 - 1984', 'Nineteen Eighty-Four by George Orwell (1949) [EPUB]']) {
+      expect(judgeRelease(DEFAULT_FULFILMENT_RULES, book, release(title)).accepted).toBe(true)
+    }
+  })
+
   it('lists one choice per torrent, best first', () => {
     const a = release('Film.1080p.WEB-DL.H.264', { seeders: 10, infoHash: 'a'.repeat(40) })
     const same = release('Film.1080p.WEB-DL.H.264 (mirror)', { seeders: 20, infoHash: 'a'.repeat(40) })
