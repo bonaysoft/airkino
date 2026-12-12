@@ -88,7 +88,8 @@ Feature: Library
     Then an album is filed when the catalog has one of that title by that artist, whether the two are written in simplified or traditional Chinese, and each track takes its place on it
     And the scan accepts the names the catalog supplies for a work and its creators, including aliases
     And a book is filed by its ISBN or by its title and author in either order
-    And standalone audiobooks on one shelf are identified separately while chapters in a book folder stay together
+    And the scan identifies "George Orwell/1984.m4b" and "George Orwell/Animal Farm.m4b" as separate books by George Orwell
+    And chapters such as "Dune/01.mp3" and "Dune/02.mp3" stay together
     And a file its names do not settle is kept unidentified with the title and artist or author they give
 
   @library/retry-unidentified @unit
@@ -97,13 +98,14 @@ Feature: Library
     When the library's background repair runs
     Then the file is identified and filed, and it leaves the unidentified files
     And one the catalog still cannot answer for stays there, to be tried at a later repair
+    And repairing one standalone audiobook does not file another book in the same author folder
 
   @library/match-folder @unit
   Scenario: Matching one track of an album matches its folder
     Given a scan left the tracks of an album, or the parts of an audiobook, unidentified
     When the administrator matches one of them to an album or a book
     Then the other unidentified tracks or chapters of that work join it in the library
-    And matching a standalone audiobook leaves other books on the shelf untouched
+    And matching a standalone audiobook leaves other books untouched, even on the same shelf or in the same author folder
 
   @library/match-unidentified @api
   Scenario: Matching an unidentified file files it in the library
