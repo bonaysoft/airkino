@@ -4,8 +4,8 @@ import type { IndexerMediaKind } from '@shared/types/acquisition'
 import type { BookFormat } from '@shared/types/library'
 import type { MediaSearchItem } from '@shared/types/metadata'
 import type { StorageDirectories } from '@shared/types/storage'
-import type { ArchiveSubject } from '../../domain/archive-layout'
 import type { DownloadRecord, IndexerSearchInput } from '../../ports'
+import type { ArchiveSubject } from '../named-archive'
 
 export type AcquisitionKindDeps = LibraryKindDeps & { itemCards: ItemCardsRepo }
 

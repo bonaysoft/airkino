@@ -47,6 +47,7 @@ const contentTypes: Record<FileClass, Record<string, string>> = {
     wav: 'audio/wav',
     aac: 'audio/aac',
     ogg: 'audio/ogg',
+    oga: 'audio/ogg',
     opus: 'audio/opus',
     alac: 'audio/mp4',
     ape: 'audio/x-ape',
@@ -85,16 +86,9 @@ export function planArchive(
   directories?: StorageDirectories | null,
 ): ArchivePlacement[] {
   const resolvedDirs = resolveStorageDirectories(directories)
-  const accept: FileClass[] = subject.kind === 'files' ? subject.accept : ['video']
-  const kept = files
-    .map((file) => ({ file, path: normalizePath(file.path) }))
-    .filter(({ path }) => path !== null && !isJunk(path))
-    .flatMap(({ file, path }) => {
-      const contentType = contentTypeOf(path as string, accept)
-      return contentType ? [{ ...file, path: path as string, contentType }] : []
-    })
-    .sort((a, b) => orderOf(a, b, subject))
-
+  const kept = archiveCandidates(files, subject.kind === 'files' ? subject.accept : ['video']).sort((a, b) =>
+    orderOf(a, b, subject),
+  )
   const root = sharedRoot(kept.map((file) => file.path))
   const placements = kept.map((file) => {
     const path = placePath(file.path.slice(root.length), subject, resolvedDirs)
@@ -107,7 +101,24 @@ export function planArchive(
       fileIdx: file.fileIdx,
     }
   })
+  if (subject.kind === 'files') {
+    const shelves = [resolvedDirs.music, resolvedDirs.ebook, resolvedDirs.audiobook].map(
+      (dir) => `${dir.toLowerCase()}/`,
+    )
+    return withUniquePaths(
+      placements.filter((file) => !shelves.some((shelf) => file.path.toLowerCase().startsWith(shelf))),
+    )
+  }
   return withUniquePaths(placements)
+}
+
+export function archiveCandidates(files: DownloadedFile[], accept: FileClass[]) {
+  return files.flatMap((file) => {
+    const path = normalizePath(file.path)
+    if (!path || isJunk(path)) return []
+    const contentType = contentTypeOf(path, accept)
+    return contentType ? [{ ...file, path, contentType }] : []
+  })
 }
 
 function placePath(sourcePath: string, subject: ArchiveSubject, directories: ResolvedStorageDirectories): string {
@@ -193,7 +204,7 @@ function contentTypeOf(path: string, accept: FileClass[]): string | null {
   const extension = extensionOf(path)
   for (const fileClass of accept) {
     const contentType = contentTypes[fileClass][extension]
-    if (contentType) return contentType
+    if (typeof contentType === 'string') return contentType
   }
   return null
 }
@@ -208,7 +219,7 @@ function titleWithYear(title: string, year: number | null): string {
   return year ? `${name} (${year})` : name
 }
 
-function segment(value: string): string {
+export function segment(value: string): string {
   return [...value]
     .filter((character) => character.charCodeAt(0) >= 32)
     .join('')
@@ -217,16 +228,16 @@ function segment(value: string): string {
     .replace(/^[\s.]+|[\s.]+$/g, '')
 }
 
-function extensionOf(path: string): string {
+export function extensionOf(path: string): string {
   const name = baseName(path)
   const dot = name.lastIndexOf('.')
   return dot > 0 ? name.slice(dot + 1).toLowerCase() : ''
 }
 
-function baseName(path: string): string {
+export function baseName(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1)
 }
 
-function pad(value: number): string {
+export function pad(value: number): string {
   return String(value).padStart(2, '0')
 }

@@ -74,15 +74,27 @@ describe('planArchive', () => {
       [file('Album/02 - Two.flac'), file('Album/01 - One.flac'), file('Album/cover.jpg')],
       {
         kind: 'files',
-        folder: 'Music/Artist/Album',
+        folder: 'Downloads/Artist/Album',
         accept: ['audio'],
       },
     )
 
     expect(placements.map((placement) => placement.path)).toEqual([
-      'Music/Artist/Album/01 - One.flac',
-      'Music/Artist/Album/02 - Two.flac',
+      'Downloads/Artist/Album/01 - One.flac',
+      'Downloads/Artist/Album/02 - Two.flac',
     ])
+  })
+
+  it('keeps unverified generic files out of default and configured media shelves', () => {
+    for (const folder of ['music/Artist', 'BOOKS/Audio/Author', 'Ebooks/Author']) {
+      expect(
+        planArchive(
+          [file('stray.flac'), file('stray.epub')],
+          { kind: 'files', folder, accept: ['audio', 'book'] },
+          { audiobook: 'Books/Audio' },
+        ),
+      ).toEqual([])
+    }
   })
 
   it('ignores a path that climbs out of the download', () => {

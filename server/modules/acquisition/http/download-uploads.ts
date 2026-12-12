@@ -13,6 +13,7 @@ import {
   createDownloadUploadPartGrants,
   downloadUploadEtag,
   getDownloadUpload,
+  NoMatchingFilesError,
   submitDownloadManifest,
 } from '../usecases/download-uploads'
 import type { AcquisitionEnv } from './env'
@@ -290,6 +291,9 @@ export async function authenticateUploadToken(c: Context<AcquisitionEnv>) {
 export function mapUploadError(c: Context<AcquisitionEnv>, error: unknown) {
   if (error instanceof UploadTokenScopeMismatchError) {
     return problem(c, 403, 'forbidden', error.message)
+  }
+  if (error instanceof NoMatchingFilesError) {
+    return problem(c, 409, 'no-matching-files', error.message)
   }
   if (error instanceof IdempotencyConflictError) {
     return problem(c, 422, 'idempotency-conflict', error.message)
