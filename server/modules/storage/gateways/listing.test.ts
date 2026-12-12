@@ -516,8 +516,9 @@ describe('OneDrive listing and links', () => {
   it('lists the drive tree by path, following next links', async () => {
     const { fetchMock, calls } = fakeFetch(token, nextPage, graph)
     expect(await listAll(createOneDriveStorageGateway(fetchMock), config, '')).toEqual([
-      { key: 'A.mkv', name: 'A.mkv', sizeBytes: 5 },
+      { objectId: 'i1', key: 'A.mkv', name: 'A.mkv', sizeBytes: 5 },
       {
+        objectId: 'i2',
         key: 'B.mkv',
         name: 'B.mkv',
         sizeBytes: 6,
@@ -531,6 +532,7 @@ describe('OneDrive listing and links', () => {
         },
       },
       {
+        objectId: 'i4',
         key: 'C.mkv',
         name: 'C.mkv',
         sizeBytes: 7,
@@ -543,7 +545,7 @@ describe('OneDrive listing and links', () => {
           audioChannels: null,
         },
       },
-      { key: 'Shows/S01E01.mkv', name: 'S01E01.mkv', sizeBytes: 0 },
+      { objectId: 'i3', key: 'Shows/S01E01.mkv', name: 'S01E01.mkv', sizeBytes: 0 },
     ])
     expect(calls.filter(({ url }) => url.pathname.endsWith('/token'))).toHaveLength(1)
     expect(calls[0].init?.signal).toBeInstanceOf(AbortSignal)

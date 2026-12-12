@@ -1008,6 +1008,83 @@ describe('built-in Jellyfin server', () => {
     expect((await apiFetch('/api/storage-usage', { cookie: member.cookie })).status).toBe(403)
   })
 
+  it('scans OneDrive from a scoped delta link and rebuilds after expiry [spec: library/scan-changes]', async () => {
+    const origin = 'https://graph.scan.test'
+    const graph = `${origin}/v1.0/me/drive`
+    const link = (token: string) => `${graph}/root/delta?token=${token}`
+    let lists = 0
+    let version = '1'
+    let expired = false
+    const tokens: string[] = []
+    const movie = () => ({
+      id: 'file',
+      name: 'Inception (2010).mkv',
+      size: 4000,
+      file: {},
+      eTag: version,
+      parentReference: { driveId: 'drive', id: 'movies' },
+    })
+    const original = globalThis.fetch
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init)
+      const url = new URL(request.url)
+      if (url.hostname === 'api.themoviedb.org') return tmdb(url)
+      if (url.origin !== origin) return original(input, init)
+      if (url.pathname === '/token') return Response.json({ access_token: 'access' })
+      if (url.pathname.endsWith('/me/drive')) return Response.json({ id: 'drive' })
+      if (url.pathname.endsWith('/root:/media'))
+        return Response.json({ id: 'base', folder: {}, parentReference: { driveId: 'drive' } })
+      if (url.pathname.endsWith('/root/delta')) {
+        const token = url.searchParams.get('token')!
+        tokens.push(token)
+        if (token === 'latest') return Response.json({ value: [], '@odata.deltaLink': link('first-private') })
+        if (expired) return new Response(null, { status: 410 })
+        return Response.json({
+          value: version === '1' ? [] : [movie(), { ...movie(), id: 'else', parentReference: { id: 'outside' } }],
+          '@odata.deltaLink': link(`private-${version}`),
+        })
+      }
+      if (url.pathname.endsWith('/children')) {
+        lists++
+        return Response.json({
+          value: url.pathname.endsWith('/media:/children') ? [{ id: 'movies', name: 'Movies', folder: {} }] : [movie()],
+        })
+      }
+      return new Response(null, { status: 404 })
+    })
+    const { admin } = await configureInstance()
+    const response = await apiFetch('/api/storages', {
+      method: 'POST',
+      cookie: admin.cookie,
+      body: JSON.stringify({
+        name: 'Drive',
+        kind: 'onedrive',
+        endpoint: origin,
+        bucket: 'me/drive',
+        prefix: 'media',
+        credentials: { clientId: 'client', refreshToken: 'refresh', tokenEndpoint: `${origin}/token` },
+      }),
+    })
+    expect(response.status).toBe(201)
+    const { scanStorage } = storageScans({ admin, storage: (await response.json()) as { id: string } })
+    expect(await scanStorage()).toMatchObject({
+      lastError: null,
+      status: 'completed',
+      strategy: 'listing',
+      addedCount: 1,
+    })
+    const second = await scanStorage()
+    expect(second).toMatchObject({ strategy: 'changes', skippedCount: 1, processedCount: 1 })
+    expect(JSON.stringify(second)).not.toContain('private')
+    version = '2'
+    expect(await scanStorage()).toMatchObject({ strategy: 'changes', updatedCount: 1, processedCount: 1 })
+    expect(lists).toBe(2)
+    expired = true
+    expect(await scanStorage()).toMatchObject({ status: 'completed', strategy: 'listing', skippedCount: 1 })
+    expect(lists).toBe(4)
+    expect(tokens).toEqual(['latest', 'first-private', 'private-1', 'private-2', 'latest'])
+  })
+
   it('plays a Google Drive file through the Worker, answering a range request with 206', async () => {
     let version = '1'
     let listings = 0

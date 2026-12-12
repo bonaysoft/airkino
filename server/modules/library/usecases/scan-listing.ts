@@ -75,7 +75,12 @@ export async function scanListing(
   state: ListingState,
 ): Promise<ScanListing> {
   const { storageId, scanId, scope, root, full } = input
-  const list = () => gateway.listFiles(config, { path: root, cursor: state.cursor })
+  const list = () =>
+    gateway.listFiles(config, {
+      path: root,
+      cursor: state.cursor,
+      ...(state.checkpoint && { checkpoint: state.checkpoint }),
+    })
   if (!index || !gateway.startChanges || !gateway.readChanges) return { page: await list(), reconcile: true }
   if (!full && !state.cursor) {
     const snapshot = await index.read(storageId, scope, { after: state.delta?.after ?? '', limit: 501 })
