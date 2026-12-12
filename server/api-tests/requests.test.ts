@@ -148,7 +148,7 @@ function upstream() {
         unfoundFiles -= 1
         return new Response('unavailable', { status: 503 })
       }
-      const items = name && stored.has(name) ? [{ id: 'object-1', name, size: 1_000 }] : []
+      const items = name && stored.has(name) ? [{ id: 'object-1', name, size: 1_000, dirtype: 0 }] : []
       return json({ items, nextPageToken: null })
     }
     if (url.origin === 'https://zpan.test' && url.pathname === '/api/objects' && request.method === 'POST') {
