@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:test'
+import { env, runInDurableObject } from 'cloudflare:test'
 import { app } from '@server/app'
 import { createDeps } from '@server/composition'
 import { cancelLongPausedDownloads, startStreamingDownload } from '@server/modules/acquisition'
@@ -642,8 +642,18 @@ describe('routing, pause and resume', () => {
     await expect.poll(async () => (await readDownload(instance, download.id)).status).toBe('running')
 
     expect((await setSuspension(instance, download.id, 'PUT')).status).toBe(201)
-    session.ws.send(JSON.stringify({ type: 'task.paused', downloadId: download.id }))
+    await runInDurableObject(env.DOWNLOADER_HUB.getByName(own.id), async (hub, state) => {
+      const [socket] = state.getWebSockets()
+      const progress = { type: 'task.progress', downloadId: download.id, downloadedBytes: 14, downloadBps: 2 }
+      await Promise.all([
+        hub.webSocketMessage(socket, JSON.stringify(progress)),
+        hub.webSocketMessage(socket, JSON.stringify({ type: 'task.paused', downloadId: download.id })),
+      ])
+    })
     await expect.poll(async () => (await readDownload(instance, download.id)).status).toBe('paused')
+    expect(await readDownload(instance, download.id)).toMatchObject({
+      progress: { downloadedBytes: 14, downloadBps: 0 },
+    })
     const deps = createDeps(env)
     expect(env.settings.pauseLimitMinutes).toBe(30)
     await cancelLongPausedDownloads(deps, env, Date.now() + 29 * 60_000)
