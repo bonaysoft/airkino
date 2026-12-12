@@ -1,12 +1,13 @@
 import type { createDb } from '@server/db/client'
 import { inboxMessages } from '@server/db/schema'
-import { and, count, desc, eq, gte, isNull, lt, lte, sql } from 'drizzle-orm'
+import { and, count, desc, eq, gte, isNull, lt, notInArray, sql } from 'drizzle-orm'
 import type { NotificationPayload } from '../domain/notifications'
 import type { InboxMessageRecord, InboxRepo } from '../ports'
 
 type Db = ReturnType<typeof createDb>
 type Row = typeof inboxMessages.$inferSelect
 
+const newestFirst = [desc(inboxMessages.createdAt), desc(inboxMessages.id)]
 const live = isNull(inboxMessages.deletedAt)
 
 function toRecord(row: Row): InboxMessageRecord {
@@ -56,7 +57,7 @@ export function createInboxRepo(db: Db): InboxRepo {
             gte(inboxMessages.createdAt, since),
           ),
         )
-        .orderBy(desc(inboxMessages.id))
+        .orderBy(...newestFirst)
         .limit(1)
       return row ? toRecord(row) : null
     },
@@ -73,7 +74,7 @@ export function createInboxRepo(db: Db): InboxRepo {
         .select()
         .from(inboxMessages)
         .where(and(eq(inboxMessages.userId, userId), live))
-        .orderBy(desc(inboxMessages.id))
+        .orderBy(...newestFirst)
         .limit(window.limit)
         .offset(window.offset)
       return rows.map(toRecord)
@@ -125,16 +126,14 @@ export function createInboxRepo(db: Db): InboxRepo {
         .groupBy(inboxMessages.userId)
         .having(sql`count(*) > ${keep}`)
       for (const { userId } of crowded) {
-        const [first] = await db
+        const owner = eq(inboxMessages.userId, userId)
+        const newest = db
           .select({ id: inboxMessages.id })
           .from(inboxMessages)
-          .where(eq(inboxMessages.userId, userId))
-          .orderBy(desc(inboxMessages.id))
-          .limit(1)
-          .offset(keep)
-        if (first) {
-          await db.delete(inboxMessages).where(and(eq(inboxMessages.userId, userId), lte(inboxMessages.id, first.id)))
-        }
+          .where(owner)
+          .orderBy(...newestFirst)
+          .limit(keep)
+        await db.delete(inboxMessages).where(and(owner, notInArray(inboxMessages.id, newest)))
       }
     },
   }
