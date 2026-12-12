@@ -56,7 +56,8 @@ Feature: Users and approval policy
   Scenario: An invited person sets their own password from the link that was mailed
     Given an administrator of an instance that sends mail
     When the administrator adds someone by email invite
-    Then the member waits for that person, and the mail carries one link that opens the page to set a password
+    Then the invitation counts against the member limit before the person joins
+    And the mail carries one link that opens the page to set a password
     And they enter Airtrove signed in after setting it, without the administrator ever knowing it
 
   @users/invite-once @api

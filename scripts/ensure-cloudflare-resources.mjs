@@ -1,4 +1,3 @@
-// [rule: app/deploy-creates-missing-resources]
 import { spawnSync } from 'node:child_process'
 import { experimental_readRawConfig } from 'wrangler'
 

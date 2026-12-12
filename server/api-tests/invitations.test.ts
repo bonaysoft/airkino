@@ -129,6 +129,11 @@ describe('inviting a member by email', () => {
       invitation: { id: invitation.id, expiresAt: invitation.expiresAt },
     })
 
+    const edition = await request('/api/edition', { cookie, env: testEnv })
+    expect(await edition.json()).toMatchObject({
+      usage: expect.arrayContaining([expect.objectContaining({ limit: 'members', used: 2 })]),
+    })
+
     const opened = await request(`/auth/invitations/${token}`, { env: testEnv })
     expect(opened.status).toBe(200)
     expect(await opened.json()).toEqual({

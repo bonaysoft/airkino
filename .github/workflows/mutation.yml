@@ -118,4 +118,4 @@ jobs:
       - name: Tests that check nothing or add nothing, and surviving mutants
         run: uvx --from "git+https://github.com/saltbo/bstack@${BSTACK_COMMIT}#subdirectory=lint" bstack-lint --all --rule testing/test-checks-nothing --rule testing/test-adds-nothing --rule testing/mutant-survives
         env:
-          BSTACK_COMMIT: b713a28c921b830f80b9d09c2e780ccc56348a84
+          BSTACK_COMMIT: 8b8cd811b05aaa435c2787f3c65952d0033c35cd

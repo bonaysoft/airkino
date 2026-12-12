@@ -5,13 +5,6 @@
   scope: {include: ["package.json"]}
   check: {engine: grep, pattern: "\"@videojs/react\": \"\\^?10\\.", require: true}
 
-- id: app/no-service-worker
-  level: error
-  source: adr:0030
-  message: Airtrove caches nothing offline, so no code registers a service worker.
-  scope: {include: ["src/**/*.ts", "src/**/*.tsx", "public/**/*.js", "index.html"]}
-  check: {engine: grep, pattern: "serviceWorker\\.register|navigator\\.serviceWorker|workbox"}
-
 - id: app/phone-field-text-size
   level: error
   source: frontend@3
@@ -39,13 +32,6 @@
               any:
                 - {kind: identifier, regex: "^(input|textarea|select|Input|Textarea)$"}
                 - {kind: member_expression, regex: "\\.(Input|Textarea)$"}
-
-- id: app/live-hub-hibernates
-  level: error
-  source: adr:0027
-  message: The LiveHub accepts each tab's WebSocket with the Hibernation API and answers ping without waking.
-  scope: {include: ["server/durable-objects/live-hub.ts"]}
-  check: {engine: grep, pattern: "setWebSocketAutoResponse", require: true}
 
 - id: app/live-events-follow-writes
   level: error

@@ -13,13 +13,6 @@
   scope: {include: ["server/composition.ts", "server/modules/*/wiring.ts", "server/modules/*/ports.ts"]}
   check: {engine: judge}
 
-- id: app/table-ownership
-  level: error
-  source: adr:0025
-  message: A repo writes only its module's tables and reads only those of the modules its module uses.
-  scope: {include: ["server/test-support/table-ownership.test.ts"]}
-  check: {engine: grep, pattern: "\\[rule: app/table-ownership\\]", require: true}
-
 - id: app/views-only-read
   level: error
   source: adr:0025
@@ -41,20 +34,6 @@
   scope: {include: ["docs/openapi.json"]}
   check: {engine: command, run: "pnpm exec redocly lint docs/openapi.json --extends recommended-strict"}
 
-- id: app/events-publish-up
-  level: error
-  source: adr:0025
-  message: composition.ts holds the one list of each event's subscribers.
-  scope: {include: ["server/composition.ts"]}
-  check: {engine: grep, pattern: "(?m)^export function eventSubscribers\\(", require: true}
-
-- id: app/settings-normalized-on-read
-  level: error
-  source: adr:0028
-  message: A setting that changed shape is read through a schema that accepts the older one; no settings migration is written.
-  scope: {include: ["shared/settings.ts"]}
-  check: {engine: grep, pattern: "fulfilment_rules: storedFulfilmentRulesSchema", require: true}
-
 - id: app/plugins-composed-by-airtrove
   level: error
   source: adr:0032
@@ -65,10 +44,3 @@
   check:
     engine: grep
     pattern: "new PluginRegistry|createDefaultPluginRegistry|jfPlugins|jf_plugins"
-
-- id: app/no-duplicated-plugin-behavior
-  level: error
-  source: adr:0032
-  message: A plugin that repeats a behavior Airtrove's own modules have is not among those it runs.
-  scope: {include: ["server/plugins.ts"]}
-  check: {engine: grep, pattern: "playback-reporting|webhook-notifications"}

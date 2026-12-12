@@ -37,17 +37,3 @@
   check:
     engine: command
     run: "node -e \"const s=Object.keys(require('./docs/openapi.json').components.securitySchemes).sort().join(',');if(s!=='accountSession,nodeDpop,uploadBearer'){console.error('securitySchemes: '+s);process.exit(1)}\""
-
-- id: app/invitation-creates-the-member
-  level: error
-  source: adr:0031
-  message: An invitation creates the member first, with a password nobody is told, so the member counts against the limit before joining.
-  scope: {include: ["server/modules/identity/usecases/invitations.ts"]}
-  check: {engine: grep, pattern: "password: randomToken\\(\\)", require: true}
-
-- id: app/invitation-links-are-spent
-  level: error
-  source: adr:0031
-  message: An invitation link is stored only as the hash of its token, and the link is spent when its password is set.
-  scope: {include: ["server/modules/identity/usecases/invitations.ts"]}
-  check: {engine: grep, pattern: "tokenHash: await hashSecret\\(token\\)[\\s\\S]*invitationsRepo.accept\\(", require: true}

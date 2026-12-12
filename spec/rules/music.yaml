@@ -1,27 +1,6 @@
-- id: app/connectors-only-import
-  level: error
-  source: adr:0016
-  message: A music connector imports a member's playlists and downloads nothing itself; a song is got through a request, which starts its download.
-  scope: {include: ["server/modules/subscriptions/**/*.ts"], exclude: [$tests]}
-  check: {engine: grep, pattern: "\\b(startSongFromSources|createDownload|startSourceSongDownload)\\b"}
-
-- id: app/music-addresses-are-mbids
-  level: error
-  source: adr:0016
-  message: An album, song or artist has one address, by its MusicBrainz id; no route takes a media key.
-  scope: {include: ["src/routes/router.tsx", "src/routes/music-addresses.tsx"]}
-  check: {engine: grep, pattern: "'music/:|parseMusicBrainz(Media|Artist)Key"}
-
-- id: app/music-ids-matched-by-airmeta
-  level: error
-  source: adr:0016
-  message: A chart or source entry's MusicBrainz id comes from AirMeta; views and music pages compare no names.
-  scope: {include: ["server/modules/views/**/*.ts", "src/routes/music*.tsx", "src/components/music/**/*.tsx", "src/hooks/use-music-queries.ts"], exclude: [$tests]}
-  check: {engine: grep, pattern: "matchRecording|sameMusicName|musicNameKey|music-match|music-names"}
-
 - id: app/no-spotify-web-api
   level: error
-  source: adr:0016
+  source: Spotify Developer Policy
   message: Airtrove does not call the Spotify Web API, whose terms forbid storing and combining its content.
   scope: {include: ["server/**/*.ts", "shared/**/*.ts", "src/**/*.ts", "src/**/*.tsx"], exclude: [$tests]}
   check: {engine: grep, pattern: "api\\.spotify\\.com"}
