@@ -14,7 +14,7 @@ The schema had 71 tables of its own beside the `jf_` tables of `@tftt/airfin-cor
 
 ## Decision
 
-1. **Every work the instance has a reason to know is one item, a row of `jf_media_items`**, for every kind. It carries its own card and its outside ids; the library is the items that have files in `jf_media_files`, written by one indexing path. A member's state on an item is its `jf_user_playback` row, a playlist is a `jf_custom_lists` list, and everything else refers to an item by `item_id`. [rule: app/one-catalog-of-items]
+1. **Every work the instance has a reason to know is one item, a row of `jf_media_items`**, for every kind. It carries its own card and its outside ids; the library is the items that have files in `jf_media_files`, written by one indexing path. A member's state on an item is its `jf_user_playback` row, a playlist is a `jf_custom_lists` list, and everything else refers to an item by `item_id`.
 2. **Each mechanism has one table.** Settings are keys of `site_settings` and `user_settings`, queued or leased runs are rows of `jobs`, and short claims are rows of `leases`. [rule: app/one-table-per-mechanism]
 3. **A media kind is one strategy, with one face in each module that needs it.** Video, music and book each implement the library's, acquisition's and requests' kind, `composition.ts` assembles the three faces, and use cases ask the kind. [rule: app/media-kinds-are-strategies]
 

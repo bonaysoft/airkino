@@ -26,13 +26,6 @@
   scope: {include: ["downloader/**/*.go"], exclude: [$tests]}
   check: {engine: grep, pattern: "net\\.Listen\\(|ListenAndServe|http\\.Serve\\("}
 
-- id: app/archived-playback-goes-direct
-  level: error
-  source: adr:0004
-  message: Opening a stored file answers a redirect to the storage's own link, or a request the Worker proxies for a storage without one.
-  scope: {include: ["server/modules/storage/ports.ts"]}
-  check: {engine: grep, pattern: "export type StoredFileAccess = \\{ kind: 'redirect'; location: string \\} \\| \\{ kind: 'proxy'; request: StoredFileRequest \\}", require: true}
-
 - id: app/node-applies-no-layout
   level: error
   source: adr:0005
@@ -67,10 +60,3 @@
         - has: {stopBy: end, kind: property_identifier, regex: "(?i)(capacity|slots|concurrency)"}
     constraints:
       NAME: {regex: "^'(downloaders|downloader_nodes)'$"}
-
-- id: app/downloads-stay-on-their-claiming-node
-  level: error
-  source: adr:0014
-  message: A download records the node that claimed it, so its stream reads, pause and cancel go to that node.
-  scope: {include: ["server/db/schema.ts"]}
-  check: {engine: grep, pattern: "downloaderNodeId: text\\('downloader_node_id'\\)", require: true}

@@ -13,7 +13,7 @@ The first runs once and its correctness is shown on the data it ran over; a row 
 
 ## Decision
 
-1. **A setting that changes shape is normalized while it is read.** The setting's schema in `shared/settings.ts` parses both the current and the older shape and returns the current one; the request schema that writes it accepts only the current one. No migration is written for a settings shape. [rule: app/settings-normalized-on-read]
+1. **A setting that changes shape is normalized while it is read.** The setting's schema in `shared/settings.ts` parses both the current and the older shape and returns the current one; the request schema that writes it accepts only the current one. No migration is written for a settings shape.
 
 ## Consequences
 

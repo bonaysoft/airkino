@@ -14,9 +14,9 @@ Every page spends a self-hosted owner's Workers and D1 allowance, and every read
 
 ## Decision
 
-1. **A page renders from one to three API calls composed on the server.** A list never requests details per item; a page whose parts arrive at different speeds splits by latency, never by item. [rule: app/pages-compose-on-the-server]
+1. **The server composes each collection in a batch.** A list never requests details per item; a page whose parts arrive at different speeds splits by latency, never by item. [rule: app/pages-compose-on-the-server]
 2. **A view reads AirMeta synchronously only for what the instance has never read**, in one capped batch; anything beyond the cap, and anything stale, goes to background work. [rule: app/views-read-airmeta-in-one-batch]
-3. **Background refreshes are bounded.** A failure is kept with a retry time, one refresher runs at a time under a D1 lease, and each run has a cap. [rule: app/refreshers-are-bounded]
+3. **Background refreshes are bounded.** A failure is kept with a retry time, one refresher runs at a time under a D1 lease, and each run has a cap.
 
 ## Consequences
 

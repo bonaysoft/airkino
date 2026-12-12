@@ -12,7 +12,7 @@ import {
 const STORED = 'a-secret-d1-kept-0123456789abcdef'
 
 describe('decideInstanceSecret', () => {
-  it('keeps a secret the Worker already has [rule: app/the-instance-secret-is-a-worker-secret]', () => {
+  it('keeps a secret the Worker already has', () => {
     assert.deepEqual(decideInstanceSecret({ stored: STORED, secretNames: ['CRYPTO_SECRET'], workerExists: true }), {
       action: 'keep',
     })

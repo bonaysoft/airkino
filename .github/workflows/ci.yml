@@ -55,7 +55,7 @@ jobs:
       - name: bstack-lint
         run: uvx --from "git+https://github.com/saltbo/bstack@${BSTACK_COMMIT}#subdirectory=lint" bstack-lint --base "$COVERAGE_DIFF_BASE"
         env:
-          BSTACK_COMMIT: b713a28c921b830f80b9d09c2e780ccc56348a84
+          BSTACK_COMMIT: 8b8cd811b05aaa435c2787f3c65952d0033c35cd
 
       - name: Lint
         run: pnpm lint
@@ -429,7 +429,7 @@ jobs:
           echo "lines=$ranges" >> "$GITHUB_OUTPUT"
           echo "units=$(MUTATE_LINES="$ranges" node stryker.config.mjs)" >> "$GITHUB_OUTPUT"
         env:
-          BSTACK_COMMIT: b713a28c921b830f80b9d09c2e780ccc56348a84
+          BSTACK_COMMIT: 8b8cd811b05aaa435c2787f3c65952d0033c35cd
 
   # One shard per unit the change touches, so a change across many modules runs them side by side.
   mutation-ts:
@@ -561,7 +561,7 @@ jobs:
       - name: Cases within their layer's time, and no surviving mutant on a changed line
         run: uvx --from "git+https://github.com/saltbo/bstack@${BSTACK_COMMIT}#subdirectory=lint" bstack-lint --base "$COVERAGE_DIFF_BASE" --rule testing/case-within-its-time --rule testing/mutant-survives
         env:
-          BSTACK_COMMIT: b713a28c921b830f80b9d09c2e780ccc56348a84
+          BSTACK_COMMIT: 8b8cd811b05aaa435c2787f3c65952d0033c35cd
 
   budget:
     needs: [static, typecheck, coverage, test, inventory, downloader, e2e, mutation-scope, mutation-ts, mutation-go, reports]
