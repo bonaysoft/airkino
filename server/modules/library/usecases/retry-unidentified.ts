@@ -6,6 +6,12 @@ import type { ScanMemo } from './kinds/kind'
 
 const RETRY_BATCH = 24
 
+interface StorageScanContext {
+  root: string
+  directories?: StorageDirectories
+  memo: ScanMemo
+}
+
 export interface UnidentifiedRetry {
   filed: number
   stillFailing: number
@@ -26,8 +32,7 @@ export async function retryUnidentifiedFiles(
   const failed = items.filter((file) => file.reason === 'failed')
   if (failed.length === 0) return { filed: 0, stillFailing: 0 }
 
-  const memo: ScanMemo = new Map()
-  const folders = new Map<string, { root: string; directories?: StorageDirectories }>()
+  const folders = new Map<string, StorageScanContext>()
   let filed = 0
   let stillFailing = 0
   for (const file of failed) {
@@ -40,10 +45,8 @@ export async function retryUnidentifiedFiles(
           from: 'scan',
           collectionType: file.collectionType,
           path: file.objectKey,
-          root: where.root,
-          directories: where.directories,
+          ...where,
           media: file.media,
-          memo,
         },
         {
           storageId: file.storageId,
@@ -77,12 +80,16 @@ async function folderOfStorage(
   deps: StorageScanDeps,
   credentialsSecret: string,
   storageId: string,
-  known: Map<string, { root: string; directories?: StorageDirectories }>,
-): Promise<{ root: string; directories?: StorageDirectories }> {
+  known: Map<string, StorageScanContext>,
+): Promise<StorageScanContext> {
   const found = known.get(storageId)
   if (found) return found
   const { config } = await resolveStorageConfig(deps, credentialsSecret, storageId)
-  const where = { root: config.prefix?.replace(/^\/+|\/+$/gu, '') ?? '', directories: config.options.directories }
+  const where = {
+    root: config.prefix?.replace(/^\/+|\/+$/gu, '') ?? '',
+    directories: config.options.directories,
+    memo: new Map(),
+  }
   known.set(storageId, where)
   return where
 }

@@ -1,12 +1,9 @@
+import { normalizeMatchName } from '@tftt/airfin-core'
+
 const BRACKETED = /\s*[([（【][^)\]）】]*[)\]）】]/gu
 
 export function musicNameKey(name: string): string {
-  return name
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(BRACKETED, '')
-    .replaceAll('&', 'and')
-    .replace(/[^\p{L}\p{N}]+/gu, '')
+  return normalizeMatchName(name.normalize('NFKC').replace(BRACKETED, '').replaceAll('&', 'and'))
 }
 
 export function sameMusicName(a: string | null | undefined, b: string | null | undefined): boolean {

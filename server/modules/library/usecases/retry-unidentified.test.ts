@@ -1,9 +1,11 @@
 import { MetadataBusyError } from '@server/kernel/errors'
 import { encryptConnectorPayload } from '@server/modules/platform/domain/connector-credentials'
 import type { StorageRecord } from '@server/modules/storage'
+import { bookWork } from '@server/test-support/composed-books'
 import { testMediaKinds } from '@server/test-support/media-kinds'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { StorageScanFileRecord, UnidentifiedFilesRepo } from '../ports'
+import { scannedFiles } from '../repos/scanned-files'
 import type { StorageScanDeps } from './files'
 import type { LibraryKind } from './kinds/kind'
 import { retryUnidentifiedFiles } from './retry-unidentified'
@@ -158,6 +160,46 @@ describe('retrying unidentified files', () => {
       error: null,
       updatedAt: NOW,
     })
+  })
+
+  it('repairs books on each storage using its own shelf [spec: library/retry-unidentified]', async () => {
+    const files = ['Dune.m4b', 'Foundation.m4b', '01.mp3', '02.mp3', '03.mp3'].map((name, index) =>
+      file(name, {
+        collectionType: 'books',
+        storageId: index < 2 ? 'storage-1' : index < 4 ? 'storage-2' : 'storage-3',
+        objectKey: `vault/Spoken/${name}`,
+        path: `vault/Spoken/${name}`,
+      }),
+    )
+    const { deps, byKey } = await depsWith(files, testMediaKinds.book.library.locate)
+    const storage = await deps.storagesRepo!.getEnabled('storage-1')
+    deps.storagesRepo!.getEnabled = async (id) => ({
+      ...storage!,
+      id,
+      prefix: id === 'storage-3' ? null : '/vault/',
+      options: { ...storage!.options, directories: { audiobook: id === 'storage-1' ? 'Spoken' : 'Audio' } },
+    })
+    const read = vi.fn(async (_kind: string, _path: string, params: URLSearchParams) => {
+      const [title, name] = params.get('q')!.split(' ')
+      const work = name ? 'OL4W' : title === 'Dune' ? 'OL1W' : title === 'Foundation' ? 'OL2W' : 'OL3W'
+      return {
+        items: [bookWork({ title, work, authors: name ? [{ id: null, name }] : [] })],
+        pagination: { page: 1, pageSize: 10, total: 1, totalPages: 1 },
+      }
+    })
+    Object.assign(deps, { scannedFiles, composedBooks: { read } })
+    deps.libraryCatalog.knows = async () => true
+    expect(await retryUnidentifiedFiles(deps, SECRET)).toEqual({ filed: 5, stillFailing: 0 })
+    expect(byKey.size).toBe(0)
+    expect(read.mock.calls.map(([, , params]) => params.get('q'))).toEqual([
+      'Dune',
+      'Foundation',
+      'Spoken',
+      'Spoken vault',
+    ])
+    expect(vi.mocked(deps.libraryCatalog.file).mock.calls.map(([placement]) => placement.items[0]?.key)).toMatchObject(
+      ['OL1W', 'OL2W', 'OL3W', 'OL3W', 'OL4W'].map((externalId) => ({ type: 'AudioBook', externalId })),
+    )
   })
 
   it('tries the files it waited longest on first', async () => {

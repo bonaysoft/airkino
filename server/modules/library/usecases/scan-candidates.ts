@@ -9,8 +9,8 @@ import {
   resolveSourceTarget,
 } from '@server/modules/metadata'
 import type { StorageScanCollectionType, StorageScanFileCandidate, StorageScanFileGuess } from '@shared/types/library'
-import { readIsbn } from '@tftt/airfin-core'
-import { scannedBookFormat } from '../domain/book-file'
+import type { StorageDirectories } from '@shared/types/storage'
+import { audiobookGroupKey, readIsbn } from '@tftt/airfin-core'
 import { folderOf } from '../domain/scan-path'
 import type { LibraryKindDeps, ScanMemo } from './kinds/kind'
 import { rankScanAlbums, rankScanBooks } from './named-scan-candidates'
@@ -22,6 +22,8 @@ export interface ScannedFile {
   collectionType: StorageScanCollectionType
   path: string
   guess: StorageScanFileGuess
+  root?: string
+  directories?: StorageDirectories | null
 }
 
 export function scanCandidates(
@@ -68,14 +70,20 @@ export async function prefetchCandidates(
   }
 }
 
-export function sharesFolder(file: Pick<ScannedFile, 'collectionType' | 'path'>): boolean {
-  return (
-    file.collectionType === 'music' || (file.collectionType === 'books' && scannedBookFormat(file.path) === 'audiobook')
-  )
+export function scanGroupKey({
+  collectionType,
+  path,
+  root = '',
+  directories,
+}: Omit<ScannedFile, 'guess'>): string | null {
+  if (collectionType === 'music') return `music:${folderOf(path)}/`
+  if (collectionType !== 'books') return null
+  const folder = audiobookGroupKey(path, root, directories)
+  return folder === null ? null : JSON.stringify([folder, readIsbn(path)])
 }
 
-function candidatesKey(file: Pick<ScannedFile, 'collectionType' | 'path'>): string {
-  return `${file.collectionType}:${sharesFolder(file) ? `${folderOf(file.path)}/` : file.path}`
+function candidatesKey(file: ScannedFile): string {
+  return scanGroupKey(file) ?? `${file.collectionType}:${file.path}`
 }
 
 function albumFolders(files: readonly ScannedFile[], memo: ScanMemo): { key: string; file: ScannedFile }[] {
@@ -138,7 +146,14 @@ async function bookCandidates(
     if (book && !book.degraded) {
       const { mediaKey, title, authors, languages, firstPublishYear, coverUrl, isbnCandidates, aliases } = book
       const found = { mediaKey, title, authors, languages, firstPublishYear, coverUrl, isbnCandidates, aliases }
-      return [{ kind: 'book', book: { ...found, editionKeys: [] }, reason: 'isbn', best: true }]
+      return [
+        {
+          kind: 'book',
+          book: { ...found, names: book.names, authorRefs: book.authorRefs, editionKeys: [] },
+          reason: 'isbn',
+          best: true,
+        },
+      ]
     }
   }
   if (!guess.title.trim()) return []

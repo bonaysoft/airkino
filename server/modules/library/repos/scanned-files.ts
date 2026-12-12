@@ -39,8 +39,9 @@ export const scannedFiles: ScannedFiles = {
   },
 }
 
-function scannedGuess({ title, creator, year, season, episode }: Guess) {
+function scannedGuess({ title, creator, creatorExplicit, year, season, episode }: Guess) {
   return {
+    ...(creatorExplicit ? { creatorExplicit } : {}),
     title,
     creator: creator ?? null,
     year: year ?? null,

@@ -16,6 +16,11 @@ profile supplies the canonical identifier and primes the shared upstream cache.
 Airtrove then reads the discography, similar artists, and popular tracks in
 parallel. Language affects the profile only.
 
+AirMeta supplies trusted names for works and their creators. Airfin core parses
+scan paths, identifies chapter folders, compares names across scripts and ranks
+candidates. Airtrove passes the names to core, keeps display credits separate
+from matching evidence and decides which files to add to the library.
+
 ## Consequences
 
 Media keys retain their source identifiers because libraries and lists already

@@ -38,7 +38,12 @@ export function createBookAcquisitionKind(library: BookLibraryKind): Acquisition
       const book = await library.read(deps, work.mediaKey)
       const query = [book.title, book.authors[0]].filter(Boolean).join(' ')
       const subject: ReleaseSubject = {
-        titles: uniqueStrings([book.title, book.originalTitle, ...book.aliases]),
+        titles: uniqueStrings([
+          book.title,
+          book.originalTitle,
+          ...book.aliases,
+          ...(book.names ?? []).map(({ value }) => value),
+        ]),
         year: book.firstPublishYear ? String(book.firstPublishYear) : null,
         imdbId: null,
         tmdbId: null,

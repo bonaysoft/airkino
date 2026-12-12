@@ -1,5 +1,6 @@
+import { creditNames } from '@server/modules/metadata'
 import type { StorageScanFileCandidate, StorageScanFileGuess } from '@shared/types/library'
-import type { BookSearchItem, MusicAlbumName, MusicAlbumSearchItem } from '@shared/types/metadata'
+import type { BookSearchItem, CatalogName, MusicAlbumSearchItem } from '@shared/types/metadata'
 import { type CandidateName, type RankedCandidate, rankAlbumCandidates, rankBookCandidates } from '@tftt/airfin-core'
 import { MAX_SCAN_CANDIDATES, titleReason } from '../domain/scan-match'
 
@@ -11,10 +12,10 @@ export function rankScanAlbums(
   const sources = results.map((album) => ({
     id: album.releaseGroupMbid,
     title: album.title,
-    names: albumNames(album.title, album.names ?? []),
+    names: candidateNames(album.names),
     releaseYear: album.releaseYear ? Number(album.releaseYear) : null,
     artist: album.artist,
-    artists: album.artists.map(({ name }) => name),
+    artists: creditNames(album.artists),
   }))
   return rankAlbumCandidates(guess, sources)
     .slice(0, MAX_SCAN_CANDIDATES)
@@ -34,16 +35,13 @@ export function rankScanBooks(
   results: readonly BookSearchItem[],
 ): StorageScanFileCandidate[] {
   const books = new Map(results.map((book) => [book.mediaKey, book]))
-  const sources = results.map((book) => {
-    const [originalTitle] = book.aliases
-    return {
-      id: book.mediaKey,
-      title: originalTitle ?? book.title,
-      localizedTitle: originalTitle ? book.title : null,
-      firstPublishYear: book.firstPublishYear,
-      authors: book.authors,
-    }
-  })
+  const sources = results.map((book) => ({
+    id: book.mediaKey,
+    title: book.title,
+    names: candidateNames(book.names, book.aliases),
+    firstPublishYear: book.firstPublishYear,
+    authors: [...new Set([...book.authors, ...creditNames(book.authorRefs ?? [])])],
+  }))
   return rankBookCandidates(guess, sources)
     .slice(0, MAX_SCAN_CANDIDATES)
     .map((ranked, index) => ({
@@ -65,16 +63,13 @@ function scanRank(
   }
 }
 
-function albumNames(title: string, writings: readonly MusicAlbumName[]): CandidateName[] {
-  const names = new Map<string, CandidateName>()
-  const primaryTitle = title.trim()
-  for (const { value, primary, locale } of writings) {
+function candidateNames(writings: readonly CatalogName[] = [], aliases: readonly string[] = []): CandidateName[] {
+  const names = writings.flatMap(({ value, locale, primary }) => {
     const text = value.trim()
-    if (!text || text === primaryTitle) continue
-    const previous = names.get(text)
-    if (!previous || (primary && !previous.primary)) {
-      names.set(text, { value: text, locale: locale ?? undefined, primary: primary ?? undefined })
-    }
-  }
-  return [...names.values()]
+    return text ? [{ value: text, locale: locale ?? undefined, primary: primary ?? undefined }] : []
+  })
+  return [
+    ...names,
+    ...aliases.filter((value) => !names.some((name) => name.value === value)).map((value) => ({ value })),
+  ]
 }

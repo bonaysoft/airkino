@@ -1,5 +1,5 @@
 import type {
-  MusicAlbumName,
+  CatalogName,
   MusicAlbumSearchItem,
   MusicArtistSearchItem,
   MusicSongSearchItem,
@@ -27,9 +27,9 @@ interface Artwork {
 interface Album extends Artwork {
   releaseGroup: string
   title: string
-  names?: MusicAlbumName[]
+  names?: CatalogName[]
   artist: string
-  artists: { mbid: string; name: string }[]
+  artists: { mbid: string | null; name: string; names?: CatalogName[] }[]
   firstReleaseDate: string | null
   primaryType: string | null
   secondaryTypes: string[]
@@ -70,7 +70,7 @@ function mapAlbum(item: Album): MusicAlbumSearchItem {
     title: item.title,
     names: item.names,
     artist: item.artist || null,
-    artists: item.artists.map(({ mbid, name }) => ({ id: mbid, name, joinPhrase: '' })),
+    artists: item.artists.map(({ mbid, name, names }) => ({ id: mbid, name, names, joinPhrase: '' })),
     firstReleaseDate: item.firstReleaseDate,
     releaseDate: item.firstReleaseDate,
     releaseYear: item.firstReleaseDate?.slice(0, 4) ?? null,

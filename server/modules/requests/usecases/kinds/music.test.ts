@@ -269,9 +269,10 @@ describe('music kind', () => {
   it('searches for an album by its artist and title, and names the items its keys hold', async () => {
     const { deps } = fakeDeps(async () =>
       album({
+        names: [{ value: 'OK 電腦' }],
         aliases: [{ name: 'OK 电脑', locale: 'zh', primary: true, type: null }],
         artists: [
-          { id: ARTIST, name: 'Radiohead', joinPhrase: '' },
+          { id: ARTIST, name: 'Radiohead', names: [{ value: '电台司令' }], joinPhrase: '' },
           { id: null, name: 'Thom Yorke', joinPhrase: ' & ' },
         ],
       }),
@@ -283,8 +284,8 @@ describe('music kind', () => {
       target: {
         kind: 'music',
         subject: {
-          titles: ['OK Computer', 'OK 电脑'],
-          creators: ['Radiohead', 'Thom Yorke'],
+          titles: ['OK Computer', 'OK 電腦', 'OK 电脑'],
+          creators: ['Radiohead', '电台司令', 'Thom Yorke'],
           year: '1997',
           imdbId: null,
           tmdbId: null,

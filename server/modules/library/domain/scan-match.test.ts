@@ -1,9 +1,9 @@
+import { normalizeTitle } from '@shared/media-names'
 import type { StorageScanFileCandidate } from '@shared/types/library'
 import type { MediaSearchItem } from '@shared/types/metadata'
 import { rankCandidates } from '@tftt/airfin-core'
 import { describe, expect, it, vi } from 'vitest'
 import { rankScanCandidates } from '../usecases/video-scan-candidates'
-import { normalizeTitle } from './scan-match'
 
 vi.mock(import('@tftt/airfin-core'), { spy: true })
 
@@ -95,9 +95,9 @@ describe('rankScanCandidates', () => {
     expect(normalizeTitle('千与千寻')).toBe('千与千寻')
   })
 
-  it('preserves the script of a title', () => {
-    expect(normalizeTitle('心太软')).not.toBe(normalizeTitle('心太軟'))
-    expect(normalizeTitle('任贤齐')).not.toBe(normalizeTitle('任賢齊'))
+  it('compares downloaded book names in either Chinese writing', () => {
+    expect(normalizeTitle('心太软')).toBe(normalizeTitle('心太軟'))
+    expect(normalizeTitle('任贤齐')).toBe(normalizeTitle('任賢齊'))
   })
 })
 

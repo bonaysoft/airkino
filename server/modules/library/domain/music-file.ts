@@ -1,3 +1,4 @@
+import { musicNameKey } from '@shared/music-names'
 import { extensionOf, stemOf } from './scan-path'
 
 const AUDIO_EXTENSIONS = new Set(['flac', 'mp3', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'wav', 'alac', 'ape', 'wv', 'dsf'])
@@ -97,13 +98,13 @@ export function placeAudioFile(path: string, tracks: readonly AlbumTrack[]): Mus
   const fileName = path.replaceAll('\\', '/').split('/').at(-1) ?? path
   const position = readTrackPosition(path)
   const title = readTrackTitle(fileName)
-  const wanted = normalize(title)
+  const wanted = musicNameKey(title)
   const discs = new Set(tracks.map((track) => track.discNumber))
   const byTitle = wanted
-    ? (tracks.find((track) => normalize(track.title) === wanted) ??
+    ? (tracks.find((track) => musicNameKey(track.title) === wanted) ??
       (wanted.length >= 4
         ? tracks.find((track) => {
-            const name = normalize(track.title)
+            const name = musicNameKey(track.title)
             return name.length >= 4 && (wanted.includes(name) || name.includes(wanted))
           })
         : undefined))
@@ -140,17 +141,9 @@ export function placeAudioFile(path: string, tracks: readonly AlbumTrack[]): Mus
   }
 }
 
-function normalize(value: string): string {
-  return value
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
-    .replace(/[\p{P}\p{S}\s]+/gu, '')
-}
-
 const POSITION_ONLY = /^(?:track)?\d{1,4}$/u
 
 function namesATrack(title: string): boolean {
-  const name = normalize(title)
+  const name = musicNameKey(title)
   return name.length > 0 && !POSITION_ONLY.test(name)
 }

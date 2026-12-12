@@ -1,7 +1,12 @@
 import { MetadataBusyError } from '@server/kernel/errors'
 import { MusicProviderError } from '@server/modules/metadata'
-import { createAirMetaMusicAlbumBatch } from '@server/modules/metadata/gateways/airmeta-music-search'
+import { createAirMetaBooks } from '@server/modules/metadata/gateways/airmeta-books'
+import {
+  createAirMetaMusicAlbumBatch,
+  createAirMetaMusicSearch,
+} from '@server/modules/metadata/gateways/airmeta-music-search'
 import { createMetadataCloud } from '@server/modules/metadata/gateways/metadata-cloud'
+import { bookWork } from '@server/test-support/composed-books'
 import { describe, expect, it, vi } from 'vitest'
 import { folderOf } from '../domain/scan-path'
 import type { LibraryKindDeps, ScanMemo } from './kinds/kind'
@@ -64,6 +69,61 @@ function depsWith({
 const libraryDeps = (deps: ReturnType<typeof depsWith>) => deps as unknown as LibraryKindDeps
 
 describe('scan candidate prefetch [spec: library/scan-music-and-books]', () => {
+  it('matches AirMeta names without changing album or book credits', async () => {
+    const names = (value: string) => [{ value, locale: 'zh', primary: false, source: 'catalog' }]
+    const pagination = { page: 1, pageSize: 10, total: 1, totalPages: 1 }
+    const album = {
+      releaseGroup: 'rg',
+      title: 'Still Fantasy',
+      names: names('依然范特西'),
+      artist: 'Jay Chou',
+      artists: [{ mbid: 'artist', name: 'Jay Chou', names: names('周杰倫') }],
+    }
+    const book = bookWork({
+      title: 'Dune',
+      localizedTitle: '沙丘',
+      names: [...names('Dune'), ...names('沙丘魔堡')],
+      authors: [{ id: 'OL1A', name: 'Frank Herbert', names: names('弗兰克·赫伯特') }],
+    })
+    const deps = {
+      composedMusicSearch: createAirMetaMusicSearch(undefined, async () =>
+        Response.json({ items: [album], pagination }),
+      ),
+      composedBooks: createAirMetaBooks(undefined, async () => Response.json({ items: [book], pagination })),
+    } as unknown as LibraryKindDeps
+    expect(await scanCandidates(deps, musicFile('01.flac', guess('依然范特西', '周杰伦')))).toMatchObject([
+      { best: true, reason: 'title_and_creator', album: { title: 'Still Fantasy', artists: [{ name: 'Jay Chou' }] } },
+    ])
+    expect(
+      await scanCandidates(deps, {
+        collectionType: 'books',
+        path: '沙丘魔堡.epub',
+        guess: guess('沙丘魔堡', '弗兰克·赫伯特'),
+      }),
+    ).toMatchObject([{ best: true, reason: 'title_and_creator', book: { title: '沙丘', authors: ['Frank Herbert'] } }])
+  })
+
+  it('keeps different ISBNs in a chapter folder separate', async () => {
+    const read = vi.fn(async (_kind: string, path: string) =>
+      bookWork({ work: path.endsWith('3593') ? 'OL1W' : 'OL2W' }),
+    )
+    const deps = { composedBooks: { read } } as unknown as LibraryKindDeps
+    const memo: ScanMemo = new Map()
+    for (const [isbn, work] of [
+      ['9780441013593', 'OL1W'],
+      ['9780140328721', 'OL2W'],
+    ]) {
+      const file = {
+        collectionType: 'books' as const,
+        path: `Audiobooks/Parts/01 [${isbn}].mp3`,
+        guess: guess('Parts', null),
+      }
+      expect(await scanCandidates(deps, file, memo)).toMatchObject([
+        { reason: 'isbn', book: { mediaKey: `openlibrary:work:${work}` } },
+      ])
+    }
+  })
+
   it('reads a page’s album folders in one batch, and each folder gets the candidates its own search gives', async () => {
     const answers = (input: { q?: string }) => page(input.q === 'OK Computer' ? [okComputer] : [unknownAlbum])
     const deps = depsWith({

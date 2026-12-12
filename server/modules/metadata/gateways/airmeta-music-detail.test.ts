@@ -21,7 +21,8 @@ describe('AirMeta music detail', () => {
       releaseGroup: canonical,
       title: 'Album',
       artist: 'Artist',
-      artists: [credit],
+      names: [{ value: '专辑' }],
+      artists: [{ ...credit, names: [{ value: '歌手' }] }],
       firstReleaseDate: '2000',
       primaryType: 'Album',
       secondaryTypes: [],
@@ -39,7 +40,8 @@ describe('AirMeta music detail', () => {
     await expect(provider.album(id.toUpperCase())).resolves.toMatchObject({
       mbid: canonical,
       releaseYear: '2000',
-      artists: [{ id }],
+      names: [{ value: '专辑' }],
+      artists: [{ id, name: 'Artist', names: [{ value: '歌手' }] }],
       preferredRelease: { mbid: id, barcode: '1' },
       media: [
         { position: 1, trackCount: 2 },
