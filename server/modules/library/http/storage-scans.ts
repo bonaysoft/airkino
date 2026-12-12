@@ -129,6 +129,7 @@ function registerStorageScanFileRoutes(routes: Hono<StorageScanEnv>) {
 }
 
 function fileRepresentation(record: StorageScanFileRecord): StorageScanFile {
+  if (record.reason !== 'no_match' || record.error !== null) throw new Error('Unexpected file in manual matching.')
   return {
     id: record.id,
     scanId: record.scanId,

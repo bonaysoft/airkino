@@ -128,10 +128,11 @@ Feature: Library
 
   @library/retry-unidentified @unit
   Scenario: A file a scan could not place for want of an answer is tried again on its own
-    Given a file a scan left unidentified because the catalog could not answer for it
+    Given the catalog could not answer during a scan and the scan counted the file as a failure
     When the library's background repair runs
-    Then the file is identified and filed, and it leaves the unidentified files
-    And one the catalog still cannot answer for stays there, to be tried at a later repair
+    Then a confirmed match is filed automatically
+    And a file still waiting for a catalog response stays in the retry queue and out of the manual matching list and its counts
+    And a successful lookup that finds no reliable match puts the file on the manual matching list
     And repairing one standalone audiobook does not file another book in the same author folder
 
   @library/match-folder @unit

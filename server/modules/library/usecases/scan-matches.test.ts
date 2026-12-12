@@ -43,8 +43,8 @@ function fakeDeps(files: StorageScanFileRecord[], search: MediaSearchItem[] = []
     forgetMissing: async () => {},
     record: vi.fn(async () => true),
     get: async (id) => rows.get(id) ?? null,
-    list: vi.fn(async ({ status, limit, offset }) => {
-      const kept = [...rows.values()].filter((file) => file.status === status)
+    list: vi.fn(async ({ status, reason, limit, offset }) => {
+      const kept = [...rows.values()].filter((file) => file.status === status && file.reason === reason)
       return { items: kept.slice(offset, offset + limit), total: kept.length }
     }),
     countByStorage: vi.fn(async () => ({})),
@@ -55,11 +55,12 @@ function fakeDeps(files: StorageScanFileRecord[], search: MediaSearchItem[] = []
           file.storageId === storageId &&
           file.collectionType === collectionType &&
           file.status === 'unidentified' &&
+          file.reason === 'no_match' &&
           file.path.slice(0, file.path.lastIndexOf('/')) === folder,
       ),
     resolve: vi.fn(async (id, patch) => {
       const row = rows.get(id)
-      if (row?.status !== 'unidentified') return false
+      if (row?.status !== 'unidentified' || row.reason !== 'no_match') return false
       rows.set(id, { ...row, status: patch.status, match: patch.match })
       return true
     }),
@@ -114,7 +115,11 @@ const result = (id: number, title: string, year: string): MediaSearchItem => ({
 describe('scan matches', () => {
   it('lists the unidentified files and guesses each from a TMDB search for its title', async () => {
     const { deps, provider } = fakeDeps(
-      [scanFile(), scanFile({ id: 'file-2', status: 'skipped' })],
+      [
+        scanFile(),
+        scanFile({ id: 'file-2', status: 'skipped' }),
+        scanFile({ id: 'file-3', reason: 'failed', error: 'offline' }),
+      ],
       [
         result(1, 'Other', '2023'),
         result(467244, 'The Zone of Interest', '2023'),
@@ -180,6 +185,17 @@ describe('scan matches', () => {
       { type: 'Season', series: { provider: PROVIDERS.tmdbTv, externalId: '95396' }, seasonNumber: 1 },
       episodeKey(95396, 1, 3),
     ])
+  })
+
+  it('rejects stale manual actions while a file is waiting for a retry', async () => {
+    const { deps, catalog, repo } = fakeDeps([scanFile({ reason: 'failed', error: 'offline' })])
+    await expect(scanFileCandidates(deps, 'file-1')).rejects.toBeInstanceOf(ResourceConflictError)
+    await expect(skipScanFile(deps, 'file-1')).rejects.toBeInstanceOf(ResourceConflictError)
+    await expect(matchScanFile(deps, 'file-1', { kind: 'movie', tmdbId: 1 })).rejects.toBeInstanceOf(
+      ResourceConflictError,
+    )
+    expect(catalog.file).not.toHaveBeenCalled()
+    expect(repo.resolve).not.toHaveBeenCalled()
   })
 
   it('skips a file, and refuses a file that is missing or was resolved meanwhile', async () => {

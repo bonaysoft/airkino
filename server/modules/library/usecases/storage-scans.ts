@@ -314,8 +314,19 @@ export async function runStorageScanJob(
         ) {
           await deps.unidentifiedFilesRepo.forget(storageId, file.key, now(), match.id)
         }
-        if (await recordUnidentifiedFile(deps, memo, id, storageId, kind, root, directories, file, unidentified, now()))
-          progress.unidentifiedCount++
+        const recorded = await recordUnidentifiedFile(
+          deps,
+          memo,
+          id,
+          storageId,
+          kind,
+          root,
+          directories,
+          file,
+          unidentified,
+          now(),
+        )
+        if (recorded && unidentified.reason === 'no_match') progress.unidentifiedCount++
       }
       if (job.leaseOwner && now() - lastReport >= 3000) {
         lastReport = now()
