@@ -38,6 +38,54 @@ async function publish() {
   return scanIndex()
 }
 
+describe('unidentified files in D1', () => {
+  it('removes only old pending files absent from every page of the same storage', async () => {
+    await start('previous')
+    await start('current')
+    await start('elsewhere', 'other')
+    const repo = testLibrary().unidentifiedFilesRepo
+    const insert = (id: string, status = 'unidentified', storage = 'drive', created = 1, updated = created) =>
+      env.DB.prepare(`INSERT INTO storage_unidentified_files
+        (id, storage_id, scan_id, object_key, path, name, size_bytes, collection_type, status, reason, guess_title, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, 20, 'music', ?, 'failed', 'Song', ?, ?)`).bind(
+        id,
+        storage,
+        storage === 'drive' ? 'previous' : 'elsewhere',
+        id,
+        id,
+        id,
+        status,
+        created,
+        updated,
+      )
+    await env.DB.batch([
+      insert('missing'),
+      insert('listed'),
+      insert('last'),
+      insert('skipped', 'skipped'),
+      insert('confirmed', 'matched'),
+      insert('other', 'unidentified', 'other'),
+      insert('concurrent', 'unidentified', 'drive', 10),
+      insert('retried', 'unidentified', 'drive', 1, 11),
+    ])
+    await repo.markListed('drive', 'current', [...Array.from({ length: 201 }, (_, i) => String(i)), 'listed'])
+    const matches = await repo.markListed('drive', 'current', ['last', 'confirmed', 'skipped'])
+    expect([...matches.keys()]).toEqual(['confirmed'])
+    await repo.forgetMissing('drive', 'current', 10, 12)
+    await repo.forgetMissing('drive', 'current', 10, 13)
+    expect(await repo.get('missing')).toBeNull()
+    expect(await repo.get('listed')).toMatchObject({ scanId: 'current', updatedAt: 1 })
+    expect(await repo.get('skipped')).toMatchObject({ status: 'skipped' })
+    expect(await repo.get('confirmed')).toMatchObject({ status: 'matched', scanId: 'previous' })
+    expect(await repo.countByStorage('unidentified')).toEqual({ drive: 4, other: 1 })
+    expect(
+      (await repo.list({ storageId: 'drive', status: 'unidentified', limit: 10, offset: 0 })).items
+        .map((row) => row.id)
+        .sort(),
+    ).toEqual(['concurrent', 'last', 'listed', 'retried'])
+  })
+})
+
 describe('storage scan indexes in D1', () => {
   it('reads only a bounded window or the identities touched by the change feed', async () => {
     const index = await publish()

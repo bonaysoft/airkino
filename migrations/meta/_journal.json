@@ -134,6 +134,13 @@
       "when": 1797045543449,
       "tag": "20261212031903_storage_scan_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1797050807880,
+      "tag": "20261212044647_scan_file_revision",
+      "breakpoints": true
     }
   ]
 }

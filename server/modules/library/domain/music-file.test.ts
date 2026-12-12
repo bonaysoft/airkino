@@ -67,6 +67,18 @@ describe('placeAudioFile [spec: music/get/album-filed]', () => {
     expect(placeAudioFile('02 - 心太软.flac', [track, okComputer[1]!])).toMatchObject(track)
   })
 
+  it('uses track credits and catalog spellings while keeping unrelated recordings separate [spec: music/get/track-credits]', () => {
+    const track = { ...okComputer[0]!, title: '刀馬旦', artists: ['李玟'], names: ['Dao Ma Dan'] }
+    expect(placeAudioFile('01-01 李玟, 周杰伦 - 刀马旦.flac', [track])).toMatchObject(track)
+    expect(placeAudioFile('01 Dao Ma Dan.flac', [track])).toMatchObject(track)
+    for (const name of [
+      '01-02 李玟, 周杰伦 - 刀马旦.flac',
+      '01-01 Other, 李玟 - 刀马旦.flac',
+      '01 刀马旦 (Remix).flac',
+    ])
+      expect(placeAudioFile(name, [track])).toBeNull()
+  })
+
   it('matches a file to its track by title, whatever its number', () => {
     expect(placeAudioFile('Music/Radiohead/OK Computer (1997)/09 - Paranoid Android.flac', okComputer)).toEqual({
       discNumber: 1,

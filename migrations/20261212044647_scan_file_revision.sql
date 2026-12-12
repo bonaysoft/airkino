@@ -1,0 +1,1 @@
+ALTER TABLE `storage_unidentified_files` ADD `revision` text;

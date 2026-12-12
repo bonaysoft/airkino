@@ -349,6 +349,7 @@ export interface StorageScanFileRecord {
   objectKey: string
   path: string
   name: string
+  revision: string | null
   sizeBytes: number
   collectionType: StorageScanCollectionType
   status: StorageScanFileStatus
@@ -362,7 +363,11 @@ export interface StorageScanFileRecord {
   updatedAt: number
 }
 
+export type ManualScanMatch = Pick<StorageScanFileRecord, 'id' | 'revision' | 'sizeBytes'>
+
 export interface UnidentifiedFilesRepo {
+  markListed(storageId: string, scanId: string, keys: readonly string[]): Promise<Map<string, ManualScanMatch>>
+  forgetMissing(storageId: string, scanId: string, startedAt: number, now: number): Promise<void>
   record(record: StorageScanFileRecord): Promise<boolean>
   get(id: string): Promise<StorageScanFileRecord | null>
   list(input: {
@@ -379,7 +384,7 @@ export interface UnidentifiedFilesRepo {
     collectionType: StorageScanCollectionType
     folder: string
   }): Promise<StorageScanFileRecord[]>
-  forget(storageId: string, objectKey: string, now: number): Promise<void>
+  forget(storageId: string, objectKey: string, now: number, replacedMatchId?: string): Promise<void>
   resolve(
     id: string,
     patch: { status: 'matched' | 'skipped'; match: StorageScanFileMatch | null; updatedAt: number },

@@ -33,6 +33,13 @@ Feature: Getting music
     And a bare number such as 03.flac or Track 03.mp3 cannot identify a recording on its own
     And the album folder and track number alone never authorize an upload
 
+  @music/get/track-credits @unit
+  Scenario: A song on a shared bill keeps its credited recording
+    Given a track with a known lead artist and a catalog spelling
+    When the file names the lead and a guest at the matching disc and track number
+    Then the library accepts the song under its catalog title
+    And a conflicting lead, position or remix stays unmatched
+
   @music/get/song-requested @unit
   Scenario: A song is got by requesting its MusicBrainz recording
     Given a song on MusicBrainz, found by search, on an album page or in a synced playlist

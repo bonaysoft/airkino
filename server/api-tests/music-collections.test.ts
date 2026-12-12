@@ -245,3 +245,29 @@ function songInput(externalId: string): SongInput {
     album: null,
   }
 }
+
+it('keeps different recordings at the same album position apart across rescans', async () => {
+  const group = crypto.randomUUID()
+  const file = (number: number, title: string, id: string) =>
+    fileObject(
+      {
+        collection: 'music',
+        items: [
+          { key: albumKey(group), card: { title: 'Album' } },
+          {
+            key: albumTrackKey(group, 1, number),
+            indexNumber: number,
+            parentIndexNumber: 1,
+            card: { title },
+            externalIds: [{ provider: PROVIDERS.musicbrainzRecording, externalId: id }],
+          },
+        ],
+      },
+      { storageId: 'drive', objectKey: `${title}.flac` },
+    )
+  const first = await file(1, 'Remix', 'a')
+  const other = await file(1, 'Original', 'b')
+  expect(other.itemId).not.toBe(first.itemId)
+  expect((await file(1, 'Original', 'b')).itemId).toBe(other.itemId)
+  expect((await file(4, 'Remix', 'a')).itemId).toBe(first.itemId)
+})

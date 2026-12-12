@@ -1,5 +1,7 @@
 import { normalizeMatchName } from '@tftt/airfin-core'
 
+export { matchTrackName } from '@tftt/airfin-core'
+
 const BRACKETED = /\s*[([（【][^)\]）】]*[)\]）】]/gu
 
 export function musicNameKey(name: string): string {

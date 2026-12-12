@@ -14,11 +14,31 @@ export function unambiguousMatch(guess: ScanGuess, found: readonly StorageScanFi
     (candidate.kind === 'album'
       ? Number(candidate.album.releaseYear) === year
       : candidate.kind === 'book' && candidate.book.firstPublishYear === year)
-  const tied = found.some(
+  const tied = found.filter(
     (candidate) =>
       candidate !== best && candidate.reason === best.reason && matchesYear(candidate) === matchesYear(best),
   )
-  return tied ? null : best
+  if (!tied.length) return best
+  if (best.kind !== 'album' || !guess.creator) return null
+  const peers = [best, ...tied]
+  const lead = best.album.artists[0]?.id
+  if (
+    !lead ||
+    peers.some(
+      (c) => c.kind !== 'album' || c.album.artists[0]?.id !== lead || c.album.releaseYear !== best.album.releaseYear,
+    )
+  )
+    return null
+  const official = peers.filter((c) => c.kind === 'album' && c.album.releaseStatuses?.includes('Official'))
+  if (official.length !== 1) return null
+  const confirmed = peers.every(
+    (c) =>
+      c === official[0] ||
+      (c.kind === 'album' &&
+        c.album.releaseStatuses?.length &&
+        c.album.releaseStatuses.every((s) => s === 'Promotion' || s === 'Bootleg')),
+  )
+  return confirmed ? official[0]! : null
 }
 
 export function rankScanAlbums(

@@ -60,7 +60,9 @@ async function processStorageScan(deps: Deps, scanId: string, now: () => number 
 
 function fakeScanFiles() {
   const rows = new Map<string, StorageScanFileRecord>()
-  const repo: Pick<UnidentifiedFilesRepo, 'record' | 'forget'> = {
+  const repo: Pick<UnidentifiedFilesRepo, 'record' | 'forget' | 'markListed' | 'forgetMissing'> = {
+    markListed: vi.fn(async () => new Map()),
+    forgetMissing: vi.fn(async () => {}),
     async record(record) {
       const existing = rows.get(record.objectKey)
       if (existing && existing.status !== 'unidentified') return false
@@ -216,6 +218,7 @@ describe('storage scans', () => {
     expect(await getStorageScan(deps, scan.id)).toMatchObject({ status: 'cancelled', cancelRequested: false })
     expect(listFiles).not.toHaveBeenCalled()
     expect(deps.libraryCatalog.filesOf).not.toHaveBeenCalled()
+    expect(deps.unidentifiedFilesRepo.forgetMissing).not.toHaveBeenCalled()
   })
 
   it('publishes bounded progress during a page and cancels before reconciling missing files [spec: library/scan-cancel]', async () => {
@@ -250,6 +253,7 @@ describe('storage scans', () => {
     expect(snapshot).not.toHaveProperty('cursor')
     expect(await getStorageScan(deps, scan.id)).toMatchObject({ status: 'cancelled', addedCount: 4 })
     expect(deps.libraryCatalog.filesOf).not.toHaveBeenCalled()
+    expect(deps.unidentifiedFilesRepo.forgetMissing).not.toHaveBeenCalled()
   })
 
   it('honors cancellation during the final listing and rejects changes once removal starts [spec: library/scan-cancel]', async () => {
@@ -263,6 +267,7 @@ describe('storage scans', () => {
     await processStorageScan(deps, scan.id)
     expect(await getStorageScan(deps, scan.id)).toMatchObject({ status: 'cancelled' })
     expect(deps.libraryCatalog.filesOf).not.toHaveBeenCalled()
+    expect(deps.unidentifiedFilesRepo.forgetMissing).not.toHaveBeenCalled()
     const second = await createStorageScan(deps, input)
     await processStorageScan(deps, second.id)
     expect(await cancelStorageScan(deps, second.id)).toBe('closed')
@@ -282,6 +287,7 @@ describe('storage scans', () => {
       lastError: expect.stringContaining('settings changed'),
     })
     expect(deps.libraryCatalog.filesOf).not.toHaveBeenCalled()
+    expect(deps.unidentifiedFilesRepo.forgetMissing).not.toHaveBeenCalled()
   })
 
   it('does not apply a cursor to a changed storage root [spec: library/scan-removes-after-a-full-listing]', async () => {
@@ -296,6 +302,7 @@ describe('storage scans', () => {
     })
     expect(listFiles).toHaveBeenCalledTimes(1)
     expect(deps.libraryCatalog.filesOf).not.toHaveBeenCalled()
+    expect(deps.unidentifiedFilesRepo.forgetMissing).not.toHaveBeenCalled()
   })
 
   it('stops on an administrator credential change but not token refresh', async () => {
@@ -540,6 +547,51 @@ describe('storage scans', () => {
     const scan = await createStorageScan(deps, { storageId: 'storage-1', requestedByUserId: 'admin-1' }, 100)
 
     expect(await processStorageScan(deps, scan.id)).toBe(true)
+    expect(deps.libraryCatalog.removeFile).not.toHaveBeenCalled()
+    expect(deps.unidentifiedFilesRepo.forgetMissing).not.toHaveBeenCalled()
+  })
+
+  it('never reconciles pending files from a change feed or a failed snapshot publication', async () => {
+    const { deps, storage } = await depsWith([{ files: [], cursor: null }])
+    const gateway = deps.storageGateways!.s3!
+    gateway.startChanges = async () => 'start'
+    gateway.readChanges = async () => ({ changes: [], checkpoint: 'end' })
+    deps.libraryCatalog.scanIndex = {
+      read: async () => ({ checkpoint: 'old', entries: [] }),
+      invalidate: vi.fn(),
+      advance: vi.fn(),
+      stage: vi.fn(),
+      commit: vi.fn().mockRejectedValue(new Error('publication interrupted')),
+    }
+    const input = { storageId: storage.id, requestedByUserId: 'admin' }
+    const changes = await createStorageScan(deps, input)
+    await processStorageScan(deps, changes.id)
+    expect(await getStorageScan(deps, changes.id)).toMatchObject({ status: 'completed', strategy: 'changes' })
+    expect(deps.unidentifiedFilesRepo.forgetMissing).not.toHaveBeenCalled()
+    const full = await createStorageScan(deps, { ...input, mode: 'full' })
+    await processStorageScan(deps, full.id)
+    expect(deps.libraryCatalog.scanIndex.commit).toHaveBeenCalledOnce()
+    expect(deps.unidentifiedFilesRepo.forgetMissing).not.toHaveBeenCalled()
+  })
+
+  it('keeps verified manual matches on a full scan but still offers ambiguous automatic matches', async () => {
+    const manual = { ...file('Movies/Old manual.mkv'), revision: 'v1' }
+    const automatic = { ...file('Movies/Old automatic.mkv'), revision: 'v1' }
+    const locate = vi.fn<LibraryKind['locate']>(async () => null)
+    const { deps, storage, scanFiles } = await depsWith([{ files: [manual, automatic], cursor: null }], locate)
+    vi.mocked(deps.unidentifiedFilesRepo.markListed).mockResolvedValue(
+      new Map([[manual.key, { id: 'manual', revision: 'v1', sizeBytes: manual.sizeBytes }]]),
+    )
+    const scan = await createStorageScan(deps, { storageId: storage.id, requestedByUserId: 'admin', mode: 'full' })
+    await processStorageScan(deps, scan.id)
+    expect(locate).toHaveBeenCalledOnce()
+    expect([...scanFiles.rows.keys()]).toEqual([automatic.key])
+    expect(await getStorageScan(deps, scan.id)).toMatchObject({
+      skippedCount: 1,
+      unidentifiedCount: 1,
+      removedCount: 0,
+    })
+    expect(deps.libraryCatalog.markFileSeen).toHaveBeenCalledWith(storage.id, manual.key, expect.any(Number))
     expect(deps.libraryCatalog.removeFile).not.toHaveBeenCalled()
   })
 
@@ -841,7 +893,18 @@ describe('storage scans', () => {
       degraded: false,
       preferredRelease: { mbid: 'release-1' },
       coverArt: {},
-      media: [{ position: 1, tracks: tracks.map((title, index) => ({ position: index + 1, title, lengthMs: null })) }],
+      media: [
+        {
+          position: 1,
+          tracks: tracks.map((title, index) => ({
+            position: index + 1,
+            title,
+            lengthMs: null,
+            names: index === 0 ? [{ value: '安全气囊' }] : [],
+            artists: [{ name: 'Radiohead' }],
+          })),
+        },
+      ],
     }))
   }
 
@@ -858,6 +921,15 @@ describe('storage scans', () => {
     await processStorageScan(deps, scan.id)
     return getStorageScan(deps, scan.id)
   }
+
+  it('uses the track aliases and lead supplied by the selected edition [spec: music/get/track-credits]', async () => {
+    const albums = async () => ({ ...emptyPage, results: [okComputer] })
+    const scan = await scanAlbums(['Airtrove/Music/Radiohead/OK Computer (1997)/01 Radiohead, Guest - 安全气囊.flac'], {
+      composedMusicSearch: { albums },
+      musicSearchBatch: batched(albums),
+    })
+    expect(scan).toMatchObject({ addedCount: 1, unidentifiedCount: 0, failedCount: 0 })
+  })
 
   it('checks every file against the album even when its folder was matched [spec: library/scan-music-and-books]', async () => {
     const albums = async () => ({ ...emptyPage, results: [okComputer] })
