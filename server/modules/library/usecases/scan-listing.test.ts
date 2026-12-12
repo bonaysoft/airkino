@@ -116,7 +116,7 @@ describe('storage change feed', () => {
   })
   it('rejects stale continuations and missing identities', async () => {
     const { run, state, gateway } = example([])
-    state.delta = { from: 'stale', to: 'new', offset: 1, upserts: [] }
+    state.delta = { from: 'stale', to: 'new', after: 'abc', upserts: [] }
     await expect(run()).rejects.toThrow('checkpoint changed')
     delete state.delta
     gateway.listFiles.mockResolvedValueOnce({ files: [{ ...file, objectId: '' }], folders: [root], cursor: null })
