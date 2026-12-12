@@ -1,6 +1,6 @@
 import type { DownloadUploadPartGrant, StorageScanFileMedia } from '@shared/types/storage'
 import { z } from 'zod'
-import type { StorageConfig, StorageFolder, StorageGateway } from '../ports'
+import type { StorageChange, StorageConfig, StorageFolder, StorageGateway } from '../ports'
 import { joinPath, listingFetch, trimPath, walkFolders } from './folder-walk'
 
 const DEFAULT_GRAPH_ENDPOINT = 'https://graph.microsoft.com'
@@ -160,11 +160,75 @@ export function createOneDriveStorageGateway(
       return url
     },
 
+    async startChanges(config, root) {
+      const graph = await deltaSession(fetchImpl, config, root)
+      const page = await graph.page(`${graph.drive}/root/delta?token=latest`)
+      if (page.value.length || !page['@odata.deltaLink'] || page['@odata.nextLink'])
+        throw new OneDriveStorageError('OneDrive returned an invalid starting checkpoint.')
+      return JSON.stringify({ ...graph.scope, link: graphPage(page['@odata.deltaLink'], graph.drive) })
+    },
+
+    async readChanges(config, root, checkpoint) {
+      try {
+        const saved = checkpointSchema.parse(JSON.parse(checkpoint))
+        const graph = await deltaSession(fetchImpl, config, root)
+        if (
+          saved.driveId !== graph.scope.driveId ||
+          saved.rootId !== graph.scope.rootId ||
+          saved.path !== graph.scope.path
+        )
+          return null
+        let url = graphPage(saved.link, graph.drive)
+        const seen = new Set<string>()
+        const changes = new Map<string, StorageChange>()
+        let total = 0
+        while (url && !seen.has(url) && seen.size < 10) {
+          seen.add(url)
+          const page = await graph.page(url)
+          total += page.value.length
+          if (total > 1000) return null
+          for (const item of page.value) {
+            if (item.id === saved.rootId) return null
+            if (item.deleted) {
+              changes.set(item.id, { id: item.id, removed: true })
+              continue
+            }
+            const parsed = graphItem.parse(item)
+            const parent = item.parentReference
+            if (!parent?.id || (parent.driveId && parent.driveId !== saved.driveId) || item.remoteItem) return null
+            changes.set(item.id, {
+              id: item.id,
+              removed: false,
+              name: parsed.name,
+              parentId: parent.id,
+              folder: Boolean(parsed.folder),
+              ...(parsed.file && { file: graphFile(parsed, '') }),
+            })
+          }
+          const next = graphPage(page['@odata.nextLink'], graph.drive)
+          const link = graphPage(page['@odata.deltaLink'], graph.drive)
+          if (link) {
+            if (next || (total && seen.has(link))) return null
+            return { checkpoint: JSON.stringify({ ...graph.scope, link }), changes: [...changes.values()] }
+          }
+          url = next
+        }
+        return null
+      } catch {
+        return null
+      }
+    },
+
     async listFiles(config, input) {
       const fetchPage = listingFetch(fetchImpl)
       const accessToken = await exchangeRefreshToken(fetchPage, config)
       const drive = `${graphBaseUrl(config)}/v1.0/${resolveDrivePath(config.bucket)}`
-      return walkFolders(
+      const folders: { id: string; path: string }[] = []
+      if (!input.cursor && input.checkpoint) {
+        const saved = checkpointSchema.parse(JSON.parse(input.checkpoint))
+        folders.push({ id: saved.rootId, path: trimPath(input.path) })
+      }
+      const batch = await walkFolders(
         trimPath(input.path),
         input.cursor,
         async (folder, page) => {
@@ -174,22 +238,19 @@ export function createOneDriveStorageGateway(
           const payload = graphListing.safeParse(await graphJson(fetchPage, accessToken, url, 'OneDrive list children'))
           if (!payload.success) throw new OneDriveStorageError('OneDrive returned an invalid file listing.')
           const items = payload.data.value
+          const childrenFolders = items
+            .filter((item) => item.folder)
+            .map((item) => ({ id: item.id, path: joinPath(folder, item.name) }))
+          folders.push(...childrenFolders)
           return {
-            files: items
-              .filter((item) => !item.folder)
-              .map((item) => ({
-                key: joinPath(folder, item.name),
-                name: item.name,
-                sizeBytes: item.size ?? 0,
-                ...graphRevision(item),
-                ...(item.video ? { media: graphMedia(item.video) } : {}),
-              })),
-            folders: items.filter((item) => item.folder).map((item) => joinPath(folder, item.name)),
+            files: items.filter((item) => item.file).map((item) => graphFile(item, folder)),
+            folders: childrenFolders.map((child) => child.path),
             next: graphPage(payload.data['@odata.nextLink'], drive),
           }
         },
         now,
       )
+      return { ...batch, folders }
     },
 
     async listFolders(config, input) {
@@ -339,5 +400,66 @@ function graphMedia(video: NonNullable<z.infer<typeof graphItem>['video']>): Sto
     videoCodec: video.fourCC?.trim() || null,
     audioCodec: video.audioFormat?.trim() || null,
     audioChannels: video.audioChannels || null,
+  }
+}
+
+const identifier = z.string().regex(/\S/u)
+const checkpointSchema = z.object({ driveId: identifier, rootId: identifier, path: z.string(), link: identifier })
+const deltaPage = z.object({
+  value: z.array(
+    z
+      .object({
+        id: identifier,
+        deleted: z.object({}).nullish(),
+        parentReference: z.object({ id: identifier.optional(), driveId: identifier.optional() }).nullish(),
+        remoteItem: z.unknown().optional(),
+      })
+      .passthrough(),
+  ),
+  '@odata.nextLink': identifier.optional(),
+  '@odata.deltaLink': identifier.optional(),
+})
+
+async function deltaSession(fetchImpl: typeof fetch, config: StorageConfig, root: string) {
+  const request = listingFetch(fetchImpl)
+  const token = await exchangeRefreshToken(request, config)
+  const drive = `${graphBaseUrl(config)}/v1.0/${resolveDrivePath(config.bucket)}`
+  const path = trimPath(root)
+  const target = path ? `root:/${encodeGraphItemPath(path)}` : 'root'
+  const folder = z
+    .object({ id: identifier, folder: z.object({}), parentReference: z.object({ driveId: identifier }).optional() })
+    .parse(
+      await graphJson(request, token, `${drive}/${target}?$select=id,folder,parentReference`, 'OneDrive scan root'),
+    )
+  const driveId =
+    folder.parentReference?.driveId ??
+    z.object({ id: identifier }).parse(await graphJson(request, token, `${drive}?$select=id`, 'OneDrive drive')).id
+  return {
+    drive,
+    scope: { driveId, rootId: folder.id, path },
+    async page(url: string) {
+      const response = await request(url, {
+        headers: { Authorization: `Bearer ${token}`, deltaExcludeParent: 'true' },
+        redirect: 'manual',
+      })
+      if (!response.ok)
+        throw new OneDriveStorageError(`OneDrive delta failed with HTTP ${response.status}.`, response.status)
+      try {
+        return deltaPage.parse(await response.json())
+      } catch (cause) {
+        throw new OneDriveStorageError('OneDrive returned an invalid change page.', response.status, { cause })
+      }
+    },
+  }
+}
+
+function graphFile(item: z.infer<typeof graphItem>, folder: string) {
+  return {
+    objectId: item.id,
+    key: joinPath(folder, item.name),
+    name: item.name,
+    sizeBytes: item.size ?? 0,
+    ...graphRevision(item),
+    ...(item.video ? { media: graphMedia(item.video) } : {}),
   }
 }

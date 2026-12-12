@@ -235,7 +235,10 @@ export interface StorageGateway {
   abortMultipartUpload(config: StorageConfig, input: { objectKey: string; providerUploadId: string }): Promise<void>
   createDownloadLink?(config: StorageConfig, input: { objectKey: string; expiresInSeconds: number }): Promise<string>
   createDownloadRequest?(config: StorageConfig, input: { objectKey: string }): Promise<StoredFileRequest>
-  listFiles(config: StorageConfig, input: { path: string; cursor: string | null }): Promise<StoredFilePage>
+  listFiles(
+    config: StorageConfig,
+    input: { path: string; cursor: string | null; checkpoint?: string },
+  ): Promise<StoredFilePage>
   startChanges?(config: StorageConfig, root: string): Promise<string>
   readChanges?(config: StorageConfig, root: string, checkpoint: string): Promise<StorageChanges | null>
   listFolders?(config: StorageConfig, input: { parent: string }): Promise<StorageFolder[]>
