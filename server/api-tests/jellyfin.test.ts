@@ -8,10 +8,12 @@ import { albumKey, artistKey, bookKey, type CatalogKey, movieKey, searchSubtitle
 import { albumTrackKey } from '@server/modules/library/domain/item-keys'
 import { runJob } from '@server/modules/platform'
 import { reconcileCollections } from '@server/modules/shelf'
+import { bookWork } from '@server/test-support/composed-books'
 import worker from '@server/worker'
 import type { CreatedAppPassword } from '@shared/types/identity'
 import type { StorageScan, StorageScanFile, StorageScanFileCandidate, StorageUsageReport } from '@shared/types/library'
 import type { CollectionDetails, Collections, PlaylistDetails, Playlists } from '@shared/types/shelf'
+import type { StorageDirectories } from '@shared/types/storage'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fileObject, fileVideo, testLibrary, testShelf } from './library-fixtures'
 import { connectNode } from './node-session'
@@ -258,7 +260,7 @@ function nextWsMessage(ws: WebSocket): Promise<string> {
   })
 }
 
-async function configureInstance() {
+async function configureInstance(layout?: { prefix: string; directories: StorageDirectories }) {
   const admin = await signIn(`admin-${crypto.randomUUID().slice(0, 8)}`, 'admin')
   const source = await apiFetch('/api/media-sources', {
     method: 'POST',
@@ -281,7 +283,8 @@ async function configureInstance() {
       kind: 's3',
       endpoint: MOCK_S3_ORIGIN,
       bucket: 'media',
-      prefix: 'library',
+      prefix: layout?.prefix ?? 'library',
+      directories: layout?.directories,
       isDefault: true,
       credentials: { accessKeyId: 'AKIA_JELLYFIN', secretAccessKey: 'SECRET_JELLYFIN' },
     }),
@@ -289,6 +292,31 @@ async function configureInstance() {
   expect(storageRes.status).toBe(201)
   const storage = (await storageRes.json()) as { id: string }
   return { admin, storage }
+}
+
+function storageScans(instance: Awaited<ReturnType<typeof configureInstance>>) {
+  const scanStorage = async () => {
+    const created = await app.fetch(
+      new Request('https://app.test/api/storage-scans', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: instance.admin.cookie },
+        body: JSON.stringify({ storageId: instance.storage.id }),
+      }),
+      { ...testEnv, JOBS: { send: async () => undefined } },
+    )
+    const scan = (await created.json()) as StorageScan
+    await runStorageScan(scan.id)
+    return (await (
+      await apiFetch(`/api/storage-scans/${scan.id}`, { cookie: instance.admin.cookie })
+    ).json()) as StorageScan
+  }
+  const unidentified = async () =>
+    (
+      (await (
+        await apiFetch(`/api/storage-scan-files?storageId=${instance.storage.id}`, { cookie: instance.admin.cookie })
+      ).json()) as { items: StorageScanFile[] }
+    ).items
+  return { scanStorage, unidentified }
 }
 
 async function connectDownloader(cookie: string) {
@@ -837,6 +865,46 @@ describe('built-in Jellyfin server', () => {
     )
   })
 
+  it('files only the selected audiobook from an author folder [spec: library/match-unidentified]', async () => {
+    const novel = bookWork({
+      title: '1984',
+      authors: [{ id: null, name: 'George Orwell' }],
+      firstPublishYear: 1949,
+    })
+    stubUpstreams(
+      {
+        'vault/Spoken/George Orwell/1984.m4b': 7_000,
+        'vault/Spoken/George Orwell/Animal Farm.m4b': 3_000,
+      },
+      (url) => {
+        if (url.pathname === '/api/mirrors/providers') return Response.json({ items: [] })
+        if (url.pathname === '/api/book/works') {
+          return Response.json({ items: [], pagination: { page: 1, pageSize: 10, total: 0, totalPages: 0 } })
+        }
+        if (url.pathname === '/api/book/works/OL1W') return Response.json(novel)
+        return null
+      },
+    )
+    const instance = await configureInstance({ prefix: 'vault', directories: { audiobook: 'Spoken' } })
+    const { scanStorage, unidentified } = storageScans(instance)
+    expect(await scanStorage()).toMatchObject({ status: 'completed', unidentifiedCount: 2, failedCount: 0 })
+    const files = await unidentified()
+    const selected = files.find((file) => file.name === '1984.m4b')!
+    const { cookie } = instance.admin
+    const mediaKey = 'openlibrary:work:OL1W'
+    const matched = await apiFetch(`/api/storage-scan-files/${selected.id}/match`, {
+      method: 'PUT',
+      cookie,
+      body: JSON.stringify({ kind: 'book', mediaKey }),
+    })
+    expect(matched.status).toBe(200)
+    const details = await apiFetch(`/api/book-library/books/${encodeURIComponent(mediaKey)}`, { cookie })
+    expect.soft(await details.json()).toMatchObject({ files: [{ format: 'audiobook', fileName: '1984.m4b' }] })
+    expect(await unidentified()).toMatchObject([
+      { name: 'Animal Farm.m4b', guess: { title: 'Animal Farm', creator: 'George Orwell' } },
+    ])
+  })
+
   it('keeps the files a scan could not identify until they are matched or skipped [spec: library/match-unidentified]', async () => {
     stubUpstreams({
       'library/Movies/Mystery Home Video.mkv': 7_000,
@@ -844,27 +912,7 @@ describe('built-in Jellyfin server', () => {
       'library/Movies/Inception (2010)/Inception (2010).mkv': 4_000,
     })
     const instance = await configureInstance()
-    const scanStorage = async () => {
-      const created = await app.fetch(
-        new Request('https://app.test/api/storage-scans', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', cookie: instance.admin.cookie },
-          body: JSON.stringify({ storageId: instance.storage.id }),
-        }),
-        { ...testEnv, JOBS: { send: async () => undefined } },
-      )
-      const scan = (await created.json()) as StorageScan
-      await runStorageScan(scan.id)
-      return (await (
-        await apiFetch(`/api/storage-scans/${scan.id}`, { cookie: instance.admin.cookie })
-      ).json()) as StorageScan
-    }
-    const unidentified = async () =>
-      (
-        (await (
-          await apiFetch(`/api/storage-scan-files?storageId=${instance.storage.id}`, { cookie: instance.admin.cookie })
-        ).json()) as { items: StorageScanFile[] }
-      ).items
+    const { scanStorage, unidentified } = storageScans(instance)
 
     expect(await scanStorage()).toMatchObject({ status: 'completed', addedCount: 1, unidentifiedCount: 2 })
     const [home, other] = await unidentified()

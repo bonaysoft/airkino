@@ -108,7 +108,7 @@ async function depsWith(files: StorageScanFileRecord[], locate: LibraryKind['loc
     },
     mediaKinds: { ...testMediaKinds, library: [{ ...testMediaKinds.video.library, locate }] },
   }
-  return { deps: deps as unknown as StorageScanDeps, byKey, filed }
+  return { deps: deps as unknown as StorageScanDeps, byKey, filed, storage }
 }
 
 describe('retrying unidentified files', () => {
@@ -180,6 +180,28 @@ describe('retrying unidentified files', () => {
     expect(await retryUnidentifiedFiles(deps, SECRET, () => NOW)).toEqual({ filed: 1, stillFailing: 0 })
     expect([...byKey.keys()]).toEqual([paths[1]])
     expect(byKey.get(paths[1]!)).toMatchObject({ reason: 'no_match' })
+  })
+
+  it('retries standalone audiobooks in one author folder independently [spec: library/retry-unidentified]', async () => {
+    const files = ['Dune.m4b', 'Dune Messiah.m4b'].map((name) => {
+      const path = `vault/Spoken/Frank Herbert/${name}`
+      return file(name, { collectionType: 'books', objectKey: path, path })
+    })
+    const { deps, byKey, storage } = await depsWith(files, testMediaKinds.book.library.locate)
+    storage.prefix = '/vault/'
+    storage.options.directories = { audiobook: 'Spoken' }
+    const read = vi.fn(async (_kind: string, _path: string, _params: URLSearchParams) => ({
+      items: [bookWork({ title: 'Dune' })],
+      pagination: { page: 1, pageSize: 10, total: 1, totalPages: 1 },
+    }))
+    Object.assign(deps, { scannedFiles, composedBooks: { read } })
+    deps.libraryCatalog.knows = async () => true
+    expect(await retryUnidentifiedFiles(deps, SECRET, () => NOW)).toEqual({ filed: 1, stillFailing: 0 })
+    expect(read.mock.calls.map(([, , params]) => params.get('q'))).toEqual([
+      'Dune Frank Herbert',
+      'Dune Messiah Frank Herbert',
+    ])
+    expect([...byKey.values()]).toMatchObject([{ name: 'Dune Messiah.m4b', reason: 'no_match' }])
   })
 
   it('repairs books on each storage using its own shelf [spec: library/retry-unidentified]', async () => {

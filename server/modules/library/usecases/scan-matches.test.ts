@@ -391,6 +391,8 @@ describe('scan matches', () => {
   it.each([
     ['Audiobooks', ['Dune.m4b', 'Foundation.m4b'], ['matched', 'unidentified']],
     ['Local/Spoken', ['Dune.m4b', 'Foundation.m4b'], ['matched', 'unidentified']],
+    ['Local/Spoken/Frank Herbert', ['Dune.m4b', 'Dune Messiah.m4b'], ['matched', 'unidentified']],
+    ['Local/Spoken/Frank Herbert/Dune', ['01.mp3', '02.mp3'], ['matched', 'matched']],
     ['Local/Spoken/Dune', ['01.mp3', '02.mp3', 'Dune.epub'], ['matched', 'matched', 'unidentified']],
     [
       'Audiobooks/Dune',

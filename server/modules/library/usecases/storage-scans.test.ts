@@ -132,7 +132,7 @@ async function depsWith(
     unidentifiedFilesRepo: scanFiles.repo,
     mediaKinds: { ...testMediaKinds, library: [{ ...testMediaKinds.video.library, locate }] },
   } as unknown as Deps
-  return { deps, jobsRepo, jobQueue, scanFiles, listFiles, inbox: inbox.inboxRepo }
+  return { deps, jobsRepo, jobQueue, scanFiles, listFiles, inbox: inbox.inboxRepo, storage }
 }
 
 const file = (key: string) => ({ key, name: key.split('/').pop() as string, sizeBytes: 10 })
@@ -867,6 +867,40 @@ describe('storage scans', () => {
       { type: 'Book', externalId: 'OL2W' },
     ])
     expect(scanFiles.rows.size).toBe(0)
+  })
+
+  it.each([
+    ['George Orwell', '1984', 'Animal Farm'],
+    ['Frank Herbert', 'Dune', 'Dune Messiah'],
+  ])('searches and files each standalone audiobook by title and author under %s [spec: library/scan-music-and-books]', async (author, first, second) => {
+    const titles = [first, second]
+    const files = titles.map((title) => file(`vault/Spoken/${author}/${title}.m4b`))
+    const { deps, storage } = await depsWith([{ files, cursor: null }], undefined, '/vault/')
+    storage.options.directories = { audiobook: 'Spoken' }
+    const works = titles.map((title, i) =>
+      bookWork({ title, work: `OL${i + 1}W`, authors: [{ id: null, name: author }] }),
+    )
+    const read = vi.fn(async (_kind: string, _path: string, params: URLSearchParams) => {
+      const items = works.filter((work) => params.get('q') === `${work.title} ${author}`)
+      return { items, pagination: { page: 1, pageSize: 10, total: items.length, totalPages: 1 } }
+    })
+    Object.assign(deps, {
+      scannedFiles: realScannedFiles,
+      mediaKinds: testMediaKinds,
+      composedBooks: { read },
+    })
+    deps.libraryCatalog.knows = async () => true
+    const scan = await createStorageScan(deps, { storageId: storage.id, requestedByUserId: 'admin-1' })
+    await processStorageScan(deps, scan.id)
+    expect(read.mock.calls.map(([, , query]) => query.get('q'))).toEqual(titles.map((title) => `${title} ${author}`))
+    expect(
+      vi
+        .mocked(deps.libraryCatalog.file)
+        .mock.calls.map(([placement, object]) => [object.name, placement.items[0]?.key]),
+    ).toMatchObject([
+      [`${first}.m4b`, { type: 'AudioBook', externalId: 'OL1W' }],
+      [`${second}.m4b`, { type: 'AudioBook', externalId: 'OL2W' }],
+    ])
   })
 
   it('looks up separate books on a custom shelf and shares only chapter lookups [spec: library/scan-music-and-books]', async () => {
