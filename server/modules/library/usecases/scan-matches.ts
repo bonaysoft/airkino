@@ -11,9 +11,10 @@ export async function listUnidentifiedFiles(
   deps: StorageScanDeps,
   input: { storageId?: string; page: PageQuery },
 ): Promise<{ items: StorageScanFileRecord[]; total: number; countsByStorage: Record<string, number> }> {
+  const filter = { status: 'unidentified', reason: 'no_match' } as const
   const [page, countsByStorage] = await Promise.all([
-    deps.unidentifiedFilesRepo.list({ status: 'unidentified', storageId: input.storageId, ...pageWindow(input.page) }),
-    deps.unidentifiedFilesRepo.countByStorage('unidentified'),
+    deps.unidentifiedFilesRepo.list({ ...filter, storageId: input.storageId, ...pageWindow(input.page) }),
+    deps.unidentifiedFilesRepo.countByStorage(filter),
   ])
   return { ...page, countsByStorage }
 }
@@ -92,6 +93,7 @@ export async function skipScanFile(
 async function requireUnidentified(deps: StorageScanDeps, id: string): Promise<StorageScanFileRecord> {
   const file = await deps.unidentifiedFilesRepo.get(id)
   if (!file) throw new ResourceNotFoundError('File not found.')
-  if (file.status !== 'unidentified') throw new ResourceConflictError('The file is no longer unidentified.')
+  if (file.status !== 'unidentified' || file.reason !== 'no_match')
+    throw new ResourceConflictError('The file is no longer awaiting a manual match.')
   return file
 }

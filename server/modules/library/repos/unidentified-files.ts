@@ -3,10 +3,16 @@ import type { StorageScanFileMatch } from '@shared/types/library'
 import type { StorageScanFileMedia } from '@shared/types/storage'
 import { and, asc, count, eq, inArray, isNull, lt, ne, sql } from 'drizzle-orm'
 import { folderOf } from '../domain/scan-path'
-import type { ManualScanMatch, StorageScanFileRecord, UnidentifiedFilesRepo } from '../ports'
+import type { ManualScanMatch, ScanFileFilter, StorageScanFileRecord, UnidentifiedFilesRepo } from '../ports'
 import { chunks, type Db } from './jf'
 
 const live = isNull(storageUnidentifiedFiles.deletedAt)
+
+function matchingFiles({ status, reason }: ScanFileFilter) {
+  return and(live, eq(storageUnidentifiedFiles.status, status), eq(storageUnidentifiedFiles.reason, reason))
+}
+
+const awaitingMatch = matchingFiles({ status: 'unidentified', reason: 'no_match' })
 
 export function createUnidentifiedFilesRepo(db: Db): UnidentifiedFilesRepo {
   const liveStorage = and(
@@ -102,10 +108,8 @@ export function createUnidentifiedFilesRepo(db: Db): UnidentifiedFilesRepo {
 
     async list(input) {
       const where = and(
-        eq(storageUnidentifiedFiles.status, input.status),
-        live,
+        matchingFiles(input),
         input.storageId ? eq(storageUnidentifiedFiles.storageId, input.storageId) : undefined,
-        input.reason ? eq(storageUnidentifiedFiles.reason, input.reason) : undefined,
       )
       const [rows, [{ total } = { total: 0 }]] = await Promise.all([
         db
@@ -133,23 +137,22 @@ export function createUnidentifiedFilesRepo(db: Db): UnidentifiedFilesRepo {
           and(
             eq(storageUnidentifiedFiles.storageId, input.storageId),
             eq(storageUnidentifiedFiles.collectionType, input.collectionType),
-            eq(storageUnidentifiedFiles.status, 'unidentified'),
+            awaitingMatch,
             input.folder
               ? sql`substr(${storageUnidentifiedFiles.path}, 1, ${input.folder.length + 1}) = ${`${input.folder}/`}`
               : undefined,
-            live,
           ),
         )
         .orderBy(asc(storageUnidentifiedFiles.path))
       return rows.map(toRecord).filter((record) => folderOf(record.path) === input.folder)
     },
 
-    async countByStorage(status) {
+    async countByStorage(filter) {
       const rows = await db
         .select({ storageId: storageUnidentifiedFiles.storageId, total: count() })
         .from(storageUnidentifiedFiles)
         .innerJoin(storages, liveStorage)
-        .where(and(eq(storageUnidentifiedFiles.status, status), live))
+        .where(matchingFiles(filter))
         .groupBy(storageUnidentifiedFiles.storageId)
       return Object.fromEntries(rows.map((row) => [row.storageId, row.total]))
     },
@@ -178,7 +181,7 @@ export function createUnidentifiedFilesRepo(db: Db): UnidentifiedFilesRepo {
           ...matchColumns(patch.match),
           updatedAt: patch.updatedAt,
         })
-        .where(and(eq(storageUnidentifiedFiles.id, id), eq(storageUnidentifiedFiles.status, 'unidentified'), live))
+        .where(and(eq(storageUnidentifiedFiles.id, id), awaitingMatch))
         .returning({ id: storageUnidentifiedFiles.id })
       return rows.length > 0
     },

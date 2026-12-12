@@ -13,6 +13,7 @@ const STORED = [
   { key: 'Airtrove/Music/Radiohead/OK Computer/01 Airbag.flac', size: 3_000 },
   { key: 'Airtrove/Books/Dune - Frank Herbert.epub', size: 2_000 },
   { key: 'Airtrove/Movies/Mystery Home Video.mkv', size: 7_000 },
+  { key: 'Airtrove/Movies/Catalog Offline.mkv', size: 1_000 },
   { key: 'Outside/Other (2001).mkv', size: 4_000 },
 ]
 
@@ -98,6 +99,7 @@ function serveScanUpstreams(outside: HeldPort, outsideOrigin: string) {
     }
     if (path === '/api/mirrors/tmdb/search/multi') {
       const query = url.searchParams.get('query') ?? ''
+      if (query === 'Catalog Offline') return json(502, { message: 'Catalog temporarily unavailable' })
       if (/inception/iu.test(query)) {
         return json(200, {
           results: [{ id: 27205, media_type: 'movie', title: 'Inception', release_date: '2010-07-16' }],
@@ -231,31 +233,30 @@ test('scanning a storage starts in one click and files every media kind under it
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(card.getByText(/4 files imported/)).toBeVisible({ timeout: 15_000 })
     await expect(card.getByText('1 not identified')).toBeVisible()
+    const metric = (label: string) =>
+      card
+        .locator('dl div')
+        .filter({ has: page.getByText(label, { exact: true }) })
+        .locator('dd')
+    await expect(metric('Unidentified')).toHaveText('1')
+    await expect(metric('Failed')).toHaveText('1')
     await expect(card.getByRole('link', { name: 'Match them' })).toHaveAttribute(
       'href',
       `/admin/storages?match=1&storage=${storage.id}`,
     )
 
-    const movies = (await (await request.get('/api/library/titles?kind=movie')).json()) as {
-      items: Array<{ mediaKey: string }>
-    }
-    const series = (await (await request.get('/api/library/titles?kind=tv')).json()) as {
-      items: Array<{ mediaKey: string }>
-    }
-    const albums = (await (await request.get('/api/music-library/albums')).json()) as {
-      items: Array<{ mediaKey: string }>
-    }
-    const books = (await (await request.get('/api/book-library/books')).json()) as {
-      items: Array<{ mediaKey: string }>
+    const mediaKeys = async (path: string) => {
+      const { items } = (await (await request.get(path)).json()) as { items: Array<{ mediaKey: string }> }
+      return items.map((item) => item.mediaKey)
     }
     const unidentified = (await (await request.get(`/api/storage-scan-files?storageId=${storage.id}`)).json()) as {
       items: Array<{ path: string; collectionType: string }>
     }
     expect({
-      movies: movies.items.map((item) => item.mediaKey),
-      series: series.items.map((item) => item.mediaKey),
-      albums: albums.items.map((item) => item.mediaKey),
-      books: books.items.map((item) => item.mediaKey),
+      movies: await mediaKeys('/api/library/titles?kind=movie'),
+      series: await mediaKeys('/api/library/titles?kind=tv'),
+      albums: await mediaKeys('/api/music-library/albums'),
+      books: await mediaKeys('/api/book-library/books'),
       unidentified: unidentified.items.map((item) => [item.path, item.collectionType]),
     }).toEqual({
       movies: ['tmdb:movie:27205'],
@@ -269,11 +270,7 @@ test('scanning a storage starts in one click and files every media kind under it
       searched.map((read) => [read.pathname, read.searchParams.get('q'), read.searchParams.get('artistName')]),
     ).toEqual([['/api/music/albums', 'OK Computer', 'Radiohead']])
     await card.getByRole('button', { name: 'Scan', exact: true }).click()
-    const skipped = card
-      .locator('dl div')
-      .filter({ has: page.getByText('Skipped', { exact: true }) })
-      .locator('dd')
-    await expect(skipped).toHaveText('4', { timeout: 15_000 })
+    await expect(metric('Skipped')).toHaveText('4', { timeout: 15_000 })
     await expect(card.getByRole('button', { name: 'Scan', exact: true })).toBeEnabled()
     expect(batches.flat()).toHaveLength(1)
     await expect(card.getByText('1 not identified')).toBeVisible()

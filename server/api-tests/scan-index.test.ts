@@ -77,11 +77,13 @@ describe('unidentified files in D1', () => {
     expect(await repo.get('listed')).toMatchObject({ scanId: 'current', updatedAt: 1 })
     expect(await repo.get('skipped')).toMatchObject({ status: 'skipped' })
     expect(await repo.get('confirmed')).toMatchObject({ status: 'matched', scanId: 'previous' })
-    expect(await repo.countByStorage('unidentified')).toEqual({ drive: 4, other: 1 })
+    expect(await repo.resolve('listed', { status: 'skipped', match: null, updatedAt: 14 })).toBe(false)
+    expect(await repo.inFolder({ storageId: 'drive', collectionType: 'music', folder: '' })).toEqual([])
+    expect(await repo.countByStorage({ status: 'unidentified', reason: 'no_match' })).toEqual({})
+    const retries = { status: 'unidentified', reason: 'failed' } as const
+    expect(await repo.countByStorage(retries)).toEqual({ drive: 4, other: 1 })
     expect(
-      (await repo.list({ storageId: 'drive', status: 'unidentified', limit: 10, offset: 0 })).items
-        .map((row) => row.id)
-        .sort(),
+      (await repo.list({ ...retries, storageId: 'drive', limit: 10, offset: 0 })).items.map((row) => row.id).sort(),
     ).toEqual(['concurrent', 'last', 'listed', 'retried'])
   })
 })

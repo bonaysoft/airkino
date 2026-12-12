@@ -6065,11 +6065,15 @@ function schemas() {
         cancelRequested: { type: 'boolean' },
         addedCount: { type: 'integer', minimum: 0 },
         updatedCount: { type: 'integer', minimum: 0 },
-        failedCount: { type: 'integer', minimum: 0 },
+        failedCount: {
+          type: 'integer',
+          minimum: 0,
+          description: 'Files that failed during the scan, including failures queued for automatic retry.',
+        },
         unidentifiedCount: {
           type: 'integer',
           minimum: 0,
-          description: 'Media files the scan could not identify; they wait in the match workspace.',
+          description: 'Files offered for manual matching after a successful lookup found no reliable match.',
         },
         lastError: { ...nullableString, description: 'Why the scan failed, or the last file that could not be added.' },
         createdAt: dateTime,
@@ -6129,7 +6133,7 @@ function schemas() {
     StorageScanFile: {
       type: 'object',
       additionalProperties: false,
-      description: 'A media file a storage scan could not identify.',
+      description: 'A media file offered for manual matching, or the result of matching or skipping it.',
       required: [
         'id',
         'scanId',
@@ -6166,10 +6170,10 @@ function schemas() {
         },
         reason: {
           type: 'string',
-          enum: ['no_match', 'failed'],
-          description: 'TMDB had no title for the file name, or adding the file failed.',
+          const: 'no_match',
+          description: 'The catalog returned no reliable match.',
         },
-        error: nullableString,
+        error: { type: 'null' },
         guess: {
           type: 'object',
           additionalProperties: false,
@@ -6212,7 +6216,8 @@ function schemas() {
         countsByStorage: {
           type: 'object',
           additionalProperties: { type: 'integer', minimum: 1 },
-          description: 'How many files each storage holds that scans could not identify, by storage id.',
+          description:
+            'Files awaiting manual matching per storage, across all pages and regardless of the storageId filter.',
         },
       },
       ['countsByStorage'],
@@ -7908,7 +7913,9 @@ function storageScanFilePaths() {
       get: {
         ...admin,
         operationId: 'listUnidentifiedFiles',
-        summary: 'List the video files scans could not identify, oldest found first (administrators)',
+        description:
+          'Only files with no reliable match are listed and counted. Failed lookups stay in the automatic retry queue.',
+        summary: 'List media files awaiting manual matching, oldest first (administrators)',
         parameters: [
           ...parameters,
           {

@@ -8,6 +8,7 @@ import type {
   StorageScanCollectionType,
   StorageScanFileGuess,
   StorageScanFileMatch,
+  StorageScanFileReason,
   StorageScanFileStatus,
   SubtitleLanguage,
   SubtitleMissingItem,
@@ -353,7 +354,7 @@ export interface StorageScanFileRecord {
   sizeBytes: number
   collectionType: StorageScanCollectionType
   status: StorageScanFileStatus
-  reason: 'no_match' | 'failed'
+  reason: StorageScanFileReason
   error: string | null
   guess: StorageScanFileGuess
   guessed: boolean
@@ -365,20 +366,22 @@ export interface StorageScanFileRecord {
 
 export type ManualScanMatch = Pick<StorageScanFileRecord, 'id' | 'revision' | 'sizeBytes'>
 
+export type ScanFileFilter = Pick<StorageScanFileRecord, 'status' | 'reason'>
+
 export interface UnidentifiedFilesRepo {
   markListed(storageId: string, scanId: string, keys: readonly string[]): Promise<Map<string, ManualScanMatch>>
   forgetMissing(storageId: string, scanId: string, startedAt: number, now: number): Promise<void>
   record(record: StorageScanFileRecord): Promise<boolean>
   get(id: string): Promise<StorageScanFileRecord | null>
-  list(input: {
-    status: StorageScanFileStatus
-    storageId?: string
-    reason?: StorageScanFileRecord['reason']
-    limit: number
-    offset: number
-    by?: 'created' | 'attempt'
-  }): Promise<{ items: StorageScanFileRecord[]; total: number }>
-  countByStorage(status: StorageScanFileStatus): Promise<Record<string, number>>
+  list(
+    input: ScanFileFilter & {
+      storageId?: string
+      limit: number
+      offset: number
+      by?: 'created' | 'attempt'
+    },
+  ): Promise<{ items: StorageScanFileRecord[]; total: number }>
+  countByStorage(filter: ScanFileFilter): Promise<Record<string, number>>
   inFolder(input: {
     storageId: string
     collectionType: StorageScanCollectionType

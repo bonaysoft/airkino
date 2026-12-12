@@ -123,9 +123,9 @@ function stubUpstreams(
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = input instanceof Request ? input : new Request(input, init)
     const url = new URL(request.url)
-    if (url.hostname === 'api.themoviedb.org') return tmdb(url)
     const handled = await extra?.(url, request)
     if (handled) return handled
+    if (url.hostname === 'api.themoviedb.org') return tmdb(url)
     if (url.origin !== MOCK_S3_ORIGIN) return originalFetch(input, init)
     const key = decodeURIComponent(url.pathname.replace(/^\/media\/?/u, ''))
     if (request.method === 'GET' && url.searchParams.get('list-type') === '2') {
@@ -948,6 +948,73 @@ describe('built-in Jellyfin server', () => {
     revision = 'two'
     expect(await scanStorage()).toMatchObject({ status: 'completed', skippedCount: 0, unidentifiedCount: 1 })
     expect(await unidentified()).toMatchObject([{ path, reason: 'no_match' }])
+  })
+
+  it('offers only confirmed misses for manual matching as the catalog recovers [spec: library/match-unidentified]', async () => {
+    let offline = true
+    stubUpstreams(
+      {
+        'library/Movies/Inception (2010).mkv': 4000,
+        'library/Movies/Mystery Later.mkv': 3000,
+        'library/Movies/Mystery Now.mkv': 2000,
+      },
+      (url) => {
+        if (
+          offline &&
+          url.hostname === 'api.themoviedb.org' &&
+          url.pathname.includes('/search/') &&
+          url.searchParams.get('query') !== 'Mystery Now'
+        )
+          return new Response('offline', { status: 502 })
+        return null
+      },
+    )
+    const instance = await configureInstance()
+    const { cookie } = instance.admin
+    const { scanStorage, unidentified } = storageScans(instance)
+    const scan = await scanStorage()
+    const queue = async () =>
+      (await apiFetch(`/api/storage-scan-files?storageId=${instance.storage.id}&pageSize=1`, { cookie })).json()
+    const repair = async () => {
+      const response = await app.fetch(
+        new Request('https://app.test/api/background-tasks/repair-library-index/runs', {
+          method: 'POST',
+          headers: { cookie },
+        }),
+        { ...testEnv, JOBS: { send: async () => undefined } },
+      )
+      expect(response.status).toBe(201)
+      const { id } = (await response.json()) as { id: string }
+      const deps = createDeps(testEnv)
+      await runJob(deps, id, jobHandlers(testEnv, deps))
+      expect((await deps.jobsRepo.get(id))?.status).toBe('succeeded')
+    }
+    const waiting = {
+      items: [{ name: 'Mystery Now.mkv', reason: 'no_match', error: null }],
+      pagination: { totalItems: 1, totalPages: 1 },
+      countsByStorage: { [instance.storage.id]: 1 },
+    }
+    expect(scan).toMatchObject({
+      status: 'completed',
+      unidentifiedCount: 1,
+      failedCount: 2,
+      lastError: expect.stringContaining('502'),
+    })
+    expect(await queue()).toMatchObject(waiting)
+    await repair()
+    expect(await queue()).toMatchObject(waiting)
+    offline = false
+    await repair()
+    expect(await queue()).toMatchObject({
+      pagination: { totalItems: 2, totalPages: 2 },
+      countsByStorage: { [instance.storage.id]: 2 },
+    })
+    expect(await unidentified()).toContainEqual(
+      expect.objectContaining({ name: 'Mystery Later.mkv', reason: 'no_match', error: null }),
+    )
+    expect(await (await apiFetch('/api/library/titles?kind=movie', { cookie })).json()).toMatchObject({
+      items: [{ id: 27205 }],
+    })
   })
 
   it('keeps the files a scan could not identify until they are matched or skipped [spec: library/match-unidentified]', async () => {

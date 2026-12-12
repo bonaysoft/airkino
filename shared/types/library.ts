@@ -230,8 +230,8 @@ export interface StorageScanFile {
   sizeBytes: number
   collectionType: StorageScanCollectionType
   status: StorageScanFileStatus
-  reason: StorageScanFileReason
-  error: string | null
+  reason: 'no_match'
+  error: null
   guess: StorageScanFileGuess
   guessed: boolean
   media: StorageScanFileMedia | null

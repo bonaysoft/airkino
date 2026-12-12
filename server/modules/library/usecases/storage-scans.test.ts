@@ -415,7 +415,7 @@ describe('storage scans', () => {
       ['admin-1', 'admin-2'].map((userId) => [
         userId,
         'storage-scan-finished',
-        { path: 'Airtrove', scan: { added: 1, updated: 1, unidentified: 2, failed: 1, removed: 0 } },
+        { path: 'Airtrove', scan: { added: 1, updated: 1, unidentified: 1, failed: 1, removed: 0 } },
         '/admin/storages',
       ]),
     )
@@ -651,7 +651,7 @@ describe('storage scans', () => {
       addedCount: 1,
       updatedCount: 1,
       failedCount: 2,
-      unidentifiedCount: 1,
+      unidentifiedCount: 0,
       lastError: 'Airtrove/Media/Bad.mkv: no match',
     })
     expect((await getStorageScan(deps, scan.id))?.finishedAt).not.toBeNull()
@@ -691,7 +691,7 @@ describe('storage scans', () => {
     expect(await processStorageScan(deps, scan.id)).toBe(false)
     expect(listFiles).toHaveBeenCalledWith(expect.objectContaining({ prefix: null }), { path: '', cursor: null })
 
-    expect(await getStorageScan(deps, scan.id)).toMatchObject({ addedCount: 1, failedCount: 1, unidentifiedCount: 2 })
+    expect(await getStorageScan(deps, scan.id)).toMatchObject({ addedCount: 1, failedCount: 1, unidentifiedCount: 1 })
     expect([...scanFiles.rows.values()]).toEqual([
       expect.objectContaining({
         scanId: scan.id,
@@ -714,7 +714,7 @@ describe('storage scans', () => {
       requestedByUserId: 'admin',
     })
     await processStorageScan(deps, again.id)
-    expect(await getStorageScan(deps, again.id)).toMatchObject({ unidentifiedCount: 1 })
+    expect(await getStorageScan(deps, again.id)).toMatchObject({ unidentifiedCount: 0, failedCount: 1 })
     expect(scanFiles.rows.get('Movies/Mystery.mkv')?.status).toBe('skipped')
   })
 
@@ -1116,7 +1116,7 @@ describe('storage scans', () => {
     }
 
     expect(await scanOf(true)).toMatchObject({ addedCount: 2, unidentifiedCount: 0, failedCount: 0 })
-    expect(await scanOf(false)).toMatchObject({ addedCount: 0, unidentifiedCount: 2, failedCount: 2 })
+    expect(await scanOf(false)).toMatchObject({ addedCount: 0, unidentifiedCount: 0, failedCount: 2 })
   })
 
   it('stops offering a file once a later scan files it [spec: library/scan-keeps-unidentified]', async () => {
