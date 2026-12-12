@@ -14,13 +14,20 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import type { StorageScanFileRecord } from '../ports'
 import { listUnidentifiedFiles, matchScanFile, scanFileCandidates, skipScanFile } from '../usecases/scan-matches'
-import { createStorageScan, getStorageScan, listStorageScans, type StorageScanRecord } from '../usecases/storage-scans'
+import {
+  cancelStorageScan,
+  createStorageScan,
+  getStorageScan,
+  listStorageScans,
+  type StorageScanRecord,
+} from '../usecases/storage-scans'
 import { storageUsage } from '../usecases/storage-usage'
 import type { StorageScanEnv } from './env'
 
 const createSchema = z
   .object({
     storageId: z.string().trim().min(1).max(200),
+    mode: z.enum(['incremental', 'full']).optional(),
   })
   .strict()
 const listQuerySchema = z
@@ -66,6 +73,13 @@ function registerStorageScanRoutes(routes: Hono<StorageScanEnv>) {
     const result = await listStorageScans(c.get('deps'), query)
     setPageLinks(c, query, result.total)
     return c.json(pageRepresentation(result.items.map(representation), query.page, query.pageSize, result.total))
+  })
+
+  routes.delete('/storage-scans/:scanId', requireAdminMiddleware, zValidator('param', paramsSchema), async (c) => {
+    const result = await cancelStorageScan(c.get('deps'), c.req.valid('param').scanId)
+    if (result === 'missing') return problem(c, 404, 'not-found', 'Storage scan not found')
+    if (result === 'closed') return problem(c, 409, 'scan-closed', 'Storage scan is already finishing or finished')
+    return c.body(null, 204)
   })
 
   routes.get('/storage-scans/:scanId', requireAdminMiddleware, zValidator('param', paramsSchema), async (c) => {
@@ -136,14 +150,7 @@ function fileRepresentation(record: StorageScanFileRecord): StorageScanFile {
 
 function representation(record: StorageScanRecord): StorageScan {
   return {
-    id: record.id,
-    storageId: record.storageId,
-    status: record.status,
-    addedCount: record.addedCount,
-    updatedCount: record.updatedCount,
-    failedCount: record.failedCount,
-    unidentifiedCount: record.unidentifiedCount,
-    lastError: record.lastError,
+    ...record,
     createdAt: new Date(record.createdAt).toISOString(),
     finishedAt: record.finishedAt === null ? null : new Date(record.finishedAt).toISOString(),
   }

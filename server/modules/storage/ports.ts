@@ -236,6 +236,8 @@ export interface StorageGateway {
   createDownloadLink?(config: StorageConfig, input: { objectKey: string; expiresInSeconds: number }): Promise<string>
   createDownloadRequest?(config: StorageConfig, input: { objectKey: string }): Promise<StoredFileRequest>
   listFiles(config: StorageConfig, input: { path: string; cursor: string | null }): Promise<StoredFilePage>
+  startChanges?(config: StorageConfig, root: string): Promise<string>
+  readChanges?(config: StorageConfig, root: string, checkpoint: string): Promise<StorageChanges | null>
   listFolders?(config: StorageConfig, input: { parent: string }): Promise<StorageFolder[]>
   locateUpload(config: StorageConfig, objectKey: string): Promise<string | null>
   readQuota?(config: StorageConfig): Promise<{ totalBytes: number; usedBytes: number } | null>
@@ -248,9 +250,20 @@ export interface StorageFolder {
 
 export interface StoredFile {
   key: string
+  objectId?: string
   name: string
   sizeBytes: number
+  revision?: string
   media?: StorageScanFileMedia
+}
+
+export type StorageChange =
+  | { id: string; removed: true }
+  | { id: string; removed: false; parentId: string; name: string; folder: boolean; file?: StoredFile }
+
+export interface StorageChanges {
+  checkpoint: string
+  changes: StorageChange[]
 }
 
 export interface StoredFileRequest {
@@ -271,7 +284,11 @@ export interface StoredFileProxy {
 
 export interface StoredFilePage {
   files: StoredFile[]
+  folders?: { id: string; path: string }[]
   cursor: string | null
+  pendingFolders?: number
+  currentFolder?: string
+  foldersVisited?: number
 }
 
 export interface StorageDeps {

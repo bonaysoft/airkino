@@ -38,7 +38,6 @@ export function scanCandidates(
   if (!found) {
     found = searchCandidates(deps, file)
     memo.set(key, found)
-    found.catch(() => memo.delete(key))
   }
   return found
 }
@@ -99,9 +98,10 @@ function albumFolders(files: readonly ScannedFile[], memo: ScanMemo): { key: str
 }
 
 async function searchOneFolder(deps: LibraryKindDeps, key: string, file: ScannedFile, memo: ScanMemo): Promise<void> {
+  const found = searchCandidates(deps, file)
+  memo.set(key, found)
   try {
-    const found = await searchCandidates(deps, file)
-    memo.set(key, Promise.resolve(found))
+    await found
   } catch (error) {
     if (error instanceof MetadataBusyError) throw error
   }

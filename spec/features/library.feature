@@ -55,6 +55,36 @@ Feature: Library
     Then each kind is recognized from its files and filed in the library, while a file outside the storage's root is not filed
     And the films it identifies are in Films › Library and in Jellyfin clients, and play from there
 
+  @library/scan-incremental @unit
+  Scenario: A regular scan recognizes only files that need another look
+    Given a storage with files identified by a previous scan
+    When an administrator scans it again
+    Then a file whose version, location and recognition rules still match stays in the library without another lookup
+    And a changed file, a file without a reliable version or a file still awaiting identification is checked again
+    And a full scan checks every media file again
+
+  @library/scan-changes @unit
+  Scenario: A drive reports changes since the last successful scan
+    Given the drive can report changes and the library knows its media folders
+    When the drive reports a new file inside the library and another outside it
+    Then the scan checks the new library file without listing the folders again
+    And the scan saves its place in the change log only after processing the files
+    And a missing file, a moved folder or an unusable change log requires a complete listing before removal
+
+  @library/scan-progress @web
+  Scenario: An administrator sees what each storage scan has processed
+    Given a storage scan whose total file count is not known
+    When the administrator views the storage
+    Then the storage shows elapsed time, processed files and outcomes, including files skipped unchanged
+    And it shows the folder and pending directories when reported, without guessing a completion percentage
+
+  @library/scan-cancel @unit
+  Scenario: An administrator can stop a scan before it removes missing files
+    Given a scan is already queued or running for a storage
+    When an administrator starts another scan of that storage
+    Then the same scan is returned with its progress
+    And stopping it keeps every existing file and every file already added
+
   @library/scan-removes-gone-files @unit
   Scenario: A file a storage no longer returns leaves the library
     Given a library that holds files of a storage, and a scan of it that no longer returns them

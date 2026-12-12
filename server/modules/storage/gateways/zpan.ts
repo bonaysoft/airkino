@@ -1,6 +1,6 @@
 import type { DownloadUploadPartGrant } from '@shared/types/storage'
 import type { StorageConfig, StorageFolder, StorageGateway } from '../ports'
-import { baseName, joinPath, trimPath, walkFolders } from './folder-walk'
+import { baseName, joinPath, listingFetch, trimPath, walkFolders } from './folder-walk'
 import { ZpanClient, type ZpanUploadPartGrant } from './zpan-client'
 
 const DEFAULT_GRANT_TTL_MS = 15 * 60 * 1000
@@ -22,11 +22,11 @@ export function createZpanStorageGateway(
   fetchImpl: typeof fetch = (input, init) => globalThis.fetch(input, init),
   now: () => Date = () => new Date(),
 ): StorageGateway {
-  const clientFor = (config: StorageConfig) => {
+  const clientFor = (config: StorageConfig, request = fetchImpl) => {
     if (!config.session) {
       throw new ZpanStorageError('The ZPan storage is not authorized; authorize it again in Admin › Storages.')
     }
-    return new ZpanClient(config.endpoint, config.session, fetchImpl)
+    return new ZpanClient(config.endpoint, config.session, request)
   }
 
   return {
@@ -115,17 +115,22 @@ export function createZpanStorageGateway(
     },
 
     async listFiles(config, input) {
-      const client = clientFor(config)
-      return walkFolders(trimPath(input.path), input.cursor, async (parent, page) => {
-        const result = await client.listObjects({ parent, pageToken: page })
-        return {
-          files: result.items
-            .filter((item) => !item.isFolder)
-            .map((item) => ({ key: joinPath(parent, item.name), name: item.name, sizeBytes: item.size })),
-          folders: result.items.filter((item) => item.isFolder).map((item) => joinPath(parent, item.name)),
-          next: result.nextPageToken,
-        }
-      })
+      const client = clientFor(config, listingFetch(fetchImpl))
+      return walkFolders(
+        trimPath(input.path),
+        input.cursor,
+        async (parent, page) => {
+          const result = await client.listObjects({ parent, pageToken: page })
+          return {
+            files: result.items
+              .filter((item) => !item.isFolder)
+              .map((item) => ({ key: joinPath(parent, item.name), name: item.name, sizeBytes: item.size })),
+            folders: result.items.filter((item) => item.isFolder).map((item) => joinPath(parent, item.name)),
+            next: result.nextPageToken,
+          }
+        },
+        now,
+      )
     },
 
     async locateUpload(config, objectKey) {

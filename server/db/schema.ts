@@ -802,6 +802,16 @@ export const requests = sqliteTable(
   ],
 )
 
+export const mediaFileRevisions = sqliteTable('media_file_revisions', {
+  fileId: text('file_id')
+    .primaryKey()
+    .references(() => jfMediaFiles.id, { onDelete: 'cascade' }),
+  revision: text('revision'),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  deletedAt: integer('deleted_at'),
+})
+
 export const fetchedSubtitles = sqliteTable(
   'fetched_subtitles',
   {
@@ -905,6 +915,50 @@ export const appPasswordSessions = sqliteTable(
   (table) => [
     uniqueIndex('app_password_sessions_token_live_idx').on(table.tokenHash).where(sql`${table.deletedAt} IS NULL`),
     index('app_password_sessions_password_idx').on(table.appPasswordId),
+  ],
+)
+
+export const storageScanSnapshots = sqliteTable(
+  'storage_scan_snapshots',
+  {
+    id: text('id').primaryKey(),
+    scanId: text('scan_id').references(() => jobs.id, { onDelete: 'set null' }),
+    storageId: text('storage_id')
+      .notNull()
+      .references(() => storages.id, { onDelete: 'cascade' }),
+    scope: text('scope'),
+    checkpoint: text('checkpoint'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
+  },
+  (table) => [
+    check('storage_scan_snapshots_scope_check', sql`(${table.scope} IS NULL) = (${table.checkpoint} IS NULL)`),
+    uniqueIndex('storage_scan_snapshots_scan_live_idx').on(table.scanId).where(sql`deleted_at IS NULL`),
+    uniqueIndex('storage_scan_snapshots_committed_live_idx')
+      .on(table.storageId)
+      .where(sql`checkpoint IS NOT NULL AND deleted_at IS NULL`),
+  ],
+)
+
+export const storageScanSnapshotEntries = sqliteTable(
+  'storage_scan_snapshot_entries',
+  {
+    snapshotId: text('snapshot_id')
+      .notNull()
+      .references(() => storageScanSnapshots.id, { onDelete: 'cascade' }),
+    remoteId: text('remote_id').notNull(),
+    path: text('path').notNull(),
+    fileJson: text('file_json'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.snapshotId, table.remoteId] }),
+    uniqueIndex('storage_scan_snapshot_entries_path_live_idx')
+      .on(table.snapshotId, table.path)
+      .where(sql`deleted_at IS NULL`),
   ],
 )
 

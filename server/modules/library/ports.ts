@@ -1,4 +1,5 @@
 import type { SubtitleSourceCredentials } from '@server/modules/metadata'
+import type { StoredFile } from '@server/modules/storage'
 import type {
   BookFormat,
   MediaFileMediaType,
@@ -91,7 +92,29 @@ export interface LibraryFileRecord extends StoredObject {
   updatedAt: number
 }
 
+export type ScanIndexEntry = { id: string; path: string; file?: StoredFile }
+
+export type ScanIndexQuery = { after: string; limit: number } | { ids: string[] } | { paths: string[] }
+
 export interface LibraryCatalog {
+  scanIndex?: {
+    read(
+      storageId: string,
+      scope: string,
+      query?: ScanIndexQuery,
+    ): Promise<{ checkpoint: string; entries: ScanIndexEntry[] } | null>
+    stage(storageId: string, scanId: string, entries: readonly ScanIndexEntry[]): Promise<void>
+    commit(storageId: string, scanId: string, scope: string, checkpoint: string): Promise<void>
+    advance(
+      storageId: string,
+      scope: string,
+      expectedCheckpoint: string,
+      checkpoint: string,
+      upserts: readonly ScanIndexEntry[],
+      removedIds: readonly string[],
+    ): Promise<void>
+    invalidate(storageId: string): Promise<void>
+  }
   file(placement: FilePlacement, object: StoredObject): Promise<LibraryFileRecord>
   describe(placement: Omit<FilePlacement, 'mediaInfo'>): Promise<string[]>
   fileSubtitle(object: StoredObject): Promise<void>
@@ -100,6 +123,15 @@ export interface LibraryCatalog {
   filedPaths(storageId: string, paths: readonly string[]): Promise<Set<string>>
   filesOf(storageId: string): Promise<LibraryFileRecord[]>
   markFileSeen(storageId: string, key: string, seenAt: number): Promise<void>
+  markUnchangedSeen?(
+    storageId: string,
+    entries: readonly { key: string; revision: string }[],
+    seenAt: number | null,
+  ): Promise<Set<string>>
+  rememberRevisions?(
+    storageId: string,
+    entries: readonly { key: string; revision: string | null; fileId?: string; updatedAt?: number }[],
+  ): Promise<void>
   holds(keys: readonly CatalogKey[]): Promise<boolean[]>
   knows(key: CatalogKey): Promise<boolean>
   find(key: CatalogKey): Promise<string | null>

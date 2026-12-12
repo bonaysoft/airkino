@@ -20,6 +20,8 @@ import type {
   LibraryFileRecord,
 } from '../ports'
 import { chunks, type Db, itemsByExternalIds, liveItem } from './jf'
+import { createMediaFileRevisions } from './media-file-revisions'
+import { createScanIndex } from './scan-index'
 
 export const LIBRARIES: Record<LibraryCollection, { id: string; name: string }> = {
   movies: { id: '6a1f0c2e9b7d4e3a8c5f1b0d2e4a6c81', name: '电影' },
@@ -110,6 +112,8 @@ export function createLibraryCatalog(db: Db): LibraryCatalog & { catalog: MediaC
 
   return {
     catalog,
+    scanIndex: createScanIndex(db),
+    ...createMediaFileRevisions(db),
 
     describe: async (placement) => (await place(placement)).map((item) => item.id),
 

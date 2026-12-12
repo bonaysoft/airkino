@@ -73,6 +73,15 @@ export function createMemoryJobsRepo(): JobsRepo & { rows: Map<string, Job> } {
   }
   return {
     rows,
+    async replaceActivePayload(id, expected, next, owner) {
+      const job = owner ? held(id, owner) : rows.get(id)
+      if (!job || !unfinished(job) || JSON.stringify(job.payload) !== JSON.stringify(expected)) return null
+      return save({ ...job, payload: next })
+    },
+    async reportProgress(id, owner, progress, now) {
+      const job = held(id, owner)
+      return job ? save({ ...job, progress: structuredClone(progress), updatedAt: now }) : null
+    },
     async insert(job) {
       if (rows.has(job.id)) return false
       const taken = [...rows.values()].some(
@@ -87,6 +96,7 @@ export function createMemoryJobsRepo(): JobsRepo & { rows: Map<string, Job> } {
     },
     async list({ kind, page, pageSize }) {
       const items = [...rows.values()].filter((job) => job.kind === kind).sort(newestFirst)
+      if (kind === 'storage_scan') items.sort((a, b) => Number(unfinished(b)) - Number(unfinished(a)))
       return { items: structuredClone(items.slice((page - 1) * pageSize, page * pageSize)), total: items.length }
     },
     async listRecentByKeys(kind, keys, limit) {

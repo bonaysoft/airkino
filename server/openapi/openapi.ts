@@ -6041,6 +6041,27 @@ function schemas() {
         id: { type: 'string', format: 'uuid' },
         storageId: { type: 'string' },
         status: { type: 'string', enum: [...STORAGE_SCAN_STATUSES] },
+        mode: { type: 'string', enum: ['incremental', 'full'] },
+        strategy: {
+          type: 'string',
+          enum: ['changes', 'listing'],
+          description: 'The scan reads the change log or lists the storage.',
+        },
+        processedCount: {
+          type: 'integer',
+          minimum: 0,
+          description: 'Listed files inspected, including skipped files. The total is unknown until listing finishes.',
+        },
+        skippedCount: { type: 'integer', minimum: 0 },
+        removedCount: { type: 'integer', minimum: 0 },
+        foldersVisited: { type: 'integer', minimum: 0 },
+        pendingFolders: {
+          type: 'integer',
+          minimum: 0,
+          description: 'Discovered directories still waiting. More may be found.',
+        },
+        currentFolder: { type: 'string' },
+        cancelRequested: { type: 'boolean' },
         addedCount: { type: 'integer', minimum: 0 },
         updatedCount: { type: 'integer', minimum: 0 },
         failedCount: { type: 'integer', minimum: 0 },
@@ -6059,6 +6080,12 @@ function schemas() {
       additionalProperties: false,
       required: ['storageId'],
       properties: {
+        mode: {
+          type: 'string',
+          enum: ['incremental', 'full'],
+          default: 'incremental',
+          description: 'Full scans identify files again even when their revision is unchanged.',
+        },
         storageId: { type: 'string', minLength: 1, maxLength: 200 },
       },
     },
@@ -7747,7 +7774,7 @@ function storageScanCollectionPath() {
   return {
     get: {
       operationId: 'listStorageScans',
-      summary: 'List storage scans, newest first (administrators)',
+      summary: 'List active scans first, newest first within each group (administrators)',
       tags: ['storage-scans'],
       security: sessionSecurity,
       'x-local-role': 'admin',
@@ -7760,7 +7787,7 @@ function storageScanCollectionPath() {
     },
     post: {
       operationId: 'createStorageScan',
-      summary: 'Scan a storage folder and add the videos found there to the Jellyfin libraries (administrators)',
+      summary: 'Scan a storage for media or return its active scan (administrators)',
       tags: ['storage-scans'],
       security: sessionSecurity,
       'x-local-role': 'admin',
@@ -7779,6 +7806,18 @@ function storageScanCollectionPath() {
 
 function storageScanItemPath() {
   return {
+    delete: {
+      operationId: 'deleteStorageScan',
+      summary: 'Stop an active scan before removal of missing files (administrators)',
+      tags: ['storage-scans'],
+      security: sessionSecurity,
+      'x-local-role': 'admin',
+      parameters: [...parameters, pathParameter('scanId', { type: 'string', format: 'uuid' })],
+      responses: {
+        '204': { description: 'Cancellation requested. Files already filed remain available.', headers: headers() },
+        ...errors,
+      },
+    },
     get: {
       operationId: 'getStorageScan',
       summary: 'Get a storage scan and its progress (administrators)',

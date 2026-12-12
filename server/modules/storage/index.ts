@@ -2,6 +2,9 @@ export { createGoogleDriveOAuth } from './gateways/google-drive-oauth'
 export { archivedFileError, respondWithArchivedFile } from './http/archived-files'
 export { credentialsSecret, storageRoutes } from './http/storages'
 export type {
+  StorageChange,
+  StorageChanges,
+  StorageConfig,
   StorageDeps,
   StorageGateway,
   StorageRecord,

@@ -1009,6 +1009,9 @@ describe('built-in Jellyfin server', () => {
   })
 
   it('plays a Google Drive file through the Worker, answering a range request with 206', async () => {
+    let version = '1'
+    let listings = 0
+    let changes = 0
     const DRIVE = 'https://drive.jellyfin.test'
     const FOLDER = 'application/vnd.google-apps.folder'
     const driveRequests: Array<{ url: URL; authorization: string | null; range: string | null }> = []
@@ -1019,6 +1022,35 @@ describe('built-in Jellyfin server', () => {
       if (url.hostname === 'api.themoviedb.org') return tmdb(url)
       if (url.origin !== DRIVE) return originalFetch(input, init)
       if (url.pathname === '/token') return Response.json({ access_token: 'drive-access-token' })
+      if (url.pathname === '/drive/v3/about') return Response.json({ user: { permissionId: 'account' } })
+      if (url.pathname === '/drive/v3/files/folder-movies')
+        return Response.json({ id: 'folder-movies', mimeType: FOLDER, trashed: false })
+      if (url.pathname === '/drive/v3/changes/startPageToken') return Response.json({ startPageToken: 'private-start' })
+      if (url.pathname === '/drive/v3/changes') {
+        changes++
+        return Response.json({
+          newStartPageToken: 'private-next',
+          changes:
+            version === '1'
+              ? []
+              : [
+                  {
+                    changeType: 'file',
+                    removed: false,
+                    fileId: 'file-inception',
+                    file: {
+                      id: 'file-inception',
+                      version,
+                      name: 'Inception (2010).mkv',
+                      mimeType: 'video/x-matroska',
+                      size: '4000',
+                      trashed: false,
+                      parents: ['folder-movies'],
+                    },
+                  },
+                ],
+        })
+      }
       if (url.pathname === '/drive/v3/files/file-inception') {
         driveRequests.push({
           url,
@@ -1034,8 +1066,11 @@ describe('built-in Jellyfin server', () => {
       if (q.startsWith("name = 'Movies'"))
         return Response.json({ files: [{ id: 'folder-movies', name: 'Movies', mimeType: FOLDER }] })
       if (q === "'folder-movies' in parents and trashed = false" || q.startsWith("name = 'Inception (2010).mkv'")) {
+        if (q.startsWith("'folder-movies'")) listings++
         return Response.json({
-          files: [{ id: 'file-inception', name: 'Inception (2010).mkv', mimeType: 'video/x-matroska', size: '4000' }],
+          files: [
+            { id: 'file-inception', version, name: 'Inception (2010).mkv', mimeType: 'video/x-matroska', size: '4000' },
+          ],
         })
       }
       return Response.json({ files: [] })
@@ -1072,6 +1107,52 @@ describe('built-in Jellyfin server', () => {
     expect(readScan.status).toBe(200)
     expect(await readScan.json()).toMatchObject({ id: scan.id })
     await runStorageScan(scan.id)
+    const start = async (mode: StorageScan['mode'] = 'incremental') => {
+      const response = await app.fetch(
+        new Request('https://app.test/api/storage-scans', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', cookie: instance.admin.cookie },
+          body: JSON.stringify({ storageId: drive.id, mode }),
+        }),
+        { ...testEnv, JOBS: { send: async () => undefined } },
+      )
+      expect(response.status).toBe(201)
+      return ((await response.json()) as StorageScan).id
+    }
+    const finish = async (id: string) => {
+      await runStorageScan(id)
+      return (
+        await apiFetch(`/api/storage-scans/${id}`, { cookie: instance.admin.cookie })
+      ).json() as Promise<StorageScan>
+    }
+    const second = await start()
+    expect(await start()).toBe(second)
+    expect(await finish(second)).toMatchObject({
+      strategy: 'changes',
+      status: 'completed',
+      processedCount: 1,
+      skippedCount: 1,
+      updatedCount: 0,
+    })
+    expect(await finish(await start('full'))).toMatchObject({
+      mode: 'full',
+      strategy: 'listing',
+      updatedCount: 1,
+      skippedCount: 0,
+    })
+    version = '2'
+    expect(await finish(await start())).toMatchObject({ updatedCount: 1, skippedCount: 0 })
+    expect({ changes, listings }).toEqual({ changes: 2, listings: 2 })
+    expect(
+      JSON.stringify(await (await apiFetch('/api/storage-scans', { cookie: instance.admin.cookie })).json()),
+    ).not.toContain('private-')
+    const cancelled = await start()
+    const cancel = (id: string) =>
+      apiFetch(`/api/storage-scans/${id}`, { cookie: instance.admin.cookie, method: 'DELETE' })
+    expect((await cancel(second)).status).toBe(409)
+    expect((await cancel(crypto.randomUUID())).status).toBe(404)
+    expect((await cancel(cancelled)).status).toBe(204)
+    expect(await finish(cancelled)).toMatchObject({ status: 'cancelled', processedCount: 0, removedCount: 0 })
 
     const appPassword = await createAppPassword(instance.admin.cookie)
     const client = jellyfinClient('drive-tv')

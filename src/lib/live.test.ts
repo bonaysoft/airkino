@@ -43,6 +43,31 @@ describe('patchDownloadProgress', () => {
 })
 
 describe('createLiveEventHandler', () => {
+  it('coalesces scan batches without refreshing storage usage or unmatched files', async () => {
+    vi.useFakeTimers()
+    const client = new QueryClient()
+    const handler = createLiveEventHandler(client)
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    client.setQueryData(queryKeys.storageUsage, {})
+    client.setQueryData(queryKeys.scanFiles.counts, {})
+    client.setQueryData(queryKeys.storageScans, [])
+    for (let i = 0; i < 5; i++) {
+      handler.handle({ type: 'storage-scan.changed', id: String(i) })
+      await vi.advanceTimersByTimeAsync(300)
+    }
+    expect(invalidate).toHaveBeenCalledTimes(1)
+    expect(client.getQueryState(queryKeys.storageScans)?.isInvalidated).toBe(true)
+    expect(client.getQueryState(queryKeys.storageUsage)?.isInvalidated).toBe(false)
+    expect(client.getQueryState(queryKeys.scanFiles.counts)?.isInvalidated).toBe(false)
+    handler.handle({ type: 'storage-scan.changed', id: 'last' })
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(invalidate).toHaveBeenCalledTimes(2)
+    handler.handle({ type: 'storage-scan.changed', id: 'after' })
+    handler.dispose()
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(invalidate).toHaveBeenCalledTimes(2)
+  })
+
   it('applies pushed progress without a request and reads changed lists again once [spec: downloads/tasks/live-progress, downloads/tasks/live-change-reconciles]', async () => {
     vi.useFakeTimers()
     const client = new QueryClient()
